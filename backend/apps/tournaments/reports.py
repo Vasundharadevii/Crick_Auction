@@ -1,0 +1,338 @@
+import csv
+import io
+from decimal import Decimal
+from django.db.models import Sum, Max, Min, Count
+from django.http import HttpResponse
+import openpyxl
+from openpyxl.styles import Font, PatternFill, Alignment
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4, landscape
+from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
+
+
+def build_auction_report_data(tournament):
+    """Builds complete team-wise, role-wise, and overall auction summary data."""
+    settings_obj = tournament.settings
+    approved_teams = tournament.teams.filter(registration_status="APPROVED").order_by("name")
+    all_players = tournament.players.filter(registration_status="APPROVED")
+    sold_players = all_players.filter(auction_status="SOLD").select_related("sold_to_team", "category")
+    unsold_players = all_players.filter(auction_status="UNSOLD").select_related("category")
+
+    highest_sale = sold_players.order_by("-sold_price").first()
+    lowest_sale = sold_players.order_by("sold_price").first()
+    total_expenditure = sold_players.aggregate(total=Sum("sold_price"))["total"] or Decimal("0")
+
+    highest_bid_obj = None
+    if hasattr(tournament, "auction_session"):
+        highest_bid_obj = (
+            tournament.auction_session.bids.filter(is_undone=False)
+            .select_related("player", "team")
+            .order_by("-amount")
+            .first()
+        )
+
+    team_reports = []
+    for team in approved_teams:
+        squad = list(
+            team.purchased_players.filter(auction_status="SOLD")
+            .select_related("category")
+            .order_by("-sold_price")
+        )
+        team_reports.append(
+            {
+                "team_id": team.id,
+                "team_name": team.name,
+                "short_name": team.short_name,
+                "logo": team.logo.url if team.logo else None,
+                "owner_name": team.owner_name,
+                "total_purse": float(team.total_purse),
+                "total_spent": float(team.amount_spent),
+                "remaining_purse": float(team.remaining_purse),
+                "squad_size_target": settings_obj.squad_size,
+                "min_squad_size": settings_obj.min_squad_size,
+                "max_squad_size": settings_obj.max_squad_size,
+                "players_purchased": team.players_purchased,
+                "remaining_slots": max(0, settings_obj.squad_size - team.players_purchased),
+                "players": [
+                    {
+                        "id": p.id,
+                        "player_code": p.player_code,
+                        "full_name": p.full_name,
+                        "role": p.role,
+                        "role_display": p.get_role_display(),
+                        "category": p.category.name if p.category else "",
+                        "base_price": float(p.base_price),
+                        "sold_price": float(p.sold_price or 0),
+                    }
+                    for p in squad
+                ],
+            }
+        )
+
+    role_summary = list(
+        sold_players.values("role")
+        .annotate(
+            count=Count("id"),
+            total_spent=Sum("sold_price"),
+            highest_price=Max("sold_price"),
+            lowest_price=Min("sold_price"),
+        )
+        .order_by("-total_spent")
+    )
+    for r in role_summary:
+        r["total_spent"] = float(r["total_spent"] or 0)
+        r["highest_price"] = float(r["highest_price"] or 0)
+        r["lowest_price"] = float(r["lowest_price"] or 0)
+
+    return {
+        "tournament": {
+            "id": tournament.id,
+            "name": tournament.name,
+            "season": tournament.season,
+            "currency": tournament.currency,
+            "currency_symbol": tournament.currency_symbol,
+            "status": tournament.status,
+        },
+        "summary": {
+            "total_players": all_players.count(),
+            "players_sold": sold_players.count(),
+            "players_unsold": unsold_players.count(),
+            "players_upcoming": all_players.filter(auction_status="UPCOMING").count(),
+            "total_expenditure": float(total_expenditure),
+            "highest_bid": (
+                {
+                    "amount": float(highest_bid_obj.amount),
+                    "player_name": highest_bid_obj.player.full_name,
+                    "team_name": highest_bid_obj.team.name,
+                }
+                if highest_bid_obj
+                else None
+            ),
+            "highest_purchase": (
+                {
+                    "player_name": highest_sale.full_name,
+                    "role": highest_sale.get_role_display(),
+                    "team_name": highest_sale.sold_to_team.name if highest_sale.sold_to_team else "",
+                    "price": float(highest_sale.sold_price or 0),
+                }
+                if highest_sale
+                else None
+            ),
+            "lowest_purchase": (
+                {
+                    "player_name": lowest_sale.full_name,
+                    "role": lowest_sale.get_role_display(),
+                    "team_name": lowest_sale.sold_to_team.name if lowest_sale.sold_to_team else "",
+                    "price": float(lowest_sale.sold_price or 0),
+                }
+                if lowest_sale
+                else None
+            ),
+        },
+        "team_reports": team_reports,
+        "role_summary": role_summary,
+        "unsold_players": [
+            {
+                "id": p.id,
+                "player_code": p.player_code,
+                "full_name": p.full_name,
+                "role": p.get_role_display(),
+                "base_price": float(p.base_price),
+            }
+            for p in unsold_players
+        ],
+    }
+
+
+def export_report_csv(tournament):
+    report = build_auction_report_data(tournament)
+    response = HttpResponse(content_type="text/csv")
+    response["Content-Disposition"] = f'attachment; filename="{tournament.slug}-auction-report.csv"'
+    writer = csv.writer(response)
+
+    writer.writerow([f"{tournament.name} ({tournament.season}) - Auction Report"])
+    writer.writerow([])
+    writer.writerow(["Team", "Player Code", "Player Name", "Role", "Category", "Base Price", "Sold Price"])
+    for team in report["team_reports"]:
+        if not team["players"]:
+            writer.writerow([team["team_name"], "-", "No players purchased", "-", "-", 0, 0])
+        for p in team["players"]:
+            writer.writerow([
+                team["team_name"],
+                p["player_code"],
+                p["full_name"],
+                p["role_display"],
+                p["category"],
+                p["base_price"],
+                p["sold_price"],
+            ])
+
+    writer.writerow([])
+    writer.writerow(["Team Summary"])
+    writer.writerow(["Team", "Total Purse", "Spent", "Remaining", "Players Bought", "Remaining Slots"])
+    for team in report["team_reports"]:
+        writer.writerow([
+            team["team_name"],
+            team["total_purse"],
+            team["total_spent"],
+            team["remaining_purse"],
+            team["players_purchased"],
+            team["remaining_slots"],
+        ])
+    return response
+
+
+def export_report_excel(tournament):
+    report = build_auction_report_data(tournament)
+    wb = openpyxl.Workbook()
+
+    header_fill = PatternFill(start_color="0F294A", end_color="0F294A", fill_type="solid")
+    header_font = Font(color="FFFFFF", bold=True)
+
+    # Sheet 1: Summary & Teams
+    ws1 = wb.active
+    ws1.title = "Team Summary"
+    ws1.append([f"{tournament.name} ({tournament.season}) — Auction Summary"])
+    ws1["A1"].font = Font(size=14, bold=True)
+    ws1.append([])
+    headers = ["Team Name", "Owner", "Total Purse", "Total Spent", "Remaining Purse", "Players Bought", "Remaining Slots"]
+    ws1.append(headers)
+    for cell in ws1[3]:
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(horizontal="center")
+
+    for t in report["team_reports"]:
+        ws1.append([
+            t["team_name"],
+            t["owner_name"],
+            t["total_purse"],
+            t["total_spent"],
+            t["remaining_purse"],
+            t["players_purchased"],
+            t["remaining_slots"],
+        ])
+
+    # Sheet 2: Sold Players
+    ws2 = wb.create_sheet("Sold Players")
+    s_headers = ["Team", "Player Code", "Player Name", "Role", "Category", "Base Price", "Sold Price"]
+    ws2.append(s_headers)
+    for cell in ws2[1]:
+        cell.fill = header_fill
+        cell.font = header_font
+    for t in report["team_reports"]:
+        for p in t["players"]:
+            ws2.append([
+                t["team_name"],
+                p["player_code"],
+                p["full_name"],
+                p["role_display"],
+                p["category"],
+                p["base_price"],
+                p["sold_price"],
+            ])
+
+    # Sheet 3: Unsold Players
+    ws3 = wb.create_sheet("Unsold Players")
+    u_headers = ["Player Code", "Player Name", "Role", "Base Price"]
+    ws3.append(u_headers)
+    for cell in ws3[1]:
+        cell.fill = header_fill
+        cell.font = header_font
+    for p in report["unsold_players"]:
+        ws3.append([p["player_code"], p["full_name"], p["role"], p["base_price"]])
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    response = HttpResponse(
+        buf.read(),
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    response["Content-Disposition"] = f'attachment; filename="{tournament.slug}-auction-report.xlsx"'
+    return response
+
+
+def export_report_pdf(tournament):
+    report = build_auction_report_data(tournament)
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=landscape(A4), rightMargin=28, leftMargin=28, topMargin=28, bottomMargin=28)
+    styles = getSampleStyleSheet()
+    elements = []
+    sym = tournament.currency_symbol
+
+    elements.append(Paragraph(f"<b>{tournament.name} ({tournament.season}) — Official Auction Report</b>", styles["Title"]))
+    summary = report["summary"]
+    elements.append(
+        Paragraph(
+            f"Total Players: {summary['total_players']} | Sold: {summary['players_sold']} | "
+            f"Unsold: {summary['players_unsold']} | Total Expenditure: {sym}{summary['total_expenditure']:,.0f}",
+            styles["Normal"],
+        )
+    )
+    elements.append(Spacer(1, 14))
+
+    team_rows = [["Team", "Total Purse", "Spent", "Remaining", "Bought", "Open Slots"]]
+    for t in report["team_reports"]:
+        team_rows.append([
+            t["team_name"],
+            f"{sym}{t['total_purse']:,.0f}",
+            f"{sym}{t['total_spent']:,.0f}",
+            f"{sym}{t['remaining_purse']:,.0f}",
+            str(t["players_purchased"]),
+            str(t["remaining_slots"]),
+        ])
+
+    table = Table(team_rows, repeatRows=1)
+    table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0f294a")),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cbd5e1")),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f1f5f9")]),
+                ("PADDING", (0, 0), (-1, -1), 6),
+            ]
+        )
+    )
+    elements.append(table)
+    elements.append(Spacer(1, 16))
+
+    elements.append(Paragraph("<b>Team Squads & Purchases</b>", styles["Heading2"]))
+    for t in report["team_reports"]:
+        elements.append(Spacer(1, 8))
+        elements.append(Paragraph(f"<b>{t['team_name']}</b> — Spent: {sym}{t['total_spent']:,.0f} | Remaining: {sym}{t['remaining_purse']:,.0f}", styles["Heading3"]))
+        if not t["players"]:
+            elements.append(Paragraph("No players purchased.", styles["Normal"]))
+            continue
+        p_rows = [["Code", "Player", "Role", "Category", "Base Price", "Sold Price"]]
+        for p in t["players"]:
+            p_rows.append([
+                p["player_code"],
+                p["full_name"],
+                p["role_display"],
+                p["category"],
+                f"{sym}{p['base_price']:,.0f}",
+                f"{sym}{p['sold_price']:,.0f}",
+            ])
+        ptable = Table(p_rows, repeatRows=1)
+        ptable.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1e3a8a")),
+                    ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                    ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                    ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#cbd5e1")),
+                    ("PADDING", (0, 0), (-1, -1), 4),
+                ]
+            )
+        )
+        elements.append(ptable)
+
+    doc.build(elements)
+    buf.seek(0)
+    response = HttpResponse(buf.read(), content_type="application/pdf")
+    response["Content-Disposition"] = f'attachment; filename="{tournament.slug}-auction-report.pdf"'
+    return response

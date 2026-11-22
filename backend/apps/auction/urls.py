@@ -1,0 +1,36 @@
+from django.urls import path
+from .views import (
+    AuctionStateView,
+    StartAuctionView,
+    EndAuctionView,
+    SelectPlayerView,
+    NextPlayerView,
+    PlaceBidView,
+    AdjustBidView,
+    MarkSoldView,
+    MarkUnsoldView,
+    SkipPlayerView,
+    ReauctionUnsoldView,
+    UndoActionView,
+    TimerControlView,
+    ClearOverlayView,
+    AuctionEventsView,
+)
+
+urlpatterns = [
+    path("auction/<int:tournament_id>/state/", AuctionStateView.as_view(), name="auction-state"),
+    path("auction/<int:tournament_id>/start/", StartAuctionView.as_view(), name="auction-start"),
+    path("auction/<int:tournament_id>/end/", EndAuctionView.as_view(), name="auction-end"),
+    path("auction/<int:tournament_id>/select-player/", SelectPlayerView.as_view(), name="auction-select-player"),
+    path("auction/<int:tournament_id>/next-player/", NextPlayerView.as_view(), name="auction-next-player"),
+    path("auction/<int:tournament_id>/bid/", PlaceBidView.as_view(), name="auction-bid"),
+    path("auction/<int:tournament_id>/adjust-bid/", AdjustBidView.as_view(), name="auction-adjust-bid"),
+    path("auction/<int:tournament_id>/sold/", MarkSoldView.as_view(), name="auction-sold"),
+    path("auction/<int:tournament_id>/unsold/", MarkUnsoldView.as_view(), name="auction-unsold"),
+    path("auction/<int:tournament_id>/skip/", SkipPlayerView.as_view(), name="auction-skip"),
+    path("auction/<int:tournament_id>/reauction/", ReauctionUnsoldView.as_view(), name="auction-reauction"),
+    path("auction/<int:tournament_id>/undo/", UndoActionView.as_view(), name="auction-undo"),
+    path("auction/<int:tournament_id>/timer/", TimerControlView.as_view(), name="auction-timer"),
+    path("auction/<int:tournament_id>/clear-overlay/", ClearOverlayView.as_view(), name="auction-clear-overlay"),
+    path("auction/<int:tournament_id>/events/", AuctionEventsView.as_view(), name="auction-events"),
+]

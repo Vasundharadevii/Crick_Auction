@@ -1,0 +1,223 @@
+from django.shortcuts import get_object_or_404
+from rest_framework import permissions, status, viewsets
+from rest_framework.decorators import action
+from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.users.permissions import IsOrganizerOrAdmin
+from apps.teams.models import Team
+from apps.players.models import Player
+from apps.payments.models import Payment
+from .models import Tournament, TournamentSettings, PlayerCategory, OperatorPermission
+from .serializers import (
+    TournamentSerializer,
+    TournamentSettingsSerializer,
+    PlayerCategorySerializer,
+    OperatorPermissionSerializer,
+)
+from .reports import (
+    build_auction_report_data,
+    export_report_csv,
+    export_report_excel,
+    export_report_pdf,
+)
+
+
+class DashboardOverviewView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        is_platform_admin = bool(request.user.is_superuser or request.user.role == "ADMIN")
+        if is_platform_admin:
+            tournaments = Tournament.objects.all()
+        else:
+            tournaments = Tournament.objects.filter(created_by=request.user)
+            if not tournaments.exists():
+                tournaments = Tournament.objects.filter(approval_status="APPROVED")
+
+        teams = Team.objects.filter(tournament__in=tournaments)
+        players = Player.objects.filter(tournament__in=tournaments)
+        payments = Payment.objects.filter(tournament__in=tournaments)
+        pending_approvals = (
+            Tournament.objects.filter(approval_status=Tournament.ApprovalStatus.PENDING_APPROVAL)
+            if is_platform_admin
+            else Tournament.objects.none()
+        )
+
+        return Response(
+            {
+                "is_platform_admin": is_platform_admin,
+                "active_tournaments": tournaments.filter(
+                    approval_status=Tournament.ApprovalStatus.APPROVED,
+                    status__in=["REGISTRATION_OPEN", "AUCTION_READY", "LIVE"],
+                ).count(),
+                "live_tournaments": tournaments.filter(
+                    approval_status=Tournament.ApprovalStatus.APPROVED, status="LIVE"
+                ).count(),
+                "pending_approval_count": pending_approvals.count(),
+                "total_tournaments": tournaments.count(),
+                "total_teams": teams.count(),
+                "approved_teams": teams.filter(registration_status="APPROVED").count(),
+                "pending_teams": teams.filter(registration_status="PENDING").count(),
+                "total_players": players.count(),
+                "approved_players": players.filter(registration_status="APPROVED").count(),
+                "pending_players": players.filter(registration_status="PENDING").count(),
+                "paid_registrations": payments.filter(
+                    status__in=["PAID", "MANUALLY_VERIFIED"]
+                ).count(),
+                "pending_payments": payments.filter(status="PENDING").count(),
+                "pending_approval_tournaments": TournamentSerializer(
+                    pending_approvals, many=True, context={"request": request}
+                ).data,
+                "recent_tournaments": TournamentSerializer(
+                    tournaments[:12], many=True, context={"request": request}
+                ).data,
+            }
+        )
+
+
+class TournamentViewSet(viewsets.ModelViewSet):
+    queryset = Tournament.objects.select_related("settings", "organization").prefetch_related(
+        "categories"
+    )
+    serializer_class = TournamentSerializer
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        user = self.request.user
+        if self.action == "list":
+            if user.is_authenticated and (user.is_superuser or user.role == "ADMIN"):
+                return qs
+            if user.is_authenticated:
+                from django.db.models import Q
+                return qs.filter(
+                    Q(approval_status=Tournament.ApprovalStatus.APPROVED)
+                    | Q(created_by=user)
+                )
+            return qs.filter(approval_status=Tournament.ApprovalStatus.APPROVED)
+        return qs
+
+    def get_permissions(self):
+        if self.action in ("list", "retrieve", "report", "export_csv", "export_excel", "export_pdf"):
+            return [permissions.AllowAny()]
+        return [IsOrganizerOrAdmin()]
+
+    def perform_create(self, serializer):
+        is_admin = bool(self.request.user.is_superuser or self.request.user.role == "ADMIN")
+        approval = (
+            Tournament.ApprovalStatus.APPROVED
+            if is_admin
+            else Tournament.ApprovalStatus.PENDING_APPROVAL
+        )
+        serializer.save(created_by=self.request.user, approval_status=approval)
+
+    @action(detail=True, methods=["post"], url_path="approve-tournament")
+    def approve_tournament(self, request, pk=None):
+        if not (request.user.is_superuser or request.user.role == "ADMIN"):
+            return Response(
+                {"detail": "Only the Website Admin can approve tournaments."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        tournament = self.get_object()
+        tournament.approval_status = Tournament.ApprovalStatus.APPROVED
+        tournament.save(update_fields=["approval_status"])
+        return Response(TournamentSerializer(tournament, context={"request": request}).data)
+
+    @action(detail=True, methods=["post"], url_path="reject-tournament")
+    def reject_tournament(self, request, pk=None):
+        if not (request.user.is_superuser or request.user.role == "ADMIN"):
+            return Response(
+                {"detail": "Only the Website Admin can reject tournaments."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        tournament = self.get_object()
+        tournament.approval_status = Tournament.ApprovalStatus.REJECTED
+        tournament.save(update_fields=["approval_status"])
+        return Response(TournamentSerializer(tournament, context={"request": request}).data)
+
+    @action(detail=True, methods=["get", "patch", "put"], url_path="settings")
+    def tournament_settings(self, request, pk=None):
+        tournament = self.get_object()
+        settings_obj, _ = TournamentSettings.objects.get_or_create(tournament=tournament)
+        if request.method == "GET":
+            return Response(TournamentSettingsSerializer(settings_obj).data)
+
+        if not (request.user.is_authenticated and (request.user.is_superuser or request.user.role in ("ADMIN", "ORGANIZER"))):
+            return Response({"detail": "Organizer access required."}, status=status.HTTP_403_FORBIDDEN)
+
+        old_purse = settings_obj.team_purse
+        serializer = TournamentSettingsSerializer(settings_obj, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        updated = serializer.save()
+
+        # Optionally sync team purses for teams that haven't spent anything yet if sync_purses=True
+        if request.data.get("sync_team_purses") and updated.team_purse != old_purse:
+            for team in tournament.teams.all():
+                if team.amount_spent == 0:
+                    team.total_purse = updated.team_purse
+                    team.remaining_purse = updated.team_purse
+                    team.save(update_fields=["total_purse", "remaining_purse"])
+        return Response(serializer.data)
+
+    @action(detail=True, methods=["get"], url_path="report")
+    def report(self, request, pk=None):
+        tournament = self.get_object()
+        return Response(build_auction_report_data(tournament))
+
+    @action(detail=True, methods=["get"], url_path="report/csv")
+    def export_csv(self, request, pk=None):
+        tournament = self.get_object()
+        return export_report_csv(tournament)
+
+    @action(detail=True, methods=["get"], url_path="report/excel")
+    def export_excel(self, request, pk=None):
+        tournament = self.get_object()
+        return export_report_excel(tournament)
+
+    @action(detail=True, methods=["get"], url_path="report/pdf")
+    def export_pdf(self, request, pk=None):
+        tournament = self.get_object()
+        return export_report_pdf(tournament)
+
+
+class PlayerCategoryViewSet(viewsets.ModelViewSet):
+    serializer_class = PlayerCategorySerializer
+
+    def get_permissions(self):
+        if self.action in ("list", "retrieve"):
+            return [permissions.AllowAny()]
+        return [IsOrganizerOrAdmin()]
+
+    def get_queryset(self):
+        qs = PlayerCategory.objects.all()
+        tournament_id = self.request.query_params.get("tournament")
+        if tournament_id:
+            qs = qs.filter(tournament_id=tournament_id)
+        return qs
+
+
+class OperatorPermissionViewSet(viewsets.ModelViewSet):
+    serializer_class = OperatorPermissionSerializer
+    permission_classes = [IsOrganizerOrAdmin]
+
+    def get_queryset(self):
+        qs = OperatorPermission.objects.select_related("user", "tournament")
+        tournament_id = self.request.query_params.get("tournament")
+        if tournament_id:
+            qs = qs.filter(tournament_id=tournament_id)
+        return qs
+
+
+class PublicTournamentTokenView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request, reg_type, token):
+        if reg_type == "team":
+            tournament = get_object_or_404(Tournament, team_registration_token=token)
+        elif reg_type == "player":
+            tournament = get_object_or_404(Tournament, player_registration_token=token)
+        else:
+            return Response({"detail": "Invalid registration type."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(TournamentSerializer(tournament, context={"request": request}).data)

@@ -1,0 +1,250 @@
+from decimal import Decimal
+from rest_framework import serializers
+from .models import Tournament, TournamentSettings, PlayerCategory, OperatorPermission
+
+
+class PlayerCategorySerializer(serializers.ModelSerializer):
+    player_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PlayerCategory
+        fields = [
+            "id",
+            "tournament",
+            "name",
+            "base_price",
+            "min_bid_increment",
+            "display_order",
+            "color_code",
+            "description",
+            "player_count",
+        ]
+        read_only_fields = ["id"]
+
+    def get_player_count(self, obj):
+        return obj.players.count()
+
+
+class TournamentSettingsSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = TournamentSettings
+        fields = [
+            "id",
+            "auction_mode",
+            "team_purse",
+            "squad_size",
+            "min_squad_size",
+            "max_squad_size",
+            "default_base_price",
+            "min_bid_increment",
+            "bid_increment_slabs",
+            "countdown_seconds",
+            "reset_timer_on_bid",
+            "allow_reauction",
+            "unsold_rule",
+            "max_overseas_players",
+            "role_requirements",
+            "payment_required_for_approval",
+            "custom_rules",
+            "updated_at",
+        ]
+        read_only_fields = ["id", "updated_at"]
+
+    def validate(self, attrs):
+        min_sq = attrs.get("min_squad_size", getattr(self.instance, "min_squad_size", 11))
+        sq = attrs.get("squad_size", getattr(self.instance, "squad_size", 15))
+        max_sq = attrs.get("max_squad_size", getattr(self.instance, "max_squad_size", 18))
+        if min_sq > max_sq:
+            raise serializers.ValidationError("min_squad_size cannot exceed max_squad_size.")
+        if sq < min_sq or sq > max_sq:
+            raise serializers.ValidationError("squad_size must be between min_squad_size and max_squad_size.")
+        return attrs
+
+
+class TournamentSerializer(serializers.ModelSerializer):
+    settings = TournamentSettingsSerializer(read_only=True)
+    categories = PlayerCategorySerializer(many=True, read_only=True)
+    stats = serializers.SerializerMethodField()
+
+    # Optional nested settings fields on creation
+    team_purse = serializers.DecimalField(
+        max_digits=14, decimal_places=2, write_only=True, required=False
+    )
+    squad_size = serializers.IntegerField(write_only=True, required=False)
+    min_squad_size = serializers.IntegerField(write_only=True, required=False)
+    max_squad_size = serializers.IntegerField(write_only=True, required=False)
+    default_base_price = serializers.DecimalField(
+        max_digits=12, decimal_places=2, write_only=True, required=False
+    )
+    min_bid_increment = serializers.DecimalField(
+        max_digits=12, decimal_places=2, write_only=True, required=False
+    )
+    countdown_seconds = serializers.IntegerField(write_only=True, required=False)
+    auction_mode = serializers.CharField(write_only=True, required=False)
+    custom_rules = serializers.CharField(write_only=True, required=False, allow_blank=True)
+
+    class Meta:
+        model = Tournament
+        fields = [
+            "id",
+            "organization",
+            "created_by",
+            "name",
+            "slug",
+            "season",
+            "description",
+            "logo",
+            "banner",
+            "venue",
+            "location",
+            "start_date",
+            "end_date",
+            "auction_date",
+            "auction_time",
+            "organizer_name",
+            "organizer_email",
+            "organizer_phone",
+            "currency",
+            "currency_symbol",
+            "registration_fee",
+            "payment_upi_id",
+            "payment_phone",
+            "payment_qr_code",
+            "payment_instructions",
+            "status",
+            "approval_status",
+            "team_registration_token",
+            "player_registration_token",
+            "is_demo",
+            "settings",
+            "categories",
+            "stats",
+            "created_at",
+            "updated_at",
+            # Write-only creation shortcuts
+            "team_purse",
+            "squad_size",
+            "min_squad_size",
+            "max_squad_size",
+            "default_base_price",
+            "min_bid_increment",
+            "countdown_seconds",
+            "auction_mode",
+            "custom_rules",
+        ]
+        read_only_fields = [
+            "id",
+            "slug",
+            "created_by",
+            "approval_status",
+            "team_registration_token",
+            "player_registration_token",
+            "created_at",
+            "updated_at",
+        ]
+
+    def get_stats(self, obj):
+        teams_qs = obj.teams.all()
+        players_qs = obj.players.all()
+        payments_qs = obj.payments.all()
+        auction_status = "NOT_STARTED"
+        if hasattr(obj, "auction_session"):
+            auction_status = obj.auction_session.status
+        return {
+            "total_teams": teams_qs.count(),
+            "approved_teams": teams_qs.filter(registration_status="APPROVED").count(),
+            "pending_teams": teams_qs.filter(registration_status="PENDING").count(),
+            "total_players": players_qs.count(),
+            "approved_players": players_qs.filter(registration_status="APPROVED").count(),
+            "pending_players": players_qs.filter(registration_status="PENDING").count(),
+            "sold_players": players_qs.filter(auction_status="SOLD").count(),
+            "unsold_players": players_qs.filter(auction_status="UNSOLD").count(),
+            "upcoming_players": players_qs.filter(
+                registration_status="APPROVED", auction_status="UPCOMING"
+            ).count(),
+            "paid_registrations": payments_qs.filter(
+                status__in=["PAID", "MANUALLY_VERIFIED"]
+            ).count(),
+            "pending_payments": payments_qs.filter(status="PENDING").count(),
+            "auction_status": auction_status,
+        }
+
+    def create(self, validated_data):
+        settings_keys = [
+            "team_purse",
+            "squad_size",
+            "min_squad_size",
+            "max_squad_size",
+            "default_base_price",
+            "min_bid_increment",
+            "countdown_seconds",
+            "auction_mode",
+            "custom_rules",
+        ]
+        settings_data = {}
+        for k in settings_keys:
+            if k in validated_data:
+                settings_data[k] = validated_data.pop(k)
+
+        tournament = super().create(validated_data)
+
+        # Ensure sensible squad constraints
+        squad_size = settings_data.get("squad_size", 15)
+        min_sq = settings_data.get("min_squad_size", min(11, squad_size))
+        max_sq = settings_data.get("max_squad_size", max(18, squad_size))
+        settings_data["squad_size"] = squad_size
+        settings_data["min_squad_size"] = min_sq
+        settings_data["max_squad_size"] = max_sq
+
+        TournamentSettings.objects.create(tournament=tournament, **settings_data)
+
+        # Create sensible default categories for new tournaments
+        base = Decimal(str(settings_data.get("default_base_price", "10000")))
+        default_cats = [
+            ("Marquee", base * 5, 1, "#f59e0b"),
+            ("Grade A", base * 3, 2, "#00d4ff"),
+            ("Grade B", base * 2, 3, "#3b82f6"),
+            ("Emerging", base, 4, "#10b981"),
+        ]
+        for cname, cbase, corder, ccolor in default_cats:
+            PlayerCategory.objects.create(
+                tournament=tournament,
+                name=cname,
+                base_price=cbase,
+                display_order=corder,
+                color_code=ccolor,
+            )
+
+        # Initialize AuctionSession
+        from apps.auction.models import AuctionSession
+
+        AuctionSession.objects.create(
+            tournament=tournament,
+            timer_seconds_remaining=settings_data.get("countdown_seconds", 30),
+        )
+        return tournament
+
+
+class OperatorPermissionSerializer(serializers.ModelSerializer):
+    username = serializers.CharField(source="user.username", read_only=True)
+    user_full_name = serializers.SerializerMethodField()
+    user_email = serializers.CharField(source="user.email", read_only=True)
+
+    class Meta:
+        model = OperatorPermission
+        fields = [
+            "id",
+            "tournament",
+            "user",
+            "username",
+            "user_full_name",
+            "user_email",
+            "can_control_auction",
+            "can_approve_registrations",
+            "can_manage_payments",
+            "created_at",
+        ]
+        read_only_fields = ["id", "created_at"]
+
+    def get_user_full_name(self, obj):
+        return obj.user.get_full_name().strip() or obj.user.username

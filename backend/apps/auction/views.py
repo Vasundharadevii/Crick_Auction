@@ -1,0 +1,177 @@
+from decimal import Decimal
+from rest_framework import permissions, status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.auction.models import AuctionEvent, AuctionSession
+from apps.auction.services import engine
+from apps.tournaments.models import Tournament
+from apps.users.permissions import IsOperatorOrAbove
+
+
+class AuctionStateView(APIView):
+    """Public read-only live auction state (for LED Display & initial load)."""
+
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request, tournament_id):
+        try:
+            state = engine.get_full_auction_state(tournament_id)
+            return Response(state)
+        except Tournament.DoesNotExist:
+            return Response({"detail": "Tournament not found."}, status=status.HTTP_404_NOT_FOUND)
+
+
+class AuctionActionBaseView(APIView):
+    permission_classes = [IsOperatorOrAbove]
+
+    def handle_action(self, fn, *args, **kwargs):
+        try:
+            state = fn(*args, **kwargs)
+            return Response(state)
+        except Tournament.DoesNotExist:
+            return Response({"detail": "Tournament not found."}, status=status.HTTP_404_NOT_FOUND)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        except Exception as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+
+class StartAuctionView(AuctionActionBaseView):
+    def post(self, request, tournament_id):
+        return self.handle_action(engine.start_auction, tournament_id, operator=request.user)
+
+
+class EndAuctionView(AuctionActionBaseView):
+    def post(self, request, tournament_id):
+        return self.handle_action(engine.end_auction, tournament_id, operator=request.user)
+
+
+class SelectPlayerView(AuctionActionBaseView):
+    def post(self, request, tournament_id):
+        player_id = request.data.get("player_id")
+        if not player_id:
+            return Response({"detail": "player_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+        return self.handle_action(
+            engine.select_player, tournament_id, int(player_id), operator=request.user
+        )
+
+
+class NextPlayerView(AuctionActionBaseView):
+    def post(self, request, tournament_id):
+        mode = request.data.get("mode")
+        category_id = request.data.get("category_id")
+        return self.handle_action(
+            engine.next_player,
+            tournament_id,
+            mode=mode,
+            category_id=int(category_id) if category_id else None,
+            operator=request.user,
+        )
+
+
+class PlaceBidView(AuctionActionBaseView):
+    def post(self, request, tournament_id):
+        team_id = request.data.get("team_id")
+        if not team_id:
+            return Response({"detail": "team_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+        amount = request.data.get("amount")
+        custom_amount = Decimal(str(amount)) if amount not in (None, "") else None
+        return self.handle_action(
+            engine.place_bid,
+            tournament_id,
+            int(team_id),
+            custom_amount=custom_amount,
+            operator=request.user,
+        )
+
+
+class AdjustBidView(AuctionActionBaseView):
+    def post(self, request, tournament_id):
+        direction = (request.data.get("direction") or "UP").upper()
+        step = request.data.get("step")
+        custom_step = Decimal(str(step)) if step not in (None, "") else None
+        return self.handle_action(
+            engine.adjust_bid,
+            tournament_id,
+            direction,
+            custom_step=custom_step,
+            operator=request.user,
+        )
+
+
+class MarkSoldView(AuctionActionBaseView):
+    def post(self, request, tournament_id):
+        return self.handle_action(engine.mark_sold, tournament_id, operator=request.user)
+
+
+class MarkUnsoldView(AuctionActionBaseView):
+    def post(self, request, tournament_id):
+        return self.handle_action(engine.mark_unsold, tournament_id, operator=request.user)
+
+
+class SkipPlayerView(AuctionActionBaseView):
+    def post(self, request, tournament_id):
+        return self.handle_action(engine.skip_player, tournament_id, operator=request.user)
+
+
+class ReauctionUnsoldView(AuctionActionBaseView):
+    def post(self, request, tournament_id):
+        player_id = request.data.get("player_id")
+        return self.handle_action(
+            engine.reauction_unsold,
+            tournament_id,
+            player_id=int(player_id) if player_id else None,
+            operator=request.user,
+        )
+
+
+class UndoActionView(AuctionActionBaseView):
+    def post(self, request, tournament_id):
+        return self.handle_action(engine.undo_last_action, tournament_id, operator=request.user)
+
+
+class TimerControlView(AuctionActionBaseView):
+    def post(self, request, tournament_id):
+        action = request.data.get("action", "start")
+        seconds = request.data.get("seconds")
+        return self.handle_action(
+            engine.timer_control,
+            tournament_id,
+            action,
+            seconds=int(seconds) if seconds is not None else None,
+            operator=request.user,
+        )
+
+
+class ClearOverlayView(AuctionActionBaseView):
+    def post(self, request, tournament_id):
+        return self.handle_action(engine.clear_overlay, tournament_id)
+
+
+class AuctionEventsView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request, tournament_id):
+        session = AuctionSession.objects.filter(tournament_id=tournament_id).first()
+        if not session:
+            return Response([])
+        events = AuctionEvent.objects.filter(session=session).select_related(
+            "player", "team", "operator"
+        )[:100]
+        return Response(
+            [
+                {
+                    "id": ev.id,
+                    "event_type": ev.event_type,
+                    "note": ev.note,
+                    "player_name": ev.player.full_name if ev.player else None,
+                    "team_name": ev.team.name if ev.team else None,
+                    "operator": ev.operator.username if ev.operator else "System",
+                    "previous_value": ev.previous_value,
+                    "new_value": ev.new_value,
+                    "created_at": ev.created_at.isoformat(),
+                }
+                for ev in events
+            ]
+        )

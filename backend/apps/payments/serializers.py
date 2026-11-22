@@ -1,0 +1,44 @@
+from rest_framework import serializers
+from .models import Payment
+
+
+class PaymentSerializer(serializers.ModelSerializer):
+    player_name = serializers.CharField(source="player.full_name", read_only=True)
+    player_code = serializers.CharField(source="player.player_code", read_only=True)
+    player_phone = serializers.CharField(source="player.phone", read_only=True)
+    tournament_name = serializers.CharField(source="tournament.name", read_only=True)
+    currency_symbol = serializers.CharField(source="tournament.currency_symbol", read_only=True)
+    verified_by_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Payment
+        fields = [
+            "id",
+            "tournament",
+            "tournament_name",
+            "currency_symbol",
+            "player",
+            "player_name",
+            "player_code",
+            "player_phone",
+            "registration_id",
+            "amount",
+            "currency",
+            "transaction_id",
+            "payment_date",
+            "payment_method",
+            "status",
+            "gateway_order_id",
+            "gateway_payment_id",
+            "notes",
+            "verified_by",
+            "verified_by_name",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = ["id", "registration_id", "verified_by", "created_at", "updated_at"]
+
+    def get_verified_by_name(self, obj):
+        if obj.verified_by:
+            return obj.verified_by.get_full_name().strip() or obj.verified_by.username
+        return ""
