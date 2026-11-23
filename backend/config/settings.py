@@ -56,7 +56,9 @@ INSTALLED_APPS = [
 ]
 
 if USE_CLOUDINARY:
-    INSTALLED_APPS.insert(INSTALLED_APPS.index("django.contrib.staticfiles"), "cloudinary_storage")
+    # Keep cloudinary_storage AFTER django.contrib.staticfiles so Django's own
+    # collectstatic (with WhiteNoise) runs for static files while Cloudinary handles media.
+    INSTALLED_APPS.append("cloudinary_storage")
     INSTALLED_APPS.append("cloudinary")
 
 # Enable Daphne ASGI runserver integration only when running `manage.py runserver`
