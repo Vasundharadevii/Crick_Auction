@@ -186,6 +186,7 @@ class Command(BaseCommand):
             currency="INR",
             currency_symbol="₹",
             registration_fee=Decimal("500.00"),
+            payment_phone="8919910279",
             status=Tournament.Status.LIVE,
             is_demo=True,
         )

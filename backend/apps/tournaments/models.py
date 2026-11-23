@@ -56,7 +56,7 @@ class Tournament(models.Model):
 
     # Organizer Direct UPI / Phone / QR Payment Details
     payment_upi_id = models.CharField(max_length=120, blank=True)
-    payment_phone = models.CharField(max_length=30, blank=True)
+    payment_phone = models.CharField(max_length=30, blank=True, default="8919910279")
     payment_qr_code = models.ImageField(upload_to="uploads/tournaments/qr/", blank=True, null=True)
     payment_instructions = models.TextField(blank=True)
 

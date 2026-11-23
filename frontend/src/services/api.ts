@@ -1,7 +1,22 @@
 import axios from "axios";
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || "/api";
-const MEDIA_BASE = import.meta.env.VITE_MEDIA_BASE_URL || "";
+const RAW_API_BASE = (import.meta.env.VITE_API_BASE_URL || "/api").trim().replace(/\/+$/, "");
+const RAW_MEDIA_BASE = (import.meta.env.VITE_MEDIA_BASE_URL || "").trim().replace(/\/+$/, "");
+const RAW_WS_BASE = (import.meta.env.VITE_WS_BASE_URL || "").trim().replace(/\/+$/, "");
+
+// Derive backend origin automatically when VITE_API_BASE_URL is a full URL (e.g. https://cricbid-backend.onrender.com/api)
+function deriveOriginFromApi(apiUrl: string): string {
+  if (!apiUrl.startsWith("http://") && !apiUrl.startsWith("https://")) return "";
+  try {
+    return new URL(apiUrl).origin;
+  } catch {
+    return "";
+  }
+}
+
+const DERIVED_ORIGIN = deriveOriginFromApi(RAW_API_BASE);
+export const API_BASE = RAW_API_BASE;
+export const MEDIA_BASE = RAW_MEDIA_BASE || DERIVED_ORIGIN;
 
 export const api = axios.create({
   baseURL: API_BASE,
@@ -14,6 +29,23 @@ api.interceptors.request.use((config) => {
   }
   return config;
 });
+
+export function resolveApiUrl(path: string): string {
+  const cleanPath = path.startsWith("/") ? path : `/${path}`;
+  return `${API_BASE}${cleanPath}`;
+}
+
+export function resolveWsUrl(tournamentId: string | number): string {
+  if (RAW_WS_BASE) {
+    return `${RAW_WS_BASE}/auction/${tournamentId}/`;
+  }
+  if (DERIVED_ORIGIN) {
+    const wsOrigin = DERIVED_ORIGIN.replace(/^https:/, "wss:").replace(/^http:/, "ws:");
+    return `${wsOrigin}/ws/auction/${tournamentId}/`;
+  }
+  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  return `${protocol}//${window.location.host}/ws/auction/${tournamentId}/`;
+}
 
 export function resolveMediaUrl(path?: string | null): string | null {
   if (!path) return null;

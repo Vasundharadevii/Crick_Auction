@@ -28,7 +28,7 @@ export const CreateTournamentPage: React.FC = () => {
     currency: "INR",
     currency_symbol: "₹",
     registration_fee: "500",
-    payment_phone: "",
+    payment_phone: "8919910279",
     payment_upi_id: "",
     payment_instructions: "",
     team_purse: "1500000",

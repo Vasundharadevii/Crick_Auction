@@ -60,7 +60,7 @@ export const TournamentManagePage: React.FC = () => {
         api.get<PaymentRecord[]>(`/payments/?tournament=${tournamentId}`).catch(() => ({ data: [] })),
       ]);
       setTournament(tRes.data);
-      setPayPhone(tRes.data.payment_phone || "");
+      setPayPhone(tRes.data.payment_phone || "8919910279");
       setPayUpi(tRes.data.payment_upi_id || "");
       setPayNote(tRes.data.payment_instructions || "");
       setTeams(tmRes.data);

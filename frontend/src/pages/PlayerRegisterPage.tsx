@@ -380,14 +380,12 @@ export const PlayerRegisterPage: React.FC = () => {
                           {formatCurrency(tournament.registration_fee, tournament.currency_symbol)}
                         </strong>
                       </p>
-                      {tournament.payment_phone && (
-                        <p>
-                          GPay / PhonePe / Paytm Number:{" "}
-                          <strong className="text-white font-mono text-sm">
-                            {tournament.payment_phone}
-                          </strong>
-                        </p>
-                      )}
+                      <p>
+                        GPay / PhonePe / Paytm Number:{" "}
+                        <strong className="text-white font-mono text-sm">
+                          {tournament.payment_phone || "8919910279"}
+                        </strong>
+                      </p>
                       {tournament.payment_upi_id && (
                         <p>
                           UPI ID:{" "}

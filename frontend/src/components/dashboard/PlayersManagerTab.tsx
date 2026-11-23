@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Plus, Check, X, Trash2, Search, Upload, FileSpreadsheet, Download } from "lucide-react";
-import { api, extractErrorMessage, formatCurrency, resolveMediaUrl } from "../../services/api";
+import { api, extractErrorMessage, formatCurrency, resolveApiUrl, resolveMediaUrl } from "../../services/api";
 import { Player, Tournament } from "../../types";
 
 interface Props {
@@ -151,7 +151,9 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
 
         <div className="flex flex-wrap items-center gap-2">
           <a
-            href="/api/players/csv-template/"
+            href={resolveApiUrl("/players/csv-template/")}
+            target="_blank"
+            rel="noreferrer"
             className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-cyan-400/25 text-xs text-cyan-200 inline-flex items-center gap-1.5"
           >
             <Download className="w-3.5 h-3.5" /> CSV Template

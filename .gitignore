@@ -6,12 +6,16 @@ __pycache__/
 venv/
 backend/staticfiles/
 backend/media/uploads/
+backend/.env
+backend/data_backup.json
 .env
 
 # Node / Frontend
 node_modules/
 frontend/dist/
 frontend/.env
+frontend/.env.local
+frontend/.env.production
 *.log
 
 # IDE

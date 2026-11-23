@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Download, FileSpreadsheet, FileText, Trophy, TrendingUp } from "lucide-react";
-import { api, formatCurrency } from "../../services/api";
+import { api, formatCurrency, resolveApiUrl } from "../../services/api";
 import { Tournament } from "../../types";
 
 interface Props {
@@ -39,19 +39,25 @@ export const ReportsTab: React.FC<Props> = ({ tournament }) => {
         </div>
         <div className="flex flex-wrap gap-2">
           <a
-            href={`/api/tournaments/${tournament.id}/report/csv/`}
+            href={resolveApiUrl(`/tournaments/${tournament.id}/report/csv/`)}
+            target="_blank"
+            rel="noreferrer"
             className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-cyan-400/30 text-xs font-bold text-white inline-flex items-center gap-1.5"
           >
             <Download className="w-3.5 h-3.5 text-cyan-300" /> Export CSV
           </a>
           <a
-            href={`/api/tournaments/${tournament.id}/report/excel/`}
+            href={resolveApiUrl(`/tournaments/${tournament.id}/report/excel/`)}
+            target="_blank"
+            rel="noreferrer"
             className="px-4 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-xs font-bold text-emerald-200 inline-flex items-center gap-1.5"
           >
             <FileSpreadsheet className="w-3.5 h-3.5" /> Export Excel (.xlsx)
           </a>
           <a
-            href={`/api/tournaments/${tournament.id}/report/pdf/`}
+            href={resolveApiUrl(`/tournaments/${tournament.id}/report/pdf/`)}
+            target="_blank"
+            rel="noreferrer"
             className="px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-xs font-bold text-amber-200 inline-flex items-center gap-1.5"
           >
             <FileText className="w-3.5 h-3.5" /> Export PDF Report

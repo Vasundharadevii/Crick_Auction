@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "../services/api";
+import { api, resolveWsUrl } from "../services/api";
 import { AuctionState } from "../types";
 
 export function useAuctionSocket(tournamentId: string | number | undefined) {
@@ -34,14 +34,7 @@ export function useAuctionSocket(tournamentId: string | number | undefined) {
 
     const connect = () => {
       if (isUnmounted) return;
-      const configuredWs = import.meta.env.VITE_WS_BASE_URL;
-      let wsUrl: string;
-      if (configuredWs) {
-        wsUrl = `${configuredWs.replace(/\/$/, "")}/auction/${tournamentId}/`;
-      } else {
-        const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-        wsUrl = `${protocol}//${window.location.host}/ws/auction/${tournamentId}/`;
-      }
+      const wsUrl = resolveWsUrl(tournamentId);
 
       const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
