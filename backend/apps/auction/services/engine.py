@@ -284,7 +284,9 @@ def _get_locked_session(tournament_id: int) -> AuctionSession:
         tournament=tournament,
         defaults={"timer_seconds_remaining": tournament.settings.countdown_seconds},
     )
-    return AuctionSession.objects.select_for_update().select_related(
+    # Lock only the AuctionSession row (avoids PostgreSQL FOR UPDATE error on nullable outer joins)
+    AuctionSession.objects.select_for_update().get(pk=session.pk)
+    return AuctionSession.objects.select_related(
         "tournament", "tournament__settings", "current_player", "highest_bidder"
     ).get(pk=session.pk)
 
