@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Trophy, LogIn, UserPlus, Sparkles } from "lucide-react";
+import { Trophy, LogIn, UserPlus } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
 import { extractErrorMessage } from "../services/api";
 import { MainLayout } from "../layouts/MainLayout";
@@ -44,43 +44,47 @@ export const LoginPage: React.FC = () => {
     }
   };
 
-  const fillDemo = (u: string) => {
-    setMode("login");
-    setUsername(u);
-    setPassword("cricbid123");
-  };
-
   return (
     <MainLayout>
-      <div className="max-w-md mx-auto px-4 py-14">
-        <div className="glass-card rounded-2xl p-7 border-cyan-400/30">
+      <div className="max-w-md mx-auto px-4 py-12">
+        <div className="surface-elevated rounded-2xl p-7">
           <div className="text-center mb-6">
-            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center mx-auto shadow-neon-cyan">
-              <Trophy className="w-7 h-7 text-slate-950" />
+            <div className="w-12 h-12 rounded-xl bg-teal-700 flex items-center justify-center mx-auto shadow-sm">
+              <Trophy className="w-6 h-6 text-white" />
             </div>
-            <h1 className="font-display text-2xl font-bold text-white mt-3">
+            <h1 className="font-display text-2xl font-bold text-slate-900 mt-3">
               {mode === "login" ? "Sign In to CricBid" : "Create Organizer Account"}
             </h1>
-            <p className="text-xs text-blue-200/75 mt-1">
-              Manage tournaments, approve registrations & control live auctions
+            <p className="text-sm text-slate-500 mt-1">
+              Manage tournaments, approve registrations, and conduct live auctions.
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-1 bg-[#040c22] p-1 rounded-xl mb-5">
+          <div className="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl mb-5">
             <button
               type="button"
-              onClick={() => setMode("login")}
-              className={`py-2 rounded-lg text-xs font-bold uppercase ${
-                mode === "login" ? "bg-cyan-500 text-slate-950" : "text-slate-300"
+              onClick={() => {
+                setMode("login");
+                setError("");
+              }}
+              className={`py-2 rounded-lg text-sm font-semibold transition ${
+                mode === "login"
+                  ? "bg-white text-teal-800 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
               }`}
             >
               Sign In
             </button>
             <button
               type="button"
-              onClick={() => setMode("register")}
-              className={`py-2 rounded-lg text-xs font-bold uppercase ${
-                mode === "register" ? "bg-cyan-500 text-slate-950" : "text-slate-300"
+              onClick={() => {
+                setMode("register");
+                setError("");
+              }}
+              className={`py-2 rounded-lg text-sm font-semibold transition ${
+                mode === "register"
+                  ? "bg-white text-teal-800 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
               }`}
             >
               Register
@@ -88,64 +92,71 @@ export const LoginPage: React.FC = () => {
           </div>
 
           {error && (
-            <div className="mb-4 p-3 rounded-xl bg-red-500/15 border border-red-400/40 text-xs text-red-200">
+            <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">
               {error}
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-3.5">
+          <form onSubmit={handleSubmit} className="space-y-4">
             {mode === "register" && (
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-blue-200 mb-1">First Name</label>
+                  <label className="field-label">
+                    First Name <span className="text-red-600">*</span>
+                  </label>
                   <input
                     required
                     value={firstName}
                     onChange={(e) => setFirstName(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl bg-[#040c22] border border-cyan-400/25 text-sm text-white"
+                    className="field-input"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-blue-200 mb-1">Last Name</label>
+                  <label className="field-label">Last Name</label>
                   <input
                     value={lastName}
                     onChange={(e) => setLastName(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl bg-[#040c22] border border-cyan-400/25 text-sm text-white"
+                    className="field-input"
                   />
                 </div>
               </div>
             )}
 
             <div>
-              <label className="block text-xs text-blue-200 mb-1">
-                {mode === "login" ? "Username or Email" : "Username"}
+              <label className="field-label">
+                {mode === "login" ? "Email or Username" : "Username"}{" "}
+                <span className="text-red-600">*</span>
               </label>
               <input
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl bg-[#040c22] border border-cyan-400/25 text-sm text-white"
+                className="field-input"
               />
             </div>
 
             {mode === "register" && (
               <>
                 <div>
-                  <label className="block text-xs text-blue-200 mb-1">Email</label>
+                  <label className="field-label">
+                    Email <span className="text-red-600">*</span>
+                  </label>
                   <input
                     type="email"
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl bg-[#040c22] border border-cyan-400/25 text-sm text-white"
+                    className="field-input"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-blue-200 mb-1">Account Role</label>
+                  <label className="field-label">
+                    Account Role <span className="text-red-600">*</span>
+                  </label>
                   <select
                     value={role}
                     onChange={(e) => setRole(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl bg-[#040c22] border border-cyan-400/25 text-sm text-white"
+                    className="field-input"
                   >
                     <option value="ORGANIZER">Tournament Organizer (Requires Admin Approval)</option>
                     <option value="OPERATOR">Auction Operator</option>
@@ -155,48 +166,28 @@ export const LoginPage: React.FC = () => {
             )}
 
             <div>
-              <label className="block text-xs text-blue-200 mb-1">Password</label>
+              <label className="field-label">
+                Password <span className="text-red-600">*</span>
+              </label>
               <input
                 type="password"
                 required
+                minLength={6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl bg-[#040c22] border border-cyan-400/25 text-sm text-white"
+                className="field-input"
               />
             </div>
 
             <button
               type="submit"
               disabled={submitting}
-              className="w-full py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-display font-bold uppercase tracking-wider text-sm flex items-center justify-center gap-2 shadow-neon-cyan transition disabled:opacity-50"
+              className="w-full py-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-sm transition disabled:opacity-50"
             >
               {mode === "login" ? <LogIn className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
               {submitting ? "Please wait..." : mode === "login" ? "Sign In" : "Create Account"}
             </button>
           </form>
-
-          {/* Demo Accounts Quick-Fill */}
-          <div className="mt-6 pt-5 border-t border-cyan-400/15">
-            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-300 mb-2">
-              <Sparkles className="w-3.5 h-3.5" /> Demo Credentials (Quick Fill)
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => fillDemo("organizer")}
-                className="px-3 py-2 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-xs text-amber-200 font-semibold"
-              >
-                Organizer Demo
-              </button>
-              <button
-                type="button"
-                onClick={() => fillDemo("operator")}
-                className="px-3 py-2 rounded-lg bg-blue-500/15 hover:bg-blue-500/25 border border-blue-400/35 text-xs text-cyan-200 font-semibold"
-              >
-                Operator Demo
-              </button>
-            </div>
-          </div>
         </div>
       </div>
     </MainLayout>

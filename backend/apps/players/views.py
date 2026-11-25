@@ -289,6 +289,50 @@ class PublicPlayerRegistrationView(APIView):
 
     def post(self, request, token):
         tournament = get_object_or_404(Tournament, player_registration_token=token)
+
+        # Strict backend validation for mandatory player registration fields
+        errors = {}
+        full_name = (request.data.get("full_name") or "").strip()
+        age_raw = str(request.data.get("age") or "").strip()
+        phone = (request.data.get("phone") or "").strip()
+        email = (request.data.get("email") or "").strip()
+        city = (request.data.get("city") or "").strip()
+        role = (request.data.get("role") or "").strip()
+        batting_style = (request.data.get("batting_style") or "").strip()
+        bowling_style = (request.data.get("bowling_style") or "").strip()
+        transaction_id = (request.data.get("transaction_id") or "").strip()
+        photo = request.FILES.get("photo")
+
+        if not full_name:
+            errors["full_name"] = ["Player name is required."]
+        if not age_raw or not age_raw.isdigit() or not (8 <= int(age_raw) <= 75):
+            errors["age"] = ["Please enter a valid numeric age between 8 and 75."]
+        if not phone or len("".join(c for c in phone if c.isdigit())) < 8:
+            errors["phone"] = ["A valid phone number is required."]
+        if not email:
+            errors["email"] = ["Email address is required."]
+        if not city:
+            errors["city"] = ["City is required."]
+        if role not in dict(Player.Role.choices):
+            errors["role"] = ["Please select a player role."]
+        if batting_style not in dict(Player.BattingStyle.choices):
+            errors["batting_style"] = ["Please select a batting hand."]
+        if bowling_style not in dict(Player.BowlingStyle.choices):
+            errors["bowling_style"] = ["Please select a bowling style."]
+        if not photo:
+            errors["photo"] = ["Player photo is required."]
+        if tournament.registration_fee > 0 and len(transaction_id) < 4:
+            errors["transaction_id"] = [
+                "Payment Transaction ID / UTR is mandatory (minimum 4 characters)."
+            ]
+
+        if errors:
+            first_msg = next(iter(errors.values()))[0]
+            return Response(
+                {"detail": first_msg, **errors},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         serializer = PublicPlayerRegistrationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
@@ -319,23 +363,24 @@ class PublicPlayerRegistrationView(APIView):
             player=player,
             amount=tournament.registration_fee,
             currency=tournament.currency,
-            payment_method=Payment.Method.MANUAL,
+            payment_method=Payment.Method.UPI if transaction_id else Payment.Method.MANUAL,
             status=(
                 Payment.Status.PAID
                 if tournament.registration_fee == 0
                 else Payment.Status.PENDING
             ),
-            transaction_id=request.data.get("transaction_id", "").strip(),
+            transaction_id=transaction_id,
             notes=request.data.get("payment_notes", "").strip(),
         )
 
         return Response(
             {
-                "detail": "Player registration submitted successfully! Pending organizer review.",
+                "detail": "Player registration submitted successfully! Pending organizer verification.",
                 "player": PlayerSerializer(player, context={"request": request}).data,
                 "payment": {
                     "id": payment.id,
                     "registration_id": payment.registration_id,
+                    "transaction_id": payment.transaction_id,
                     "amount": float(payment.amount),
                     "currency": payment.currency,
                     "status": payment.status,

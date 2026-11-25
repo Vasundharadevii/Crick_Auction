@@ -385,14 +385,13 @@ def select_player(tournament_id: int, player_id: int, operator=None) -> Dict[str
     player.auction_status = Player.AuctionStatus.ON_BLOCK
     player.save(update_fields=["auction_status"])
 
-    settings_obj = session.tournament.settings
     session.current_player = player
     session.current_bid = Decimal("0.00")
     session.current_bid_increment = Decimal("0.00")
     session.highest_bidder = None
-    session.timer_seconds_remaining = settings_obj.countdown_seconds
-    session.timer_running = True
-    session.timer_started_at = timezone.now()
+    session.timer_seconds_remaining = 0
+    session.timer_running = False
+    session.timer_started_at = None
     session.last_action_type = "PLAYER_SELECTED"
     session.last_action_payload = {"player_id": player.id, "player_name": player.full_name}
     session.save()
@@ -531,10 +530,8 @@ def place_bid(
     session.current_bid = bid_amount
     session.current_bid_increment = actual_increment
     session.highest_bidder = team
-    if settings_obj.reset_timer_on_bid:
-        session.timer_seconds_remaining = settings_obj.countdown_seconds
-        session.timer_running = True
-        session.timer_started_at = timezone.now()
+    session.timer_running = False
+    session.timer_started_at = None
     session.last_action_type = "BID"
     session.last_action_payload = {
         "team_id": team.id,

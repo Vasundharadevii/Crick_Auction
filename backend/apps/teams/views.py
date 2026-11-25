@@ -82,10 +82,38 @@ class PublicTeamRegistrationView(APIView):
 
     def post(self, request, token):
         tournament = get_object_or_404(Tournament, team_registration_token=token)
+
+        errors = {}
+        name = (request.data.get("name") or "").strip()
+        short_name = (request.data.get("short_name") or "").strip()
+        owner_name = (request.data.get("owner_name") or "").strip()
+        phone = (request.data.get("phone") or "").strip()
+        email = (request.data.get("email") or "").strip()
+        city = (request.data.get("city") or "").strip()
+        logo = request.FILES.get("logo")
+
+        if not name:
+            errors["name"] = ["Team name is required."]
+        if not short_name:
+            errors["short_name"] = ["Team short name (e.g. CSK, RCB, MI) is required."]
+        if not owner_name:
+            errors["owner_name"] = ["Owner name is required."]
+        if not phone or len("".join(c for c in phone if c.isdigit())) < 8:
+            errors["phone"] = ["A valid contact phone number is required."]
+        if not email:
+            errors["email"] = ["Email address is required."]
+        if not city:
+            errors["city"] = ["City is required."]
+        if not logo:
+            errors["logo"] = ["Team logo is required."]
+
+        if errors:
+            first_msg = next(iter(errors.values()))[0]
+            return Response({"detail": first_msg, **errors}, status=status.HTTP_400_BAD_REQUEST)
+
         serializer = PublicTeamRegistrationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        name = serializer.validated_data["name"]
         if Team.objects.filter(tournament=tournament, name__iexact=name).exists():
             return Response(
                 {"detail": f"A team named '{name}' is already registered in this tournament."},

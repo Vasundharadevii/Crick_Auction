@@ -117,7 +117,25 @@ class CricBidEndToEndAPITests(TestCase):
         self.assertEqual(tm2_res.status_code, 201)
         team2_id = tm2_res.data["id"]
 
-        # 3. Public player self-registration with photo upload
+        # 3. Public player self-registration: verify mandatory Transaction ID & role validation
+        bad_pl = self.client.post(
+            f"/api/public/register/player/{player_token}/",
+            {
+                "full_name": "Rohan Star",
+                "age": "24",
+                "phone": "9876543210",
+                "email": "rohan@example.com",
+                "city": "Mumbai",
+                "role": "BATTER",
+                "batting_style": "RIGHT_HAND",
+                "bowling_style": "NONE",
+                "photo": _dummy_png_upload("player_photo.png"),
+            },
+            format="multipart",
+        )
+        self.assertEqual(bad_pl.status_code, 400)
+
+        # Valid public player self-registration with photo upload & mandatory Transaction ID
         pl_pub = self.client.post(
             f"/api/public/register/player/{player_token}/",
             {
@@ -127,6 +145,9 @@ class CricBidEndToEndAPITests(TestCase):
                 "email": "rohan@example.com",
                 "city": "Mumbai",
                 "role": "BATTER",
+                "batting_style": "RIGHT_HAND",
+                "bowling_style": "NONE",
+                "transaction_id": "UTR432198765432",
                 "photo": _dummy_png_upload("player_photo.png"),
             },
             format="multipart",
@@ -134,6 +155,25 @@ class CricBidEndToEndAPITests(TestCase):
         self.assertEqual(pl_pub.status_code, 201, pl_pub.data)
         player_id = pl_pub.data["player"]["id"]
         payment_id = pl_pub.data["payment"]["id"]
+
+        # Edit registered team & player in place (verify no duplicates created)
+        edit_tm = self.auth_client.patch(
+            f"/api/teams/{team_id}/",
+            {"short_name": "SLW", "city": "Mumbai"},
+            format="multipart",
+        )
+        self.assertEqual(edit_tm.status_code, 200)
+        self.assertEqual(edit_tm.data["short_name"], "SLW")
+
+        edit_pl = self.auth_client.patch(
+            f"/api/players/{player_id}/",
+            {"full_name": "Rohan Star Updated", "base_price": "15000"},
+            format="multipart",
+        )
+        self.assertEqual(edit_pl.status_code, 200)
+        self.assertEqual(edit_pl.data["full_name"], "Rohan Star Updated")
+        # Restore base_price to 10000 for exact max-bid assertion below
+        self.auth_client.patch(f"/api/players/{player_id}/", {"base_price": "10000"}, format="multipart")
 
         # Verify payment manually
         pay_res = self.auth_client.post(

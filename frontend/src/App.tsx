@@ -11,8 +11,7 @@ import { LoginPage } from "./pages/LoginPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { CreateTournamentPage } from "./pages/CreateTournamentPage";
 import { TournamentManagePage } from "./pages/TournamentManagePage";
-import { OperatorConsolePage } from "./pages/OperatorConsolePage";
-import { LiveDisplayPage } from "./pages/LiveDisplayPage";
+import { LiveAuctionPage } from "./pages/LiveAuctionPage";
 
 export const App: React.FC = () => {
   return (
@@ -33,9 +32,10 @@ export const App: React.FC = () => {
           <Route path="/dashboard/tournaments/new" element={<CreateTournamentPage />} />
           <Route path="/dashboard/tournaments/:tournamentId" element={<TournamentManagePage />} />
 
-          {/* Live Auction Routes */}
-          <Route path="/auction/:tournamentId/operator" element={<OperatorConsolePage />} />
-          <Route path="/auction/:tournamentId/display" element={<LiveDisplayPage />} />
+          {/* Unified Common Live Auction Route (same screen for operator & viewers) */}
+          <Route path="/auction/:tournamentId" element={<LiveAuctionPage />} />
+          <Route path="/auction/:tournamentId/operator" element={<LiveAuctionPage />} />
+          <Route path="/auction/:tournamentId/display" element={<LiveAuctionPage />} />
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

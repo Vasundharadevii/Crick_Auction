@@ -7,7 +7,6 @@ export function useAuctionSocket(tournamentId: string | number | undefined) {
   const [connected, setConnected] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [liveTimer, setLiveTimer] = useState<number>(30);
 
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
@@ -35,7 +34,6 @@ export function useAuctionSocket(tournamentId: string | number | undefined) {
     const connect = () => {
       if (isUnmounted) return;
       const wsUrl = resolveWsUrl(tournamentId);
-
       const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
 
@@ -77,7 +75,7 @@ export function useAuctionSocket(tournamentId: string | number | undefined) {
 
     connect();
 
-    // Heartbeat ping every 25s
+    // Keep-alive heartbeat every 25s
     const pingInterval = window.setInterval(() => {
       if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
         wsRef.current.send(JSON.stringify({ type: "ping" }));
@@ -92,35 +90,12 @@ export function useAuctionSocket(tournamentId: string | number | undefined) {
     };
   }, [tournamentId, fetchStateSnapshot]);
 
-  // Smooth client-side countdown clock synced with server state
-  useEffect(() => {
-    if (!state) return;
-    const baseRem = state.session.timer_seconds_remaining;
-    setLiveTimer(baseRem);
-
-    if (!state.session.timer_running) return;
-
-    const syncedAt = Date.now();
-    const tick = window.setInterval(() => {
-      const elapsedSec = Math.floor((Date.now() - syncedAt) / 1000);
-      setLiveTimer(Math.max(0, baseRem - elapsedSec));
-    }, 250);
-
-    return () => window.clearInterval(tick);
-  }, [
-    state?.session.timer_seconds_remaining,
-    state?.session.timer_running,
-    state?.session.timer_started_at,
-    state?.session.updated_at,
-  ]);
-
   return {
     state,
     setState,
     connected,
     loading,
     error,
-    liveTimer,
     refreshState: fetchStateSnapshot,
   };
 }

@@ -4,25 +4,23 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        display: ['"Chakra Petch"', '"Rajdhani"', "system-ui", "sans-serif"],
-        broadcast: ['"Rajdhani"', '"Chakra Petch"', "system-ui", "sans-serif"],
+        display: ['"Plus Jakarta Sans"', '"Inter"', "system-ui", "sans-serif"],
+        broadcast: ['"Plus Jakarta Sans"', '"Inter"', "system-ui", "sans-serif"],
         sans: ['"Inter"', "system-ui", "sans-serif"],
       },
       colors: {
-        arena: {
-          950: "#030a1c",
-          900: "#06122e",
-          800: "#0b1e48",
-          700: "#112c66",
-          cyan: "#00e5ff",
-          electric: "#2563eb",
-          gold: "#f59e0b",
+        pitch: {
+          50: "#f0fdfa",
+          100: "#ccfbf1",
+          600: "#0d9488",
+          700: "#0f766e",
+          800: "#115e59",
         },
-      },
-      boxShadow: {
-        "neon-cyan": "0 0 25px rgba(0, 229, 255, 0.35), inset 0 0 12px rgba(0, 229, 255, 0.15)",
-        "neon-blue": "0 0 30px rgba(37, 99, 235, 0.45)",
-        "neon-gold": "0 0 35px rgba(245, 158, 11, 0.55)",
+        navy: {
+          700: "#1e3a5f",
+          800: "#162d4c",
+          900: "#0f172a",
+        },
       },
     },
   },

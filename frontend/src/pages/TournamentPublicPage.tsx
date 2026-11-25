@@ -1,15 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import {
-  Monitor,
-  Sliders,
-  Trophy,
-  Users,
-  UserPlus,
-  Shield,
-  Award,
-  ExternalLink,
-} from "lucide-react";
+import { Gavel, Trophy, Users, UserPlus, Shield, Award, ExternalLink } from "lucide-react";
 import { api, formatCurrency, resolveMediaUrl } from "../services/api";
 import { Player, Team, Tournament } from "../types";
 import { MainLayout } from "../layouts/MainLayout";
@@ -40,8 +31,8 @@ export const TournamentPublicPage: React.FC = () => {
   if (loading) {
     return (
       <MainLayout>
-        <div className="max-w-7xl mx-auto px-4 py-16 text-center text-cyan-300">
-          Loading tournament hub...
+        <div className="max-w-7xl mx-auto px-4 py-16 text-center text-slate-600">
+          Loading tournament details...
         </div>
       </MainLayout>
     );
@@ -50,7 +41,7 @@ export const TournamentPublicPage: React.FC = () => {
   if (!tournament) {
     return (
       <MainLayout>
-        <div className="max-w-7xl mx-auto px-4 py-16 text-center text-red-400">
+        <div className="max-w-7xl mx-auto px-4 py-16 text-center text-red-600">
           Tournament not found.
         </div>
       </MainLayout>
@@ -64,49 +55,44 @@ export const TournamentPublicPage: React.FC = () => {
   return (
     <MainLayout>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
-        {/* Header Card */}
-        <div className="glass-card rounded-2xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+        <div className="surface-card rounded-2xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="flex items-center gap-4">
-            <div className="w-20 h-20 rounded-2xl bg-[#040d24] border-2 border-cyan-400/50 flex items-center justify-center overflow-hidden shrink-0">
+            <div className="w-16 h-16 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
               {logo ? (
                 <img src={logo} alt={tournament.name} className="w-full h-full object-cover" />
               ) : (
-                <Trophy className="w-10 h-10 text-cyan-300" />
+                <Trophy className="w-8 h-8 text-teal-700" />
               )}
             </div>
             <div>
-              <span className="px-2.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 text-xs font-bold uppercase">
+              <span className="px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 text-xs font-semibold">
                 {tournament.season}
               </span>
-              <h1 className="font-display text-3xl font-bold text-white mt-1">
+              <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">
                 {tournament.name}
               </h1>
-              <p className="text-sm text-blue-200/80 mt-1 max-w-2xl">{tournament.description}</p>
+              {tournament.description && (
+                <p className="text-sm text-slate-600 mt-1 max-w-2xl">{tournament.description}</p>
+              )}
             </div>
           </div>
 
           <div className="flex flex-wrap gap-2.5">
             <Link
-              to={`/auction/${tournament.id}/display`}
-              className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-slate-950 font-display text-xs font-black uppercase tracking-wider inline-flex items-center gap-1.5 shadow-neon-cyan"
+              to={`/auction/${tournament.id}`}
+              className="px-4 py-2.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-semibold text-sm inline-flex items-center gap-1.5"
             >
-              <Monitor className="w-4 h-4" /> Live LED Display
-            </Link>
-            <Link
-              to={`/auction/${tournament.id}/operator`}
-              className="px-4 py-2.5 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-200 font-display text-xs font-bold uppercase inline-flex items-center gap-1.5"
-            >
-              <Sliders className="w-4 h-4" /> Operator Console
+              <Gavel className="w-4 h-4" /> Open Live Auction
             </Link>
             <Link
               to={`/register/team/${tournament.team_registration_token}`}
-              className="px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-cyan-400/30 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+              className="px-4 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold inline-flex items-center gap-1.5"
             >
-              <Shield className="w-4 h-4 text-cyan-300" /> Register Team
+              <Shield className="w-4 h-4 text-teal-700" /> Register Team
             </Link>
             <Link
               to={`/register/player/${tournament.player_registration_token}`}
-              className="px-4 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 text-xs font-semibold inline-flex items-center gap-1.5"
+              className="px-4 py-2.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-sm font-semibold inline-flex items-center gap-1.5"
             >
               <UserPlus className="w-4 h-4" /> Register Player
             </Link>
@@ -114,21 +100,21 @@ export const TournamentPublicPage: React.FC = () => {
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex items-center gap-2 border-b border-cyan-400/20 pb-3">
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
           {(
             [
-              ["TEAMS", `Teams & Squads (${teams.length})`, Users],
-              ["PLAYERS", `Player Pool (${players.length})`, Shield],
+              ["TEAMS", `Teams (${teams.length})`, Users],
+              ["PLAYERS", `Players (${players.length})`, Shield],
               ["RESULTS", `Auction Results (${soldPlayers.length} Sold)`, Award],
             ] as const
           ).map(([key, label, Icon]) => (
             <button
               key={key}
               onClick={() => setTab(key)}
-              className={`px-4 py-2 rounded-xl text-sm font-semibold inline-flex items-center gap-2 transition ${
+              className={`px-4 py-2 rounded-lg text-sm font-semibold inline-flex items-center gap-2 transition ${
                 tab === key
-                  ? "bg-cyan-500 text-slate-950 font-bold"
-                  : "bg-white/5 text-blue-100 hover:bg-white/10"
+                  ? "bg-teal-700 text-white"
+                  : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
               }`}
             >
               <Icon className="w-4 h-4" /> {label}
@@ -136,156 +122,168 @@ export const TournamentPublicPage: React.FC = () => {
           ))}
         </div>
 
-        {/* TEAMS TAB */}
         {tab === "TEAMS" && (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {teams.map((t) => {
-              const tLogo = resolveMediaUrl(t.logo);
-              return (
-                <Link
-                  key={t.id}
-                  to={`/teams/${t.id}`}
-                  className="glass-card rounded-2xl p-5 hover:border-cyan-400/50 transition group"
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <div className="w-14 h-14 rounded-full bg-[#040d24] border border-cyan-400/40 flex items-center justify-center overflow-hidden">
-                        {tLogo ? (
-                          <img src={tLogo} alt={t.name} className="w-full h-full object-contain" />
-                        ) : (
-                          <span className="font-display font-bold text-cyan-300">
-                            {t.short_name}
-                          </span>
-                        )}
+            {teams.length === 0 ? (
+              <div className="col-span-full surface-card rounded-2xl p-10 text-center text-slate-500">
+                No approved teams yet.
+              </div>
+            ) : (
+              teams.map((t) => {
+                const tLogo = resolveMediaUrl(t.logo);
+                return (
+                  <Link
+                    key={t.id}
+                    to={`/teams/${t.id}`}
+                    className="surface-card rounded-2xl p-5 hover:border-teal-300 transition group"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <div className="w-12 h-12 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
+                          {tLogo ? (
+                            <img src={tLogo} alt={t.short_name} className="w-full h-full object-cover" />
+                          ) : (
+                            <span className="font-display font-bold text-teal-800">
+                              {t.short_name}
+                            </span>
+                          )}
+                        </div>
+                        <div>
+                          <h3 className="font-display text-lg font-bold text-slate-900 group-hover:text-teal-700 transition">
+                            {t.name}{" "}
+                            <span className="text-xs font-semibold text-teal-700">
+                              ({t.short_name})
+                            </span>
+                          </h3>
+                          <p className="text-xs text-slate-500">
+                            {t.city || "Team"} • Owner: {t.owner_name || "—"}
+                          </p>
+                        </div>
+                      </div>
+                      <ExternalLink className="w-4 h-4 text-slate-400 group-hover:text-teal-700" />
+                    </div>
+
+                    <div className="mt-4 grid grid-cols-3 gap-2 text-center bg-slate-50 border border-slate-200/80 rounded-xl p-2.5 text-xs">
+                      <div>
+                        <div className="text-[11px] text-slate-500">Remaining</div>
+                        <div className="font-bold text-emerald-700">
+                          {formatCurrency(t.remaining_purse, sym)}
+                        </div>
                       </div>
                       <div>
-                        <h3 className="font-display text-lg font-bold text-white group-hover:text-cyan-300 transition">
-                          {t.name}
-                        </h3>
-                        <p className="text-xs text-slate-400">
-                          {t.city || "Franchise"} • Owner: {t.owner_name || "TBD"}
-                        </p>
+                        <div className="text-[11px] text-slate-500">Spent</div>
+                        <div className="font-bold text-slate-800">
+                          {formatCurrency(t.amount_spent, sym)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[11px] text-slate-500">Squad</div>
+                        <div className="font-bold text-slate-900">
+                          {t.players_purchased} / {t.squad_size_target}
+                        </div>
                       </div>
                     </div>
-                    <ExternalLink className="w-4 h-4 text-slate-500 group-hover:text-cyan-300" />
-                  </div>
-
-                  <div className="mt-4 grid grid-cols-3 gap-2 text-center bg-[#040d24]/80 rounded-xl p-2.5 text-xs">
-                    <div>
-                      <div className="text-[10px] text-slate-400">Remaining</div>
-                      <div className="font-bold text-emerald-300">
-                        {formatCurrency(t.remaining_purse, sym)}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-[10px] text-slate-400">Spent</div>
-                      <div className="font-bold text-amber-300">
-                        {formatCurrency(t.amount_spent, sym)}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-[10px] text-slate-400">Squad</div>
-                      <div className="font-bold text-white">
-                        {t.players_purchased} / {t.squad_size_target}
-                      </div>
-                    </div>
-                  </div>
-                </Link>
-              );
-            })}
+                  </Link>
+                );
+              })
+            )}
           </div>
         )}
 
-        {/* PLAYERS TAB */}
         {tab === "PLAYERS" && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {players.map((p) => {
-              const pPhoto = resolveMediaUrl(p.photo);
-              return (
-                <div key={p.id} className="glass-card rounded-2xl p-4 flex flex-col justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-14 h-16 rounded-xl bg-[#040d24] border border-cyan-400/30 overflow-hidden shrink-0">
-                      {pPhoto ? (
-                        <img
-                          src={pPhoto}
-                          alt={p.full_name}
-                          className="w-full h-full object-cover object-top"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center font-display font-bold text-cyan-300">
-                          {p.full_name[0]}
-                        </div>
-                      )}
+            {players.length === 0 ? (
+              <div className="col-span-full surface-card rounded-2xl p-10 text-center text-slate-500">
+                No approved players yet.
+              </div>
+            ) : (
+              players.map((p) => {
+                const pPhoto = resolveMediaUrl(p.photo);
+                return (
+                  <div key={p.id} className="surface-card rounded-2xl p-4 flex flex-col justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="w-12 h-16 rounded-lg bg-slate-100 border border-slate-200 overflow-hidden shrink-0">
+                        {pPhoto ? (
+                          <img
+                            src={pPhoto}
+                            alt={p.full_name}
+                            className="w-full h-full object-cover object-top"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center font-display font-bold text-teal-800">
+                            {p.full_name[0]}
+                          </div>
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-mono text-teal-700">{p.player_code}</div>
+                        <h4 className="font-display font-bold text-slate-900 truncate">
+                          {p.full_name}
+                        </h4>
+                        <div className="text-xs text-slate-500">{p.role_display}</div>
+                      </div>
                     </div>
-                    <div className="min-w-0">
-                      <div className="text-[10px] font-mono text-cyan-400">{p.player_code}</div>
-                      <h4 className="font-display font-bold text-white truncate">{p.full_name}</h4>
-                      <div className="text-xs text-blue-200/80">{p.role_display}</div>
-                    </div>
-                  </div>
 
-                  <div className="mt-3 pt-3 border-t border-cyan-400/15 flex items-center justify-between text-xs">
-                    <span className="text-slate-400">
-                      Base: <b className="text-white">{formatCurrency(p.base_price, sym)}</b>
-                    </span>
-                    <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                        p.auction_status === "SOLD"
-                          ? "bg-amber-500/20 text-amber-300"
-                          : p.auction_status === "UNSOLD"
-                          ? "bg-red-500/20 text-red-300"
-                          : "bg-blue-500/20 text-cyan-300"
-                      }`}
-                    >
-                      {p.auction_status}
-                    </span>
+                    <div className="mt-3 pt-3 border-t border-slate-200 flex items-center justify-between text-xs">
+                      <span className="text-slate-600">
+                        Base: <strong className="text-slate-900">{formatCurrency(p.base_price, sym)}</strong>
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                          p.auction_status === "SOLD"
+                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                            : p.auction_status === "UNSOLD"
+                            ? "bg-red-50 text-red-700 border border-red-200"
+                            : "bg-slate-100 text-slate-700"
+                        }`}
+                      >
+                        {p.auction_status}
+                      </span>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })
+            )}
           </div>
         )}
 
-        {/* RESULTS TAB */}
         {tab === "RESULTS" && (
-          <div className="glass-card rounded-2xl overflow-hidden">
+          <div className="surface-card rounded-2xl overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-sm text-left">
-                <thead className="bg-[#051232] text-xs uppercase tracking-wider text-cyan-300">
+                <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-600 font-semibold">
                   <tr>
-                    <th className="px-4 py-3">Player</th>
-                    <th className="px-4 py-3">Role</th>
-                    <th className="px-4 py-3">Category</th>
-                    <th className="px-4 py-3">Base Price</th>
-                    <th className="px-4 py-3">Sold To</th>
-                    <th className="px-4 py-3 text-right">Sold Price</th>
+                    <th className="px-4 py-3.5">Player</th>
+                    <th className="px-4 py-3.5">Role</th>
+                    <th className="px-4 py-3.5">Base Price</th>
+                    <th className="px-4 py-3.5">Sold To</th>
+                    <th className="px-4 py-3.5 text-right">Sold Price</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-cyan-400/10">
+                <tbody className="divide-y divide-slate-200">
                   {soldPlayers.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
+                      <td colSpan={5} className="px-4 py-10 text-center text-slate-500">
                         No players sold yet.
                       </td>
                     </tr>
                   ) : (
                     soldPlayers.map((p) => (
-                      <tr key={p.id} className="hover:bg-white/5">
-                        <td className="px-4 py-3 font-semibold text-white">
-                          <span className="text-cyan-400 font-mono text-xs mr-2">
+                      <tr key={p.id} className="hover:bg-slate-50/70">
+                        <td className="px-4 py-3 font-semibold text-slate-900">
+                          <span className="text-teal-700 font-mono text-xs mr-2">
                             {p.player_code}
                           </span>
                           {p.full_name}
                         </td>
-                        <td className="px-4 py-3 text-blue-100">{p.role_display}</td>
-                        <td className="px-4 py-3 text-slate-300">{p.category_name}</td>
-                        <td className="px-4 py-3 text-slate-300">
+                        <td className="px-4 py-3 text-slate-700">{p.role_display}</td>
+                        <td className="px-4 py-3 text-slate-600">
                           {formatCurrency(p.base_price, sym)}
                         </td>
-                        <td className="px-4 py-3 font-semibold text-cyan-200">
+                        <td className="px-4 py-3 font-semibold text-slate-900">
                           {p.sold_to_team_name}
                         </td>
-                        <td className="px-4 py-3 text-right font-display font-bold text-amber-300">
+                        <td className="px-4 py-3 text-right font-display font-bold text-emerald-700">
                           {formatCurrency(p.sold_price, sym)}
                         </td>
                       </tr>

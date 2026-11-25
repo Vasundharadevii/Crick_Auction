@@ -5,126 +5,53 @@
 @layer base {
   html,
   body {
-    background-color: #030a1c;
-    color: #f8fafc;
-    font-family: "Inter", system-ui, sans-serif;
+    background-color: #f4f7f9;
+    color: #0f172a;
+    font-family: "Inter", system-ui, -apple-system, sans-serif;
+    font-size: 15px;
+    line-height: 1.55;
+  }
+
+  input,
+  select,
+  textarea {
+    color: #0f172a;
   }
 }
 
-/* Broadcast HUD glass panels */
-.broadcast-panel {
-  background: linear-gradient(155deg, rgba(6, 20, 52, 0.86) 0%, rgba(3, 10, 28, 0.92) 100%);
-  border: 1px solid rgba(0, 229, 255, 0.35);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(0, 229, 255, 0.25);
-  backdrop-filter: blur(14px);
-}
-
-.broadcast-panel-gold {
-  background: linear-gradient(155deg, rgba(45, 28, 6, 0.92) 0%, rgba(16, 10, 3, 0.96) 100%);
-  border: 1px solid rgba(250, 204, 21, 0.6);
-  box-shadow: 0 0 40px rgba(245, 158, 11, 0.4), inset 0 1px 0 rgba(254, 240, 138, 0.35);
-  backdrop-filter: blur(16px);
-}
-
-.glass-card {
-  background: linear-gradient(160deg, rgba(11, 30, 72, 0.68) 0%, rgba(6, 18, 46, 0.86) 100%);
-  border: 1px solid rgba(56, 189, 248, 0.18);
-  backdrop-filter: blur(12px);
-}
-
-/* Holographic circular spotlight stage ring animations */
-@keyframes spinSlow {
-  from {
-    transform: rotate(0deg);
+@layer components {
+  .surface-card {
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
   }
-  to {
-    transform: rotate(360deg);
+
+  .surface-elevated {
+    background-color: #ffffff;
+    border: 1px solid #dbe4ee;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+  }
+
+  .field-input {
+    @apply w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 text-slate-900 text-[15px] transition placeholder:text-slate-400 focus:outline-none focus:border-teal-700 focus:ring-2 focus:ring-teal-600/15;
+  }
+
+  .field-label {
+    @apply block text-sm font-semibold text-slate-700 mb-1.5;
   }
 }
 
-@keyframes spinReverse {
-  from {
-    transform: rotate(360deg);
-  }
-  to {
-    transform: rotate(0deg);
-  }
-}
-
-@keyframes pulseGlow {
-  0%,
-  100% {
-    opacity: 0.6;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.04);
-  }
-}
-
-@keyframes beamSweep {
-  0%,
-  100% {
-    transform: rotate(-16deg) scaleY(1);
-    opacity: 0.26;
-  }
-  50% {
-    transform: rotate(-8deg) scaleY(1.06);
-    opacity: 0.4;
-  }
-}
-
-@keyframes beamSweepRight {
-  0%,
-  100% {
-    transform: rotate(16deg) scaleY(1);
-    opacity: 0.26;
-  }
-  50% {
-    transform: rotate(8deg) scaleY(1.06);
-    opacity: 0.4;
-  }
-}
-
-.animate-spin-slow {
-  animation: spinSlow 24s linear infinite;
-}
-
-.animate-spin-reverse {
-  animation: spinReverse 16s linear infinite;
-}
-
-.animate-pulse-glow {
-  animation: pulseGlow 3.2s ease-in-out infinite;
-}
-
-.animate-beam-left {
-  animation: beamSweep 7s ease-in-out infinite;
-}
-
-.animate-beam-right {
-  animation: beamSweepRight 7s ease-in-out infinite;
-}
-
-/* Portrait bottom blend mask for studio photos over the circular platform */
-.player-portrait-mask {
-  -webkit-mask-image: linear-gradient(to bottom, black 72%, transparent 100%);
-  mask-image: linear-gradient(to bottom, black 72%, transparent 100%);
-}
-
-/* Custom sleek dark scrollbar */
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
 }
 ::-webkit-scrollbar-track {
-  background: rgba(6, 18, 46, 0.7);
+  background: #f1f5f9;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(0, 229, 255, 0.28);
+  background: #cbd5e1;
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 229, 255, 0.52);
+  background: #94a3b8;
 }
