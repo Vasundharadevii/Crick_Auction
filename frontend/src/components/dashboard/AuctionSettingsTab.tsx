@@ -17,6 +17,9 @@ export const AuctionSettingsTab: React.FC<Props> = ({ tournament, onRefresh }) =
     min_squad_size: String(s.min_squad_size),
     max_squad_size: String(s.max_squad_size),
     default_base_price: String(Math.round(s.default_base_price)),
+    star_base_price: String(Math.round(s.star_base_price ?? 50000)),
+    gold_base_price: String(Math.round(s.gold_base_price ?? 25000)),
+    silver_base_price: String(Math.round(s.silver_base_price ?? s.default_base_price ?? 10000)),
     min_bid_increment: String(Math.round(s.min_bid_increment)),
     allow_reauction: s.allow_reauction,
     unsold_rule: s.unsold_rule,
@@ -58,7 +61,10 @@ export const AuctionSettingsTab: React.FC<Props> = ({ tournament, onRefresh }) =
         squad_size: Number(form.squad_size),
         min_squad_size: Number(form.min_squad_size),
         max_squad_size: Number(form.max_squad_size),
-        default_base_price: Number(form.default_base_price),
+        default_base_price: Number(form.silver_base_price),
+        star_base_price: Number(form.star_base_price),
+        gold_base_price: Number(form.gold_base_price),
+        silver_base_price: Number(form.silver_base_price),
         min_bid_increment: Number(form.min_bid_increment),
         max_overseas_players: Number(form.max_overseas_players || 0),
         role_requirements: cleanedRoles,
@@ -148,19 +154,42 @@ export const AuctionSettingsTab: React.FC<Props> = ({ tournament, onRefresh }) =
           </div>
           <div>
             <label className="field-label">
-              Common Player Base Price ({tournament.currency_symbol})
+              Star Player Base Price ({tournament.currency_symbol})
             </label>
             <input
               type="text"
               inputMode="numeric"
               pattern="[0-9]*"
-              value={form.default_base_price}
-              onChange={(e) => setNum("default_base_price", e.target.value)}
+              value={form.star_base_price}
+              onChange={(e) => setNum("star_base_price", e.target.value)}
               className="field-input"
             />
-            <p className="text-[11px] text-[#5c564b] mt-1">
-              Auto-applies to all un-auctioned players; sold records stay safe.
-            </p>
+          </div>
+          <div>
+            <label className="field-label">
+              Gold Player Base Price ({tournament.currency_symbol})
+            </label>
+            <input
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={form.gold_base_price}
+              onChange={(e) => setNum("gold_base_price", e.target.value)}
+              className="field-input"
+            />
+          </div>
+          <div>
+            <label className="field-label">
+              Silver Player Base Price ({tournament.currency_symbol})
+            </label>
+            <input
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={form.silver_base_price}
+              onChange={(e) => setNum("silver_base_price", e.target.value)}
+              className="field-input"
+            />
           </div>
           <div>
             <label className="field-label">

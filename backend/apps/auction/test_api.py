@@ -54,7 +54,7 @@ class CricBidEndToEndAPITests(TestCase):
         self.auth_client.credentials(HTTP_AUTHORIZATION=f"Token {self.token}")
 
     def test_full_tournament_registration_upload_auction_and_reports_flow(self):
-        # 1. Create tournament with logo upload
+        # 1. Create tournament with Star/Gold/Silver category base prices & logo upload
         t_res = self.auth_client.post(
             "/api/tournaments/",
             {
@@ -65,6 +65,9 @@ class CricBidEndToEndAPITests(TestCase):
                 "min_squad_size": "15",
                 "max_squad_size": "15",
                 "default_base_price": "10000",
+                "star_base_price": "50000",
+                "gold_base_price": "25000",
+                "silver_base_price": "10000",
                 "min_bid_increment": "5000",
                 "registration_fee": "500",
                 "logo": _dummy_png_upload("t_logo.png"),
@@ -73,6 +76,9 @@ class CricBidEndToEndAPITests(TestCase):
         )
         self.assertEqual(t_res.status_code, 201, t_res.data)
         tid = t_res.data["id"]
+        self.assertEqual(Decimal(str(t_res.data["settings"]["star_base_price"])), Decimal("50000.00"))
+        self.assertEqual(Decimal(str(t_res.data["settings"]["gold_base_price"])), Decimal("25000.00"))
+        self.assertEqual(Decimal(str(t_res.data["settings"]["silver_base_price"])), Decimal("10000.00"))
         self.assertEqual(t_res.data["approval_status"], "PENDING_APPROVAL")
         # Organizer cannot start auction before Website Admin approves
         blocked_start = self.auth_client.post(f"/api/auction/{tid}/start/")
@@ -108,41 +114,36 @@ class CricBidEndToEndAPITests(TestCase):
         self.assertEqual(ap_res.status_code, 200)
         self.assertEqual(ap_res.data["registration_status"], "APPROVED")
 
-        # Add a second team manually
-        tm2_res = self.auth_client.post(
+        # Organizer manual team creation requires a logo
+        tm2_missing_logo = self.auth_client.post(
             "/api/teams/",
             {"tournament": tid, "name": "Metro Lions", "short_name": "ML"},
             format="multipart",
         )
-        self.assertEqual(tm2_res.status_code, 201)
-        team2_id = tm2_res.data["id"]
+        self.assertEqual(tm2_missing_logo.status_code, 400)
 
-        # 3. Public player self-registration: verify mandatory Transaction ID & role validation
-        bad_pl = self.client.post(
-            f"/api/public/register/player/{player_token}/",
+        # Add a second team manually with logo
+        tm2_res = self.auth_client.post(
+            "/api/teams/",
             {
-                "full_name": "Rohan Star",
-                "age": "24",
-                "phone": "9876543210",
-                "email": "rohan@example.com",
-                "city": "Mumbai",
-                "role": "BATTER",
-                "batting_style": "RIGHT_HAND",
-                "bowling_style": "NONE",
-                "photo": _dummy_png_upload("player_photo.png"),
+                "tournament": tid,
+                "name": "Metro Lions",
+                "short_name": "ML",
+                "logo": _dummy_png_upload("team2_logo.png"),
             },
             format="multipart",
         )
-        self.assertEqual(bad_pl.status_code, 400)
+        self.assertEqual(tm2_res.status_code, 201, tm2_res.data)
+        team2_id = tm2_res.data["id"]
 
-        # Valid public player self-registration with photo upload & mandatory Transaction ID
-        pl_pub = self.client.post(
+        # 3. Public player self-registration validation checks:
+        # 3a. Missing payment screenshot rejected
+        bad_pl_no_ss = self.client.post(
             f"/api/public/register/player/{player_token}/",
             {
                 "full_name": "Rohan Star",
                 "age": "24",
                 "phone": "9876543210",
-                "email": "rohan@example.com",
                 "city": "Mumbai",
                 "role": "BATTER",
                 "batting_style": "RIGHT_HAND",
@@ -152,11 +153,53 @@ class CricBidEndToEndAPITests(TestCase):
             },
             format="multipart",
         )
+        self.assertEqual(bad_pl_no_ss.status_code, 400)
+
+        # 3b. Invalid phone (not 10 digits) rejected
+        bad_pl_phone = self.client.post(
+            f"/api/public/register/player/{player_token}/",
+            {
+                "full_name": "Rohan Star",
+                "age": "24",
+                "phone": "98765",
+                "city": "Mumbai",
+                "role": "BATTER",
+                "batting_style": "RIGHT_HAND",
+                "bowling_style": "NONE",
+                "transaction_id": "UTR432198765432",
+                "photo": _dummy_png_upload("player_photo.png"),
+                "payment_screenshot": _dummy_png_upload("pay_proof.png"),
+            },
+            format="multipart",
+        )
+        self.assertEqual(bad_pl_phone.status_code, 400)
+
+        # 3c. Valid public player self-registration WITHOUT email (optional!), with 10-digit phone, photo, Txn ID & payment screenshot
+        pl_pub = self.client.post(
+            f"/api/public/register/player/{player_token}/",
+            {
+                "full_name": "Rohan Star",
+                "age": "24",
+                "phone": "9876543210",
+                "email": "",
+                "city": "Mumbai",
+                "role": "BATTER",
+                "batting_style": "RIGHT_HAND",
+                "bowling_style": "NONE",
+                "transaction_id": "UTR432198765432",
+                "photo": _dummy_png_upload("player_photo.png"),
+                "payment_screenshot": _dummy_png_upload("pay_proof.png"),
+            },
+            format="multipart",
+        )
         self.assertEqual(pl_pub.status_code, 201, pl_pub.data)
+        self.assertTrue(bool(pl_pub.data["payment"]["screenshot"]))
+        self.assertEqual(pl_pub.data["player"]["category_tier"], "SILVER")
+        self.assertEqual(Decimal(str(pl_pub.data["player"]["base_price"])), Decimal("10000.00"))
         player_id = pl_pub.data["player"]["id"]
         payment_id = pl_pub.data["payment"]["id"]
 
-        # Edit registered team & player in place (verify no duplicates created)
+        # Edit registered team & player in place; test organizer Star/Gold/Silver category assignment
         edit_tm = self.auth_client.patch(
             f"/api/teams/{team_id}/",
             {"short_name": "SLW", "city": "Mumbai"},
@@ -165,15 +208,24 @@ class CricBidEndToEndAPITests(TestCase):
         self.assertEqual(edit_tm.status_code, 200)
         self.assertEqual(edit_tm.data["short_name"], "SLW")
 
-        edit_pl = self.auth_client.patch(
+        # Organizer upgrades player to STAR -> base_price auto-becomes 50000
+        edit_pl_star = self.auth_client.patch(
             f"/api/players/{player_id}/",
-            {"full_name": "Rohan Star Updated", "base_price": "15000"},
+            {"full_name": "Rohan Star Updated", "category_tier": "STAR"},
             format="multipart",
         )
-        self.assertEqual(edit_pl.status_code, 200)
-        self.assertEqual(edit_pl.data["full_name"], "Rohan Star Updated")
-        # Tournament-level base price (10000) is enforced consistently across all players
-        self.assertEqual(Decimal(str(edit_pl.data["base_price"])), Decimal("10000.00"))
+        self.assertEqual(edit_pl_star.status_code, 200, edit_pl_star.data)
+        self.assertEqual(edit_pl_star.data["category_tier"], "STAR")
+        self.assertEqual(Decimal(str(edit_pl_star.data["base_price"])), Decimal("50000.00"))
+
+        # Restore back to SILVER (10000) for exact max-bid calculation test below
+        edit_pl_silver = self.auth_client.patch(
+            f"/api/players/{player_id}/",
+            {"category_tier": "SILVER"},
+            format="multipart",
+        )
+        self.assertEqual(edit_pl_silver.status_code, 200)
+        self.assertEqual(Decimal(str(edit_pl_silver.data["base_price"])), Decimal("10000.00"))
 
         # Verify payment manually
         pay_res = self.auth_client.post(
@@ -198,8 +250,14 @@ class CricBidEndToEndAPITests(TestCase):
                 registration_status=Player.RegistrationStatus.APPROVED,
             )
 
-        # 4. Run live auction via API
+        # 4. Run live auction via API (including Pause & Resume)
         self.assertEqual(self.auth_client.post(f"/api/auction/{tid}/start/").status_code, 200)
+        pause_res = self.auth_client.post(f"/api/auction/{tid}/pause/")
+        self.assertEqual(pause_res.status_code, 200)
+        self.assertEqual(pause_res.data["session"]["status"], "PAUSED")
+        resume_res = self.auth_client.post(f"/api/auction/{tid}/start/")
+        self.assertEqual(resume_res.status_code, 200)
+        self.assertEqual(resume_res.data["session"]["status"], "LIVE")
         sel = self.auth_client.post(
             f"/api/auction/{tid}/select-player/", {"player_id": player_id}, format="json"
         )

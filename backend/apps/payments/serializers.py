@@ -25,6 +25,7 @@ class PaymentSerializer(serializers.ModelSerializer):
             "amount",
             "currency",
             "transaction_id",
+            "screenshot",
             "payment_date",
             "payment_method",
             "status",

@@ -32,6 +32,9 @@ export interface TournamentSettings {
   min_squad_size: number;
   max_squad_size: number;
   default_base_price: number;
+  star_base_price?: number;
+  gold_base_price?: number;
+  silver_base_price?: number;
   min_bid_increment: number;
   bid_increment_slabs?: Array<{ up_to: number; increment: number }>;
   countdown_seconds: number;
@@ -128,6 +131,8 @@ export interface Team {
     photo: string | null;
     role: string;
     role_display: string;
+    category_tier?: "STAR" | "GOLD" | "SILVER";
+    category_tier_display?: string;
     category_name: string;
     base_price: number;
     sold_price: number;
@@ -155,6 +160,8 @@ export interface Player {
   bowling_style_display: string;
   is_overseas: boolean;
   category: number | null;
+  category_tier?: "STAR" | "GOLD" | "SILVER";
+  category_tier_display?: string;
   category_name: string;
   category_color: string;
   base_price: number;
@@ -180,6 +187,7 @@ export interface Player {
   payment_status: string;
   payment_id: number | null;
   payment_transaction_id?: string;
+  payment_screenshot?: string | null;
   payment_method?: string;
   payment_registration_id?: string;
   registration_fee: number;
@@ -199,6 +207,7 @@ export interface PaymentRecord {
   amount: number;
   currency: string;
   transaction_id: string;
+  screenshot?: string | null;
   payment_date: string | null;
   payment_method: "RAZORPAY" | "UPI" | "CASH" | "BANK_TRANSFER" | "CARD" | "MANUAL";
   status: "PENDING" | "PAID" | "FAILED" | "REFUNDED" | "MANUALLY_VERIFIED";
@@ -249,6 +258,8 @@ export interface AuctionPlayerSnapshot {
   bowling_style_display: string;
   is_overseas: boolean;
   category_id: number | null;
+  category_tier?: "STAR" | "GOLD" | "SILVER";
+  category_tier_display?: string;
   category_name: string;
   category_color: string;
   base_price: number;

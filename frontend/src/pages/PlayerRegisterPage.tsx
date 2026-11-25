@@ -1,16 +1,17 @@
 import React, { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
-import { User, Upload, CheckCircle2, Trophy, CreditCard, Crop } from "lucide-react";
+import { User, Upload, CheckCircle2, Trophy, CreditCard, Image as ImageIcon } from "lucide-react";
 import { api, extractErrorMessage, formatCurrency, resolveMediaUrl } from "../services/api";
 import { Tournament } from "../types";
 import { MainLayout } from "../layouts/MainLayout";
-import { ImageCropModal } from "../components/ImageCropModal";
 
 const RequiredStar = () => (
   <span className="text-red-600 font-bold ml-0.5" aria-hidden="true">
     *
   </span>
 );
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const PlayerRegisterPage: React.FC = () => {
   const { token } = useParams<{ token: string }>();
@@ -30,13 +31,16 @@ export const PlayerRegisterPage: React.FC = () => {
     role: "",
     batting_style: "",
     bowling_style: "",
-    category: "",
     transaction_id: "",
   });
 
-  const [rawCropFile, setRawCropFile] = useState<File | null>(null);
+  // Direct photo upload (NO crop modal during initial registration!)
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+
+  // Mandatory Payment Screenshot upload
+  const [paymentScreenshot, setPaymentScreenshot] = useState<File | null>(null);
+  const [paymentScreenshotPreview, setPaymentScreenshotPreview] = useState<string | null>(null);
 
   useEffect(() => {
     if (!token) return;
@@ -47,38 +51,66 @@ export const PlayerRegisterPage: React.FC = () => {
       .finally(() => setLoading(false));
   }, [token]);
 
-  const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleDirectPhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0] || null;
     e.target.value = "";
-    if (f) {
-      setRawCropFile(f);
-    }
+    if (!f) return;
+    setPhotoFile(f);
+    const reader = new FileReader();
+    reader.onload = () => setPhotoPreview(String(reader.result || ""));
+    reader.readAsDataURL(f);
+    setFieldErrors((prev) => ({ ...prev, photo: "" }));
+  };
+
+  const handlePaymentScreenshotSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0] || null;
+    e.target.value = "";
+    if (!f) return;
+    setPaymentScreenshot(f);
+    const reader = new FileReader();
+    reader.onload = () => setPaymentScreenshotPreview(String(reader.result || ""));
+    reader.readAsDataURL(f);
+    setFieldErrors((prev) => ({ ...prev, payment_screenshot: "" }));
   };
 
   const validateForm = (): boolean => {
     const errs: Record<string, string> = {};
     if (!form.full_name.trim()) errs.full_name = "Player name is required.";
-    if (!photoFile) errs.photo = "Player photo is required.";
+    if (!photoFile) errs.photo = "Player photo is mandatory.";
+
     const ageNum = Number(form.age);
     if (!form.age.trim() || Number.isNaN(ageNum) || ageNum < 8 || ageNum > 75) {
       errs.age = "Enter a valid numeric age (8–75).";
     }
-    if (!form.phone.trim() || form.phone.replace(/\D/g, "").length < 8) {
-      errs.phone = "Enter a valid phone number.";
+
+    // Strict 10-digit numeric phone validation
+    const cleanPhone = form.phone.trim();
+    if (!/^\d{10}$/.test(cleanPhone)) {
+      errs.phone = "Phone number must be exactly 10 digits (numbers only).";
     }
-    if (!form.email.trim() || !form.email.includes("@")) {
-      errs.email = "Enter a valid email address.";
+
+    // Email is OPTIONAL — validate format only if user enters one
+    const cleanEmail = form.email.trim();
+    if (cleanEmail && !EMAIL_REGEX.test(cleanEmail)) {
+      errs.email = "Enter a valid email address or leave this field blank.";
     }
+
     if (!form.city.trim()) errs.city = "City is required.";
     if (!form.role) errs.role = "Please select a player role.";
     if (!form.batting_style) errs.batting_style = "Please select a batting hand.";
     if (!form.bowling_style) errs.bowling_style = "Please select a bowling style.";
-    if ((tournament?.registration_fee ?? 0) > 0 && form.transaction_id.trim().length < 4) {
-      errs.transaction_id = "Payment Transaction ID / UTR is mandatory.";
+
+    // Mandatory Payment Details: Transaction ID AND Payment Screenshot
+    if (form.transaction_id.trim().length < 4) {
+      errs.transaction_id = "Payment Transaction ID / UTR is mandatory (minimum 4 characters).";
     }
+    if (!paymentScreenshot) {
+      errs.payment_screenshot = "Payment screenshot / proof photo is mandatory.";
+    }
+
     setFieldErrors(errs);
     if (Object.keys(errs).length > 0) {
-      setError("Please fill in all mandatory fields marked with *.");
+      setError("Please complete all mandatory fields marked with * and fix any validation errors.");
       return false;
     }
     return true;
@@ -96,14 +128,14 @@ export const PlayerRegisterPage: React.FC = () => {
       fd.append("full_name", form.full_name.trim());
       fd.append("age", form.age.trim());
       fd.append("phone", form.phone.trim());
-      fd.append("email", form.email.trim());
+      if (form.email.trim()) fd.append("email", form.email.trim());
       fd.append("city", form.city.trim());
       fd.append("role", form.role);
       fd.append("batting_style", form.batting_style);
       fd.append("bowling_style", form.bowling_style);
-      if (form.category) fd.append("category", form.category);
       fd.append("transaction_id", form.transaction_id.trim());
       if (photoFile) fd.append("photo", photoFile);
+      if (paymentScreenshot) fd.append("payment_screenshot", paymentScreenshot);
 
       const res = await api.post(`/public/register/player/${token}/`, fd);
       setReceipt(res.data);
@@ -142,11 +174,11 @@ export const PlayerRegisterPage: React.FC = () => {
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Player Serial:</span>
-                <strong className="text-teal-700 font-mono">{receipt.player.player_code}</strong>
+                <strong className="text-[#1f4d3a] font-mono">{receipt.player.player_code}</strong>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Registration ID:</span>
-                <strong className="text-teal-700 font-mono">
+                <strong className="text-[#1f4d3a] font-mono">
                   {receipt.payment.registration_id}
                 </strong>
               </div>
@@ -159,10 +191,8 @@ export const PlayerRegisterPage: React.FC = () => {
                 </div>
               )}
               <div className="flex justify-between">
-                <span className="text-slate-500">Registration Fee:</span>
-                <strong className="text-slate-900">
-                  {formatCurrency(receipt.payment.amount, tournament.currency_symbol)}
-                </strong>
+                <span className="text-slate-500">Payment Proof:</span>
+                <strong className="text-emerald-700">Screenshot Uploaded</strong>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Payment Status:</span>
@@ -173,7 +203,7 @@ export const PlayerRegisterPage: React.FC = () => {
             <div className="mt-6 flex justify-center">
               <Link
                 to="/registration-status"
-                className="px-6 py-2.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-semibold text-sm transition"
+                className="px-6 py-2.5 rounded-lg btn-primary text-sm"
               >
                 Check Registration Status
               </Link>
@@ -181,45 +211,37 @@ export const PlayerRegisterPage: React.FC = () => {
           </div>
         ) : (
           <div className="surface-elevated rounded-2xl p-6 sm:p-8">
-            <div className="flex items-center justify-between gap-4 pb-5 border-b border-slate-200 flex-wrap">
+            <div className="flex items-center justify-between gap-4 pb-5 border-b border-[#dfd7c7] flex-wrap">
               <div className="flex items-center gap-3.5">
-                <div className="w-12 h-12 rounded-xl bg-teal-50 border border-teal-200 flex items-center justify-center shrink-0">
-                  <Trophy className="w-6 h-6 text-teal-700" />
+                <div className="w-12 h-12 rounded-xl bg-[#1f4d3a] flex items-center justify-center shrink-0">
+                  <Trophy className="w-6 h-6 text-[#e6c276]" />
                 </div>
                 <div>
-                  <div className="text-xs font-bold uppercase tracking-wider text-teal-700">
+                  <div className="text-xs font-bold uppercase tracking-wider text-[#1f4d3a]">
                     Player Registration
                   </div>
-                  <h1 className="font-display text-2xl font-bold text-slate-900">
+                  <h1 className="font-display text-2xl font-bold text-[#1c2421]">
                     {tournament.name}
                   </h1>
-                  <p className="text-xs text-slate-500">{tournament.season}</p>
+                  <p className="text-xs text-[#615a4d]">{tournament.season}</p>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <div className="px-4 py-2 rounded-xl surface-sage text-right">
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-[#435b4e]">
-                    Auction Base Price
+
+              {tournament.registration_fee > 0 && (
+                <div className="px-4 py-2 rounded-xl surface-gold text-right">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-[#735116]">
+                    Registration Fee
                   </div>
-                  <div className="font-display text-xl font-extrabold text-[#1f4d3a]">
-                    {formatCurrency(tournament.settings?.default_base_price, tournament.currency_symbol)}
+                  <div className="font-display text-xl font-extrabold text-[#1c2421]">
+                    {formatCurrency(tournament.registration_fee, tournament.currency_symbol)}
                   </div>
                 </div>
-                {tournament.registration_fee > 0 && (
-                  <div className="px-4 py-2 rounded-xl surface-gold text-right">
-                    <div className="text-[11px] font-semibold uppercase tracking-wide text-[#735116]">
-                      Registration Fee
-                    </div>
-                    <div className="font-display text-xl font-extrabold text-[#1c2421]">
-                      {formatCurrency(tournament.registration_fee, tournament.currency_symbol)}
-                    </div>
-                  </div>
-                )}
-              </div>
+              )}
             </div>
 
-            <p className="mt-4 text-xs text-slate-500">
+            <p className="mt-4 text-xs text-[#5f584c]">
               Fields marked with <span className="text-red-600 font-bold">*</span> are mandatory.
+              Player category (Star, Gold, or Silver) will be assigned by the tournament organizer.
             </p>
 
             {error && (
@@ -229,36 +251,36 @@ export const PlayerRegisterPage: React.FC = () => {
             )}
 
             <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-5">
-              {/* Player Photo Upload with Crop */}
+              {/* Direct Player Photo Upload (NO crop tool during initial registration) */}
               <div>
                 <label className="field-label">
                   Player Photo <RequiredStar />
                 </label>
                 <div className="flex items-center gap-4">
-                  <div className="w-24 aspect-[3/4] rounded-xl bg-slate-100 border-2 border-dashed border-slate-300 flex items-center justify-center overflow-hidden shrink-0">
+                  <div className="w-24 aspect-[3/4] rounded-xl surface-muted border-2 border-dashed border-[#c4baa7] flex items-center justify-center overflow-hidden shrink-0">
                     {photoPreview ? (
                       <img
                         src={photoPreview}
-                        alt="Cropped player portrait"
+                        alt="Player preview"
                         className="w-full h-full object-cover object-top"
                       />
                     ) : (
-                      <User className="w-8 h-8 text-slate-400" />
+                      <User className="w-8 h-8 text-[#8f8676]" />
                     )}
                   </div>
                   <div>
-                    <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-teal-50 hover:bg-teal-100 border border-teal-200 text-sm font-semibold text-teal-800 cursor-pointer transition">
-                      {photoPreview ? <Crop className="w-4 h-4" /> : <Upload className="w-4 h-4" />}
-                      {photoPreview ? "Change & Crop Photo" : "Upload & Crop Photo"}
+                    <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg surface-sage hover:bg-[#d8e6de] text-sm font-semibold text-[#173c2d] cursor-pointer transition">
+                      <Upload className="w-4 h-4" />
+                      {photoPreview ? "Change Player Photo" : "Upload Player Photo"}
                       <input
                         type="file"
                         accept="image/*"
-                        onChange={handlePhotoSelect}
+                        onChange={handleDirectPhotoSelect}
                         className="hidden"
                       />
                     </label>
-                    <p className="text-xs text-slate-500 mt-1.5">
-                      Clear portrait photo — you can zoom & crop before saving.
+                    <p className="text-xs text-[#615a4d] mt-1.5">
+                      Upload a clear portrait photo (JPG or PNG). Preview appears immediately.
                     </p>
                     {fieldErrors.photo && (
                       <p className="text-xs text-red-600 font-medium mt-1">{fieldErrors.photo}</p>
@@ -314,15 +336,20 @@ export const PlayerRegisterPage: React.FC = () => {
 
                 <div>
                   <label className="field-label">
-                    Phone Number <RequiredStar />
+                    Phone Number (10 Digits) <RequiredStar />
                   </label>
                   <input
                     type="tel"
                     inputMode="numeric"
+                    pattern="[0-9]{10}"
+                    maxLength={10}
                     required
                     value={form.phone}
                     onChange={(e) => {
-                      setForm({ ...form, phone: e.target.value.replace(/[^\d+ ]/g, "") });
+                      setForm({
+                        ...form,
+                        phone: e.target.value.replace(/[^\d]/g, "").slice(0, 10),
+                      });
                       setFieldErrors({ ...fieldErrors, phone: "" });
                     }}
                     placeholder="10-digit mobile number"
@@ -334,18 +361,15 @@ export const PlayerRegisterPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="field-label">
-                    Email Address <RequiredStar />
-                  </label>
+                  <label className="field-label">Email Address (Optional)</label>
                   <input
                     type="email"
-                    required
                     value={form.email}
                     onChange={(e) => {
                       setForm({ ...form, email: e.target.value });
                       setFieldErrors({ ...fieldErrors, email: "" });
                     }}
-                    placeholder="player@email.com"
+                    placeholder="Optional (player@email.com)"
                     className="field-input"
                   />
                   {fieldErrors.email && (
@@ -374,7 +398,7 @@ export const PlayerRegisterPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Cricket Role & Hand / Style (NO Default Selection!) */}
+              {/* Cricket Role & Hand / Style (Unselected Defaults) */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label className="field-label">
@@ -453,79 +477,122 @@ export const PlayerRegisterPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Payment Details + Mandatory Transaction ID */}
-              {tournament.registration_fee > 0 && (
-                <div className="p-5 rounded-xl bg-amber-50/70 border border-amber-200 space-y-4">
-                  <div className="flex items-center gap-2 text-sm font-bold text-amber-900">
-                    <CreditCard className="w-4 h-4 text-amber-700" /> Registration Fee Payment
-                  </div>
+              {/* Mandatory Payment Details: Transaction ID + Payment Screenshot */}
+              <div className="p-5 rounded-xl surface-gold space-y-4">
+                <div className="flex items-center gap-2 text-sm font-bold text-[#6b4c14]">
+                  <CreditCard className="w-4 h-4 text-[#9a6f1f]" /> Registration Fee Payment
+                  (Mandatory)
+                </div>
 
-                  <div className="flex flex-col sm:flex-row items-center gap-5">
-                    {tournament.payment_qr_code && (
-                      <div className="w-40 h-40 rounded-xl bg-white p-2 border border-amber-300 shrink-0 shadow-xs">
-                        <img
-                          src={resolveMediaUrl(tournament.payment_qr_code) || ""}
-                          alt="Scan QR to Pay"
-                          className="w-full h-full object-contain"
-                        />
-                      </div>
-                    )}
-                    <div className="space-y-1.5 text-sm text-slate-700 flex-1">
+                <div className="flex flex-col sm:flex-row items-center gap-5">
+                  {tournament.payment_qr_code && (
+                    <div className="w-40 h-40 rounded-xl bg-white p-2 border border-[#d6b772] shrink-0 shadow-xs">
+                      <img
+                        src={resolveMediaUrl(tournament.payment_qr_code) || ""}
+                        alt="Scan QR to Pay"
+                        className="w-full h-full object-contain"
+                      />
+                    </div>
+                  )}
+                  <div className="space-y-1.5 text-sm text-[#4a4337] flex-1">
+                    {tournament.registration_fee > 0 && (
                       <p>
                         Registration Fee:{" "}
-                        <strong className="text-slate-900">
+                        <strong className="text-[#1c2421]">
                           {formatCurrency(tournament.registration_fee, tournament.currency_symbol)}
                         </strong>
                       </p>
+                    )}
+                    <p>
+                      GPay / PhonePe / Paytm Number:{" "}
+                      <strong className="text-[#1c2421] font-mono text-base">
+                        {tournament.payment_phone || "8919910279"}
+                      </strong>
+                    </p>
+                    {tournament.payment_upi_id && (
                       <p>
-                        GPay / PhonePe / Paytm Number:{" "}
-                        <strong className="text-slate-900 font-mono text-base">
-                          {tournament.payment_phone || "8919910279"}
+                        UPI ID:{" "}
+                        <strong className="text-[#1f4d3a] font-mono">
+                          {tournament.payment_upi_id}
                         </strong>
                       </p>
-                      {tournament.payment_upi_id && (
-                        <p>
-                          UPI ID:{" "}
-                          <strong className="text-teal-800 font-mono">
-                            {tournament.payment_upi_id}
-                          </strong>
-                        </p>
-                      )}
-                      <p className="text-xs text-slate-600 pt-1">
-                        {tournament.payment_instructions ||
-                          "Complete payment via GPay / PhonePe / Paytm to the number or QR code above, then enter your Transaction ID / UTR below."}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="field-label">
-                      Transaction ID / UTR Number <RequiredStar />
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={form.transaction_id}
-                      onChange={(e) => {
-                        setForm({ ...form, transaction_id: e.target.value });
-                        setFieldErrors({ ...fieldErrors, transaction_id: "" });
-                      }}
-                      placeholder="Enter UPI Transaction ID / UTR (letters & numbers allowed)"
-                      className="field-input bg-white"
-                    />
-                    {fieldErrors.transaction_id && (
-                      <p className="text-xs text-red-600 font-medium mt-1">
-                        {fieldErrors.transaction_id}
-                      </p>
                     )}
+                    <p className="text-xs text-[#615a4d] pt-1">
+                      {tournament.payment_instructions ||
+                        "Complete payment via GPay / PhonePe / Paytm to the number or QR code above, then enter your Transaction ID and upload the payment screenshot below."}
+                    </p>
                   </div>
                 </div>
-              )}
+
+                <div>
+                  <label className="field-label">
+                    Transaction ID / UTR Number <RequiredStar />
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={form.transaction_id}
+                    onChange={(e) => {
+                      setForm({ ...form, transaction_id: e.target.value });
+                      setFieldErrors({ ...fieldErrors, transaction_id: "" });
+                    }}
+                    placeholder="Enter UPI Transaction ID / UTR (letters & numbers allowed)"
+                    className="field-input bg-white"
+                  />
+                  {fieldErrors.transaction_id && (
+                    <p className="text-xs text-red-600 font-medium mt-1">
+                      {fieldErrors.transaction_id}
+                    </p>
+                  )}
+                </div>
+
+                {/* Mandatory Payment Screenshot Upload */}
+                <div>
+                  <label className="field-label">
+                    Payment Screenshot / Proof Photo <RequiredStar />
+                  </label>
+                  <div className="flex items-center gap-4">
+                    <div className="w-24 h-24 rounded-xl bg-white border-2 border-dashed border-[#d6b772] flex items-center justify-center overflow-hidden shrink-0">
+                      {paymentScreenshotPreview ? (
+                        <img
+                          src={paymentScreenshotPreview}
+                          alt="Payment proof preview"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <ImageIcon className="w-7 h-7 text-[#b3822c]" />
+                      )}
+                    </div>
+                    <div>
+                      <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white hover:bg-[#faf8f3] border border-[#d6b772] text-sm font-semibold text-[#6b4c14] cursor-pointer transition">
+                        <Upload className="w-4 h-4" />
+                        {paymentScreenshotPreview
+                          ? "Change Payment Screenshot"
+                          : "Upload Payment Screenshot"}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handlePaymentScreenshotSelect}
+                          className="hidden"
+                        />
+                      </label>
+                      <p className="text-xs text-[#615a4d] mt-1">
+                        Upload the GPay / PhonePe / UPI payment confirmation screenshot.
+                      </p>
+                      {fieldErrors.payment_screenshot && (
+                        <p className="text-xs text-red-600 font-medium mt-1">
+                          {fieldErrors.payment_screenshot}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
 
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full py-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-display font-bold text-base shadow-sm transition disabled:opacity-50"
+                className="w-full py-3 rounded-xl btn-primary font-display font-bold text-base"
               >
                 {submitting ? "Submitting Registration..." : "Submit Player Registration"}
               </button>
@@ -533,23 +600,6 @@ export const PlayerRegisterPage: React.FC = () => {
           </div>
         )}
       </div>
-
-      <ImageCropModal
-        open={Boolean(rawCropFile)}
-        file={rawCropFile}
-        aspectRatio={3 / 4}
-        outputWidth={600}
-        outputHeight={800}
-        shape="rect"
-        title="Crop Player Photo"
-        onCancel={() => setRawCropFile(null)}
-        onConfirm={(croppedFile, previewUrl) => {
-          setPhotoFile(croppedFile);
-          setPhotoPreview(previewUrl);
-          setFieldErrors({ ...fieldErrors, photo: "" });
-          setRawCropFile(null);
-        }}
-      />
     </MainLayout>
   );
 };

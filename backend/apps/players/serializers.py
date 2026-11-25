@@ -6,6 +6,7 @@ class PlayerSerializer(serializers.ModelSerializer):
     role_display = serializers.CharField(source="get_role_display", read_only=True)
     batting_style_display = serializers.CharField(source="get_batting_style_display", read_only=True)
     bowling_style_display = serializers.CharField(source="get_bowling_style_display", read_only=True)
+    category_tier_display = serializers.CharField(source="get_category_tier_display", read_only=True)
     category_name = serializers.SerializerMethodField()
     category_color = serializers.SerializerMethodField()
     sold_to_team_name = serializers.SerializerMethodField()
@@ -13,6 +14,7 @@ class PlayerSerializer(serializers.ModelSerializer):
     payment_status = serializers.SerializerMethodField()
     payment_id = serializers.SerializerMethodField()
     payment_transaction_id = serializers.SerializerMethodField()
+    payment_screenshot = serializers.SerializerMethodField()
     payment_method = serializers.SerializerMethodField()
     payment_registration_id = serializers.SerializerMethodField()
     registration_fee = serializers.SerializerMethodField()
@@ -39,6 +41,8 @@ class PlayerSerializer(serializers.ModelSerializer):
             "bowling_style_display",
             "is_overseas",
             "category",
+            "category_tier",
+            "category_tier_display",
             "category_name",
             "category_color",
             "base_price",
@@ -64,6 +68,7 @@ class PlayerSerializer(serializers.ModelSerializer):
             "payment_status",
             "payment_id",
             "payment_transaction_id",
+            "payment_screenshot",
             "payment_method",
             "payment_registration_id",
             "registration_fee",
@@ -82,10 +87,13 @@ class PlayerSerializer(serializers.ModelSerializer):
         ]
 
     def get_category_name(self, obj):
-        return obj.category.name if obj.category else ""
+        return obj.get_category_tier_display() if obj.category_tier else (obj.category.name if obj.category else "Silver Player")
 
     def get_category_color(self, obj):
-        return obj.category.color_code if obj.category else "#00d4ff"
+        tier_colors = {"STAR": "#38bdf8", "GOLD": "#f59e0b", "SILVER": "#94a3b8"}
+        if obj.category_tier in tier_colors:
+            return tier_colors[obj.category_tier]
+        return obj.category.color_code if obj.category else "#94a3b8"
 
     def get_sold_to_team_name(self, obj):
         return obj.sold_to_team.name if obj.sold_to_team else None
@@ -108,6 +116,13 @@ class PlayerSerializer(serializers.ModelSerializer):
         payment = obj.payments.order_by("-created_at").first()
         return payment.transaction_id if payment else ""
 
+    def get_payment_screenshot(self, obj):
+        payment = obj.payments.order_by("-created_at").first()
+        if payment and payment.screenshot:
+            req = self.context.get("request")
+            return req.build_absolute_uri(payment.screenshot.url) if req else payment.screenshot.url
+        return None
+
     def get_payment_method(self, obj):
         payment = obj.payments.order_by("-created_at").first()
         return payment.payment_method if payment else ""
@@ -121,6 +136,8 @@ class PlayerSerializer(serializers.ModelSerializer):
 
 
 class PublicPlayerRegistrationSerializer(serializers.ModelSerializer):
+    email = serializers.EmailField(required=False, allow_blank=True)
+
     class Meta:
         model = Player
         fields = [
@@ -138,7 +155,6 @@ class PublicPlayerRegistrationSerializer(serializers.ModelSerializer):
             "batting_style",
             "bowling_style",
             "is_overseas",
-            "category",
             "experience_years",
             "matches",
             "runs",

@@ -149,23 +149,44 @@ class TournamentViewSet(viewsets.ModelViewSet):
 
         old_purse = settings_obj.team_purse
         old_base_price = settings_obj.default_base_price
+        old_star = settings_obj.star_base_price
+        old_gold = settings_obj.gold_base_price
+        old_silver = settings_obj.silver_base_price
         old_bid_increment = settings_obj.min_bid_increment
         serializer = TournamentSettingsSerializer(settings_obj, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         updated = serializer.save()
 
         updated_players_count = 0
-        # Automatically sync common base price to all non-SOLD players in this tournament
-        # Historical SOLD players and completed sale transactions are strictly preserved.
+        pricing_changed = False
+
+        # Sync Star / Gold / Silver category prices safely to non-SOLD players only
+        tier_updates = [
+            (Player.CategoryTier.STAR, "Star Player", old_star, updated.star_base_price),
+            (Player.CategoryTier.GOLD, "Gold Player", old_gold, updated.gold_base_price),
+            (Player.CategoryTier.SILVER, "Silver Player", old_silver, updated.silver_base_price),
+        ]
+        for tier_code, cat_name, old_val, new_val in tier_updates:
+            if new_val != old_val:
+                pricing_changed = True
+                updated_players_count += (
+                    Player.objects.filter(tournament=tournament, category_tier=tier_code)
+                    .exclude(auction_status=Player.AuctionStatus.SOLD)
+                    .update(base_price=new_val)
+                )
+                PlayerCategory.objects.filter(tournament=tournament, name__iexact=cat_name).update(
+                    base_price=new_val
+                )
+
+        # If default_base_price changed independently without tier changes, sync Silver/default pool safely
         if updated.default_base_price != old_base_price:
-            updated_players_count = (
-                Player.objects.filter(tournament=tournament)
-                .exclude(auction_status=Player.AuctionStatus.SOLD)
-                .update(base_price=updated.default_base_price)
-            )
-            PlayerCategory.objects.filter(tournament=tournament).update(
-                base_price=updated.default_base_price
-            )
+            pricing_changed = True
+            if updated.silver_base_price == old_silver:
+                updated_players_count += (
+                    Player.objects.filter(tournament=tournament)
+                    .exclude(auction_status=Player.AuctionStatus.SOLD)
+                    .update(base_price=updated.default_base_price)
+                )
 
         # Optionally sync team purses for teams that haven't spent anything yet if sync_purses=True
         if request.data.get("sync_team_purses") and updated.team_purse != old_purse:
@@ -175,8 +196,8 @@ class TournamentViewSet(viewsets.ModelViewSet):
                     team.remaining_purse = updated.team_purse
                     team.save(update_fields=["total_purse", "remaining_purse"])
 
-        # Broadcast refreshed auction state so live screens immediately show updated base price / bid increment
-        if updated.default_base_price != old_base_price or updated.min_bid_increment != old_bid_increment:
+        # Broadcast refreshed auction state so live screens immediately show updated prices / bid increment
+        if pricing_changed or updated.min_bid_increment != old_bid_increment:
             try:
                 from apps.auction.services.engine import broadcast_auction_state
 

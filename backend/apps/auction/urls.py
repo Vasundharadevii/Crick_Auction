@@ -2,6 +2,7 @@ from django.urls import path
 from .views import (
     AuctionStateView,
     StartAuctionView,
+    PauseAuctionView,
     EndAuctionView,
     SelectPlayerView,
     NextPlayerView,
@@ -20,6 +21,7 @@ from .views import (
 urlpatterns = [
     path("auction/<int:tournament_id>/state/", AuctionStateView.as_view(), name="auction-state"),
     path("auction/<int:tournament_id>/start/", StartAuctionView.as_view(), name="auction-start"),
+    path("auction/<int:tournament_id>/pause/", PauseAuctionView.as_view(), name="auction-pause"),
     path("auction/<int:tournament_id>/end/", EndAuctionView.as_view(), name="auction-end"),
     path("auction/<int:tournament_id>/select-player/", SelectPlayerView.as_view(), name="auction-select-player"),
     path("auction/<int:tournament_id>/next-player/", NextPlayerView.as_view(), name="auction-next-player"),

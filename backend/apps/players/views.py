@@ -1,11 +1,13 @@
 import csv
 import io
 from decimal import Decimal
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.validators import validate_email
 from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 import openpyxl
-from rest_framework import permissions, status, viewsets
+from rest_framework import permissions, serializers as drf_serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.response import Response
@@ -74,12 +76,31 @@ class PlayerViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         tournament = serializer.validated_data["tournament"]
-        base_price = (
-            tournament.settings.default_base_price
+        if not self.request.FILES.get("photo") and not serializer.validated_data.get("photo"):
+            raise drf_serializers.ValidationError({"photo": ["Player photo is required."]})
+
+        phone = (serializer.validated_data.get("phone") or "").strip()
+        if phone and (not phone.isdigit() or len(phone) != 10):
+            raise drf_serializers.ValidationError(
+                {"phone": ["Phone number must contain exactly 10 digits (numbers only)."]}
+            )
+
+        tier = serializer.validated_data.get("category_tier") or Player.CategoryTier.SILVER
+        tier_base = (
+            tournament.settings.get_tier_base_price(tier)
             if hasattr(tournament, "settings")
             else Decimal("10000.00")
         )
+        raw_base = self.request.data.get("base_price")
+        if raw_base not in (None, ""):
+            base_price = Decimal(str(raw_base))
+            if base_price < 0:
+                raise drf_serializers.ValidationError({"base_price": ["Base price cannot be negative."]})
+        else:
+            base_price = tier_base
+
         player = serializer.save(
+            category_tier=tier,
             base_price=base_price,
             registered_via=Player.RegistrationSource.MANUAL,
         )
@@ -99,10 +120,31 @@ class PlayerViewSet(viewsets.ModelViewSet):
 
     def perform_update(self, serializer):
         instance = serializer.instance
-        if instance.auction_status != Player.AuctionStatus.SOLD and hasattr(instance.tournament, "settings"):
-            serializer.save(base_price=instance.tournament.settings.default_base_price)
-        else:
+        phone = serializer.validated_data.get("phone", instance.phone)
+        if phone is not None:
+            phone_str = str(phone).strip()
+            if phone_str and (not phone_str.isdigit() or len(phone_str) != 10):
+                raise drf_serializers.ValidationError(
+                    {"phone": ["Phone number must contain exactly 10 digits (numbers only)."]}
+                )
+
+        if instance.auction_status == Player.AuctionStatus.SOLD:
+            # Never alter historical sold player's base_price
             serializer.save(base_price=instance.base_price)
+            return
+
+        new_tier = serializer.validated_data.get("category_tier", instance.category_tier)
+        explicit_base = "base_price" in self.request.data and self.request.data.get("base_price") not in (None, "")
+        if explicit_base:
+            new_base = Decimal(str(self.request.data.get("base_price")))
+            if new_base < 0:
+                raise drf_serializers.ValidationError({"base_price": ["Base price cannot be negative."]})
+        elif new_tier != instance.category_tier and hasattr(instance.tournament, "settings"):
+            new_base = instance.tournament.settings.get_tier_base_price(new_tier)
+        else:
+            new_base = instance.base_price
+
+        serializer.save(category_tier=new_tier, base_price=new_base)
 
     @action(detail=True, methods=["post"])
     def approve(self, request, pk=None):
@@ -297,15 +339,21 @@ class PublicPlayerRegistrationView(APIView):
         bowling_style = (request.data.get("bowling_style") or "").strip()
         transaction_id = (request.data.get("transaction_id") or "").strip()
         photo = request.FILES.get("photo")
+        payment_screenshot = request.FILES.get("payment_screenshot")
 
         if not full_name:
             errors["full_name"] = ["Player name is required."]
         if not age_raw or not age_raw.isdigit() or not (8 <= int(age_raw) <= 75):
             errors["age"] = ["Please enter a valid numeric age between 8 and 75."]
-        if not phone or len("".join(c for c in phone if c.isdigit())) < 8:
-            errors["phone"] = ["A valid phone number is required."]
-        if not email:
-            errors["email"] = ["Email address is required."]
+        # Strict 10-digit numeric phone validation
+        if not phone or not phone.isdigit() or len(phone) != 10:
+            errors["phone"] = ["Phone number must be exactly 10 digits (numbers only)."]
+        # Email is OPTIONAL; validate format only when provided
+        if email:
+            try:
+                validate_email(email)
+            except DjangoValidationError:
+                errors["email"] = ["Please enter a valid email address or leave it blank."]
         if not city:
             errors["city"] = ["City is required."]
         if role not in dict(Player.Role.choices):
@@ -316,9 +364,14 @@ class PublicPlayerRegistrationView(APIView):
             errors["bowling_style"] = ["Please select a bowling style."]
         if not photo:
             errors["photo"] = ["Player photo is required."]
-        if tournament.registration_fee > 0 and len(transaction_id) < 4:
+        # Mandatory payment details: Transaction ID AND Payment Screenshot
+        if len(transaction_id) < 4:
             errors["transaction_id"] = [
                 "Payment Transaction ID / UTR is mandatory (minimum 4 characters)."
+            ]
+        if not payment_screenshot:
+            errors["payment_screenshot"] = [
+                "Payment screenshot / proof photo is mandatory."
             ]
 
         if errors:
@@ -331,36 +384,33 @@ class PublicPlayerRegistrationView(APIView):
         serializer = PublicPlayerRegistrationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        category = serializer.validated_data.get("category")
-        if category and category.tournament_id != tournament.id:
-            category = None
+        # Players cannot choose their own category; defaults to Silver until Organizer assigns Star/Gold/Silver
         base_price = (
-            tournament.settings.default_base_price
+            tournament.settings.silver_base_price
             if hasattr(tournament, "settings")
             else Decimal("10000.00")
         )
 
         player = serializer.save(
             tournament=tournament,
-            category=category,
+            email=email,
+            category=None,
+            category_tier=Player.CategoryTier.SILVER,
             base_price=base_price,
             registration_status=Player.RegistrationStatus.PENDING,
             registered_via=Player.RegistrationSource.SELF_LINK,
         )
 
-        # Create registration fee payment record
+        # Create registration fee payment record with mandatory screenshot & transaction ID
         payment = Payment.objects.create(
             tournament=tournament,
             player=player,
             amount=tournament.registration_fee,
             currency=tournament.currency,
             payment_method=Payment.Method.UPI if transaction_id else Payment.Method.MANUAL,
-            status=(
-                Payment.Status.PAID
-                if tournament.registration_fee == 0
-                else Payment.Status.PENDING
-            ),
+            status=Payment.Status.PENDING,
             transaction_id=transaction_id,
+            screenshot=payment_screenshot,
             notes=request.data.get("payment_notes", "").strip(),
         )
 
@@ -372,6 +422,7 @@ class PublicPlayerRegistrationView(APIView):
                     "id": payment.id,
                     "registration_id": payment.registration_id,
                     "transaction_id": payment.transaction_id,
+                    "screenshot": request.build_absolute_uri(payment.screenshot.url) if payment.screenshot else None,
                     "amount": float(payment.amount),
                     "currency": payment.currency,
                     "status": payment.status,

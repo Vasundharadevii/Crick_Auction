@@ -38,6 +38,11 @@ class Player(models.Model):
         SELF_LINK = "SELF_LINK", "Self Registration"
         BULK_IMPORT = "BULK_IMPORT", "Bulk Import"
 
+    class CategoryTier(models.TextChoices):
+        STAR = "STAR", "Star Player"
+        GOLD = "GOLD", "Gold Player"
+        SILVER = "SILVER", "Silver Player"
+
     class AuctionStatus(models.TextChoices):
         UPCOMING = "UPCOMING", "Upcoming"
         ON_BLOCK = "ON_BLOCK", "On Auction Block"
@@ -73,6 +78,12 @@ class Player(models.Model):
         null=True,
         blank=True,
         related_name="players",
+    )
+    category_tier = models.CharField(
+        max_length=12,
+        choices=CategoryTier.choices,
+        default=CategoryTier.SILVER,
+        db_index=True,
     )
     base_price = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("10000.00"))
 

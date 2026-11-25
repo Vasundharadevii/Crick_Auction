@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Trophy, Upload } from "lucide-react";
+import { Trophy, Upload, Star } from "lucide-react";
 import { api, extractErrorMessage } from "../services/api";
 import { MainLayout } from "../layouts/MainLayout";
 
@@ -29,7 +29,9 @@ export const CreateTournamentPage: React.FC = () => {
     squad_size: "15",
     min_squad_size: "11",
     max_squad_size: "18",
-    default_base_price: "10000",
+    star_base_price: "50000",
+    gold_base_price: "25000",
+    silver_base_price: "10000",
     min_bid_increment: "1000",
   });
 
@@ -43,8 +45,8 @@ export const CreateTournamentPage: React.FC = () => {
       setError("Tournament Name is mandatory.");
       return;
     }
-    if (!form.default_base_price || Number(form.default_base_price) < 0) {
-      setError("Please enter a valid common Player Base Price.");
+    if (!form.star_base_price || !form.gold_base_price || !form.silver_base_price) {
+      setError("Please enter Star, Gold, and Silver player base prices.");
       return;
     }
     if (!form.min_bid_increment || Number(form.min_bid_increment) <= 0) {
@@ -57,6 +59,7 @@ export const CreateTournamentPage: React.FC = () => {
       Object.entries(form).forEach(([k, v]) => {
         if (v !== "") fd.append(k, v);
       });
+      fd.append("default_base_price", form.silver_base_price);
       if (logoFile) fd.append("logo", logoFile);
       if (qrFile) fd.append("payment_qr_code", qrFile);
 
@@ -82,7 +85,8 @@ export const CreateTournamentPage: React.FC = () => {
                 Create New Tournament
               </h1>
               <p className="text-sm text-[#5f584c]">
-                Set tournament details, common player base price, bid increment, and purse rules.
+                Set tournament details, Star / Gold / Silver category base prices, bid increment,
+                and purse rules.
               </p>
             </div>
           </div>
@@ -185,36 +189,70 @@ export const CreateTournamentPage: React.FC = () => {
               </label>
             </div>
 
-            {/* Tournament-Level Auction Pricing Section */}
+            {/* Player Category Base Prices (Star / Gold / Silver — Organizer Assigned Only) */}
             <div className="p-5 rounded-xl surface-sage space-y-4">
-              <div>
-                <h2 className="font-display text-lg font-bold text-[#1c2421]">
-                  Tournament Auction Pricing (Applies to All Players)
-                </h2>
-                <p className="text-xs text-[#4b5c53] mt-0.5">
-                  Every player registered in this tournament automatically receives this common base
-                  price, and each Up Arrow press increases the bid by this increment.
-                </p>
+              <div className="flex items-start gap-2.5">
+                <Star className="w-5 h-5 text-[#9a6f1f] mt-0.5 shrink-0" />
+                <div>
+                  <h2 className="font-display text-lg font-bold text-[#1c2421]">
+                    Player Category Base Prices (Star, Gold & Silver)
+                  </h2>
+                  <p className="text-xs text-[#4b5c53] mt-0.5">
+                    Configure base prices for each tier. Only the tournament organizer assigns Star,
+                    Gold, or Silver to players — players cannot choose their own category.
+                  </p>
+                </div>
               </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label className="field-label">
-                    Common Player Base Price ({form.currency_symbol}) <RequiredStar />
+                    Star Player Base Price ({form.currency_symbol}) <RequiredStar />
                   </label>
                   <input
                     type="text"
                     inputMode="numeric"
                     pattern="[0-9]*"
                     required
-                    value={form.default_base_price}
-                    onChange={(e) => setNum("default_base_price", e.target.value)}
+                    value={form.star_base_price}
+                    onChange={(e) => setNum("star_base_price", e.target.value)}
+                    placeholder="e.g. 50000"
+                    className="field-input"
+                  />
+                </div>
+                <div>
+                  <label className="field-label">
+                    Gold Player Base Price ({form.currency_symbol}) <RequiredStar />
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    required
+                    value={form.gold_base_price}
+                    onChange={(e) => setNum("gold_base_price", e.target.value)}
+                    placeholder="e.g. 25000"
+                    className="field-input"
+                  />
+                </div>
+                <div>
+                  <label className="field-label">
+                    Silver Player Base Price ({form.currency_symbol}) <RequiredStar />
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    required
+                    value={form.silver_base_price}
+                    onChange={(e) => setNum("silver_base_price", e.target.value)}
                     placeholder="e.g. 10000"
                     className="field-input"
                   />
-                  <p className="text-[11px] text-[#53645b] mt-1">
-                    Applied automatically to every player (editable later).
-                  </p>
                 </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[#c5d6cc]">
                 <div>
                   <label className="field-label">
                     Bid Increment ({form.currency_symbol}) <RequiredStar />
@@ -247,7 +285,7 @@ export const CreateTournamentPage: React.FC = () => {
                     className="field-input"
                   />
                   <p className="text-[11px] text-[#53645b] mt-1">
-                    Total auction budget per team.
+                    Total auction budget per franchise.
                   </p>
                 </div>
               </div>

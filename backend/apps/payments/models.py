@@ -33,6 +33,9 @@ class Payment(models.Model):
     amount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
     currency = models.CharField(max_length=10, default="INR")
     transaction_id = models.CharField(max_length=120, blank=True)
+    screenshot = models.ImageField(
+        upload_to="uploads/payments/screenshots/", blank=True, null=True
+    )
     payment_date = models.DateTimeField(null=True, blank=True)
     payment_method = models.CharField(
         max_length=25, choices=Method.choices, default=Method.MANUAL

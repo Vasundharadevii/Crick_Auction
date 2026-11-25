@@ -36,6 +36,9 @@ class TournamentSettingsSerializer(serializers.ModelSerializer):
             "min_squad_size",
             "max_squad_size",
             "default_base_price",
+            "star_base_price",
+            "gold_base_price",
+            "silver_base_price",
             "min_bid_increment",
             "bid_increment_slabs",
             "countdown_seconds",
@@ -61,6 +64,14 @@ class TournamentSettingsSerializer(serializers.ModelSerializer):
         base_price = attrs.get("default_base_price", getattr(self.instance, "default_base_price", Decimal("10000.00")))
         if base_price is not None and Decimal(str(base_price)) < 0:
             raise serializers.ValidationError("Common base price cannot be negative.")
+        for field_name, label in (
+            ("star_base_price", "Star Player base price"),
+            ("gold_base_price", "Gold Player base price"),
+            ("silver_base_price", "Silver Player base price"),
+        ):
+            val = attrs.get(field_name, getattr(self.instance, field_name, None))
+            if val is not None and Decimal(str(val)) < 0:
+                raise serializers.ValidationError(f"{label} cannot be negative.")
         bid_inc = attrs.get("min_bid_increment", getattr(self.instance, "min_bid_increment", Decimal("1000.00")))
         if bid_inc is not None and Decimal(str(bid_inc)) <= 0:
             raise serializers.ValidationError("Bid increment must be greater than zero.")
@@ -80,6 +91,15 @@ class TournamentSerializer(serializers.ModelSerializer):
     min_squad_size = serializers.IntegerField(write_only=True, required=False)
     max_squad_size = serializers.IntegerField(write_only=True, required=False)
     default_base_price = serializers.DecimalField(
+        max_digits=12, decimal_places=2, write_only=True, required=False
+    )
+    star_base_price = serializers.DecimalField(
+        max_digits=12, decimal_places=2, write_only=True, required=False
+    )
+    gold_base_price = serializers.DecimalField(
+        max_digits=12, decimal_places=2, write_only=True, required=False
+    )
+    silver_base_price = serializers.DecimalField(
         max_digits=12, decimal_places=2, write_only=True, required=False
     )
     min_bid_increment = serializers.DecimalField(
@@ -133,6 +153,9 @@ class TournamentSerializer(serializers.ModelSerializer):
             "min_squad_size",
             "max_squad_size",
             "default_base_price",
+            "star_base_price",
+            "gold_base_price",
+            "silver_base_price",
             "min_bid_increment",
             "countdown_seconds",
             "auction_mode",
@@ -182,6 +205,9 @@ class TournamentSerializer(serializers.ModelSerializer):
             "min_squad_size",
             "max_squad_size",
             "default_base_price",
+            "star_base_price",
+            "gold_base_price",
+            "silver_base_price",
             "min_bid_increment",
             "countdown_seconds",
             "auction_mode",
@@ -191,6 +217,12 @@ class TournamentSerializer(serializers.ModelSerializer):
         for k in settings_keys:
             if k in validated_data:
                 settings_data[k] = validated_data.pop(k)
+
+        # Keep default_base_price aligned with silver_base_price when silver is configured
+        if "silver_base_price" in settings_data and "default_base_price" not in settings_data:
+            settings_data["default_base_price"] = settings_data["silver_base_price"]
+        elif "default_base_price" in settings_data and "silver_base_price" not in settings_data:
+            settings_data["silver_base_price"] = settings_data["default_base_price"]
 
         tournament = super().create(validated_data)
 
@@ -202,15 +234,13 @@ class TournamentSerializer(serializers.ModelSerializer):
         settings_data["min_squad_size"] = min_sq
         settings_data["max_squad_size"] = max_sq
 
-        TournamentSettings.objects.create(tournament=tournament, **settings_data)
+        settings_obj = TournamentSettings.objects.create(tournament=tournament, **settings_data)
 
-        # Create default categories all using the tournament's common base price
-        base = Decimal(str(settings_data.get("default_base_price", "10000")))
+        # Create Star, Gold, Silver categories using tournament-configured prices
         default_cats = [
-            ("Marquee", base, 1, "#b48636"),
-            ("Grade A", base, 2, "#1b4332"),
-            ("Grade B", base, 3, "#2d6a4f"),
-            ("Emerging", base, 4, "#52796f"),
+            ("Star Player", settings_obj.star_base_price, 1, "#38bdf8"),
+            ("Gold Player", settings_obj.gold_base_price, 2, "#f59e0b"),
+            ("Silver Player", settings_obj.silver_base_price, 3, "#94a3b8"),
         ]
         for cname, cbase, corder, ccolor in default_cats:
             PlayerCategory.objects.create(

@@ -43,8 +43,10 @@ def _serialize_player(player: Optional[Player]) -> Optional[Dict[str, Any]]:
         "bowling_style_display": player.get_bowling_style_display(),
         "is_overseas": player.is_overseas,
         "category_id": player.category_id,
-        "category_name": player.category.name if player.category else "General",
-        "category_color": player.category.color_code if player.category else "#00d4ff",
+        "category_tier": player.category_tier,
+        "category_tier_display": player.get_category_tier_display(),
+        "category_name": player.get_category_tier_display() if player.category_tier else (player.category.name if player.category else "Silver Player"),
+        "category_color": {"STAR": "#38bdf8", "GOLD": "#f59e0b", "SILVER": "#94a3b8"}.get(player.category_tier, "#38bdf8"),
         "base_price": float(player.base_price),
         "experience_years": player.experience_years,
         "matches": player.matches,
@@ -225,6 +227,9 @@ def get_full_auction_state(tournament_id: int) -> Dict[str, Any]:
             "min_squad_size": settings_obj.min_squad_size,
             "max_squad_size": settings_obj.max_squad_size,
             "default_base_price": float(settings_obj.default_base_price),
+            "star_base_price": float(settings_obj.star_base_price),
+            "gold_base_price": float(settings_obj.gold_base_price),
+            "silver_base_price": float(settings_obj.silver_base_price),
             "min_bid_increment": float(settings_obj.min_bid_increment),
             "countdown_seconds": settings_obj.countdown_seconds,
             "reset_timer_on_bid": settings_obj.reset_timer_on_bid,
@@ -318,6 +323,28 @@ def start_auction(tournament_id: int, operator=None) -> Dict[str, Any]:
         previous_value=prev,
         new_value={"status": session.status},
         note="Live auction started.",
+    )
+    return broadcast_auction_state(tournament_id)
+
+
+@transaction.atomic
+def pause_auction(tournament_id: int, operator=None) -> Dict[str, Any]:
+    session = _get_locked_session(tournament_id)
+    prev = {"status": session.status}
+    session.status = AuctionSession.Status.PAUSED
+    session.timer_running = False
+    session.timer_started_at = None
+    session.last_action_type = "AUCTION_PAUSED"
+    session.last_action_payload = {}
+    session.save()
+
+    AuctionEvent.objects.create(
+        session=session,
+        event_type=AuctionEvent.EventType.AUCTION_PAUSED,
+        operator=operator,
+        previous_value=prev,
+        new_value={"status": session.status},
+        note="Live auction paused.",
     )
     return broadcast_auction_state(tournament_id)
 

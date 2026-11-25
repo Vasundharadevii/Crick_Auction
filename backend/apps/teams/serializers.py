@@ -9,6 +9,8 @@ class TeamSquadPlayerMiniSerializer(serializers.Serializer):
     photo = serializers.SerializerMethodField()
     role = serializers.CharField()
     role_display = serializers.CharField(source="get_role_display")
+    category_tier = serializers.CharField()
+    category_tier_display = serializers.CharField(source="get_category_tier_display")
     category_name = serializers.SerializerMethodField()
     base_price = serializers.DecimalField(max_digits=12, decimal_places=2)
     sold_price = serializers.DecimalField(max_digits=12, decimal_places=2)
@@ -21,7 +23,7 @@ class TeamSquadPlayerMiniSerializer(serializers.Serializer):
         return None
 
     def get_category_name(self, obj):
-        return obj.category.name if obj.category else ""
+        return obj.get_category_tier_display() if obj.category_tier else (obj.category.name if obj.category else "Silver Player")
 
 
 class TeamSerializer(serializers.ModelSerializer):

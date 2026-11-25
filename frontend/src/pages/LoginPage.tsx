@@ -16,7 +16,6 @@ export const LoginPage: React.FC = () => {
   const [email, setEmail] = useState("");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
-  const [role, setRole] = useState("ORGANIZER");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -34,7 +33,7 @@ export const LoginPage: React.FC = () => {
           email,
           first_name: firstName,
           last_name: lastName,
-          role,
+          role: "ORGANIZER",
         });
       }
       navigate("/dashboard");
@@ -137,33 +136,22 @@ export const LoginPage: React.FC = () => {
             </div>
 
             {mode === "register" && (
-              <>
-                <div>
-                  <label className="field-label">
-                    Email <span className="text-red-600">*</span>
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="field-input"
-                  />
-                </div>
-                <div>
-                  <label className="field-label">
-                    Account Role <span className="text-red-600">*</span>
-                  </label>
-                  <select
-                    value={role}
-                    onChange={(e) => setRole(e.target.value)}
-                    className="field-input"
-                  >
-                    <option value="ORGANIZER">Tournament Organizer (Requires Admin Approval)</option>
-                    <option value="OPERATOR">Auction Operator</option>
-                  </select>
-                </div>
-              </>
+              <div>
+                <label className="field-label">
+                  Email <span className="text-red-600">*</span>
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="field-input"
+                />
+                <p className="text-xs text-[#615a4d] mt-1.5">
+                  One Tournament Organizer account lets you create tournaments, manage teams &
+                  players, and operate the live auction.
+                </p>
+              </div>
             )}
 
             <div>

@@ -10,6 +10,7 @@ import {
   Download,
   Pencil,
   Crop,
+  Image as ImageIcon,
 } from "lucide-react";
 import {
   api,
@@ -27,19 +28,36 @@ interface Props {
   onRefresh: () => void;
 }
 
+const TIER_BADGE: Record<string, { label: string; cls: string }> = {
+  STAR: { label: "Star Player", cls: "bg-sky-50 text-sky-800 border border-sky-300" },
+  GOLD: { label: "Gold Player", cls: "bg-amber-50 text-amber-800 border border-amber-300" },
+  SILVER: { label: "Silver Player", cls: "bg-slate-100 text-slate-700 border border-slate-300" },
+};
+
 export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefresh }) => {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
+  const [tierFilter, setTierFilter] = useState("");
   const [showAdd, setShowAdd] = useState(false);
   const [editingPlayer, setEditingPlayer] = useState<Player | null>(null);
   const [importMsg, setImportMsg] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [screenshotModal, setScreenshotModal] = useState<{ url: string; title: string } | null>(
+    null
+  );
 
   const [rawCropFile, setRawCropFile] = useState<File | null>(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+
+  const getTierPrice = (tier: "STAR" | "GOLD" | "SILVER"): string => {
+    const s = tournament.settings;
+    if (tier === "STAR") return String(Math.round(s?.star_base_price ?? 50000));
+    if (tier === "GOLD") return String(Math.round(s?.gold_base_price ?? 25000));
+    return String(Math.round(s?.silver_base_price ?? s?.default_base_price ?? 10000));
+  };
 
   const emptyForm = {
     player_code: "",
@@ -51,8 +69,8 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
     role: "",
     batting_style: "",
     bowling_style: "",
-    category: "",
-    base_price: String(Math.round(tournament.settings?.default_base_price || 10000)),
+    category_tier: "SILVER" as "STAR" | "GOLD" | "SILVER",
+    base_price: getTierPrice("SILVER"),
     is_overseas: false,
   };
   const [form, setForm] = useState(emptyForm);
@@ -62,6 +80,7 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
   const filtered = players.filter((p) => {
     if (statusFilter && p.registration_status !== statusFilter) return false;
     if (roleFilter && p.role !== roleFilter) return false;
+    if (tierFilter && (p.category_tier || "SILVER") !== tierFilter) return false;
     if (search) {
       const q = search.toLowerCase();
       return (
@@ -86,18 +105,19 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
   const openEditForm = (p: Player) => {
     setShowAdd(false);
     setEditingPlayer(p);
+    const tier = (p.category_tier || "SILVER") as "STAR" | "GOLD" | "SILVER";
     setForm({
       player_code: p.player_code || "",
       full_name: p.full_name || "",
       age: String(p.age || ""),
       city: p.city || "",
-      phone: p.phone || "",
+      phone: (p.phone || "").replace(/[^\d]/g, "").slice(0, 10),
       email: p.email || "",
       role: p.role || "",
       batting_style: p.batting_style || "",
       bowling_style: p.bowling_style || "",
-      category: p.category ? String(p.category) : "",
-      base_price: String(Math.round(p.base_price || 0)),
+      category_tier: tier,
+      base_price: String(Math.round(p.base_price || Number(getTierPrice(tier)))),
       is_overseas: Boolean(p.is_overseas),
     });
     setPhotoFile(null);
@@ -113,12 +133,54 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
     setError("");
   };
 
+  // Allow organizer to crop the existing player photo directly during editing
+  const handleCropExistingPhoto = async () => {
+    if (!photoPreview) return;
+    try {
+      const resp = await fetch(photoPreview);
+      const blob = await resp.blob();
+      const file = new File([blob], "existing-player-photo.jpg", {
+        type: blob.type || "image/jpeg",
+      });
+      setRawCropFile(file);
+    } catch {
+      setError("Could not load existing image for cropping. Please upload a new photo to crop.");
+    }
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     if (!form.full_name.trim() || !form.role || !form.batting_style || !form.bowling_style) {
       setError("Player Name, Role, Batting Hand, and Bowling Style are mandatory.");
       return;
+    }
+    if (!editingPlayer && !photoFile) {
+      setError("Player Photo is mandatory when adding a new player.");
+      return;
+    }
+    if (form.phone.trim() && !/^\d{10}$/.test(form.phone.trim())) {
+      setError("Phone number must contain exactly 10 digits (numbers only).");
+      return;
+    }
+    const parsedBase = Number(form.base_price);
+    if (form.base_price === "" || Number.isNaN(parsedBase) || parsedBase < 0) {
+      setError("Please enter a valid non-negative Base Price.");
+      return;
+    }
+
+    // Confirm when organizer changes category or base price of an existing un-sold player
+    if (
+      editingPlayer &&
+      editingPlayer.auction_status !== "SOLD" &&
+      (form.category_tier !== (editingPlayer.category_tier || "SILVER") ||
+        parsedBase !== Math.round(editingPlayer.base_price))
+    ) {
+      const tierLabel = TIER_BADGE[form.category_tier]?.label || form.category_tier;
+      const ok = window.confirm(
+        `Confirm updating ${editingPlayer.full_name} to ${tierLabel} with Base Price ${formatCurrency(parsedBase, sym)}?`
+      );
+      if (!ok) return;
     }
 
     setSaving(true);
@@ -134,7 +196,8 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
       fd.append("role", form.role);
       fd.append("batting_style", form.batting_style);
       fd.append("bowling_style", form.bowling_style);
-      if (form.category) fd.append("category", form.category);
+      fd.append("category_tier", form.category_tier);
+      fd.append("base_price", String(parsedBase));
       fd.append("is_overseas", String(form.is_overseas));
       if (photoFile) fd.append("photo", photoFile);
 
@@ -205,9 +268,19 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search name, serial, txn ID..."
-              className="field-input pl-9 py-2 text-sm w-60"
+              className="field-input pl-9 py-2 text-sm w-56"
             />
           </div>
+          <select
+            value={tierFilter}
+            onChange={(e) => setTierFilter(e.target.value)}
+            className="field-input py-2 text-sm w-40"
+          >
+            <option value="">All Categories</option>
+            <option value="STAR">Star Player</option>
+            <option value="GOLD">Gold Player</option>
+            <option value="SILVER">Silver Player</option>
+          </select>
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
@@ -221,7 +294,7 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
           <select
             value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value)}
-            className="field-input py-2 text-sm w-40"
+            className="field-input py-2 text-sm w-36"
           >
             <option value="">All Roles</option>
             <option value="BATTER">Batter</option>
@@ -237,11 +310,11 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
             href={resolveApiUrl("/players/csv-template/")}
             target="_blank"
             rel="noreferrer"
-            className="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5"
+            className="px-3 py-2 rounded-lg btn-secondary text-xs inline-flex items-center gap-1.5"
           >
             <Download className="w-3.5 h-3.5" /> CSV Template
           </a>
-          <label className="px-3 py-2 rounded-lg bg-teal-50 hover:bg-teal-100 border border-teal-200 text-xs font-semibold text-teal-800 inline-flex items-center gap-1.5 cursor-pointer">
+          <label className="px-3 py-2 rounded-lg surface-sage hover:bg-[#d8e6de] text-xs font-semibold text-[#173c2d] inline-flex items-center gap-1.5 cursor-pointer">
             <FileSpreadsheet className="w-3.5 h-3.5" /> Bulk Import
             <input
               type="file"
@@ -252,7 +325,7 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
           </label>
           <button
             onClick={openAddForm}
-            className="px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-semibold text-sm inline-flex items-center gap-1.5 transition"
+            className="px-4 py-2 rounded-lg btn-primary text-sm inline-flex items-center gap-1.5"
           >
             <Plus className="w-4 h-4" /> Add Player
           </button>
@@ -260,26 +333,24 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
       </div>
 
       {importMsg && (
-        <div className="p-3 rounded-xl bg-teal-50 border border-teal-200 text-sm text-teal-900">
-          {importMsg}
-        </div>
+        <div className="p-3 rounded-xl surface-sage text-sm text-[#173c2d]">{importMsg}</div>
       )}
 
-      {/* Add / Edit Player Modal */}
+      {/* Add / Edit Player Modal (Crop Enabled during Editing + Star/Gold/Silver Category) */}
       {formModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-xs p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 overflow-y-auto">
           <form
             onSubmit={handleSave}
             className="surface-elevated rounded-2xl max-w-2xl w-full p-6 space-y-4 my-auto"
           >
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-              <h3 className="font-display text-xl font-bold text-slate-900">
+            <div className="flex items-center justify-between pb-3 border-b border-[#dfd7c7]">
+              <h3 className="font-display text-xl font-bold text-[#1c2421]">
                 {editingPlayer ? `Edit Player — ${editingPlayer.full_name}` : "Add Player Manually"}
               </h3>
               <button
                 type="button"
                 onClick={closeModal}
-                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
+                className="p-1.5 rounded-lg hover:bg-[#eee8db] text-[#5d564b]"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -291,9 +362,9 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
               </div>
             )}
 
-            {/* Player Photo + Crop */}
-            <div className="flex items-center gap-4">
-              <div className="w-20 aspect-[3/4] rounded-xl bg-slate-100 border border-slate-300 flex items-center justify-center overflow-hidden shrink-0">
+            {/* Player Photo + Crop during Editing */}
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="w-20 aspect-[3/4] rounded-xl surface-muted border border-[#cfc6b5] flex items-center justify-center overflow-hidden shrink-0">
                 {photoPreview ? (
                   <img
                     src={photoPreview}
@@ -301,23 +372,38 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
                     className="w-full h-full object-cover object-top"
                   />
                 ) : (
-                  <span className="text-xs font-semibold text-slate-400">No Photo</span>
+                  <span className="text-xs font-semibold text-[#857d6e]">Photo *</span>
                 )}
               </div>
-              <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-teal-50 hover:bg-teal-100 border border-teal-200 text-sm font-semibold text-teal-800 cursor-pointer">
-                {photoPreview ? <Crop className="w-4 h-4" /> : <Upload className="w-4 h-4" />}
-                {photoPreview ? "Change & Crop Photo" : "Upload & Crop Photo"}
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0] || null;
-                    e.target.value = "";
-                    if (f) setRawCropFile(f);
-                  }}
-                  className="hidden"
-                />
-              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg surface-sage hover:bg-[#d8e6de] text-sm font-semibold text-[#173c2d] cursor-pointer">
+                  {editingPlayer ? <Crop className="w-4 h-4" /> : <Upload className="w-4 h-4" />}
+                  {editingPlayer
+                    ? "Upload & Crop New Photo"
+                    : photoPreview
+                    ? "Change & Crop Photo"
+                    : "Upload Photo *"}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0] || null;
+                      e.target.value = "";
+                      if (f) setRawCropFile(f);
+                    }}
+                    className="hidden"
+                  />
+                </label>
+                {editingPlayer && photoPreview && (
+                  <button
+                    type="button"
+                    onClick={handleCropExistingPhoto}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg btn-secondary text-xs"
+                  >
+                    <Crop className="w-3.5 h-3.5" /> Crop Current Photo
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
@@ -354,14 +440,19 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
                 />
               </div>
               <div>
-                <label className="field-label">Phone</label>
+                <label className="field-label">Phone (10 Digits)</label>
                 <input
                   type="tel"
                   inputMode="numeric"
+                  maxLength={10}
                   value={form.phone}
                   onChange={(e) =>
-                    setForm({ ...form, phone: e.target.value.replace(/[^\d+ ]/g, "") })
+                    setForm({
+                      ...form,
+                      phone: e.target.value.replace(/[^\d]/g, "").slice(0, 10),
+                    })
                   }
+                  placeholder="10-digit mobile"
                   className="field-input"
                 />
               </div>
@@ -428,47 +519,60 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
                   <option value="LEFT_ARM_CHINAMAN">Left-Arm Wrist Spin</option>
                 </select>
               </div>
+
+              {/* Organizer-Only Star / Gold / Silver Category + Auto-Calculated Base Price */}
               <div>
-                <label className="field-label">Category</label>
+                <label className="field-label">
+                  Player Category <span className="text-red-600">*</span>
+                </label>
                 <select
-                  value={form.category}
-                  onChange={(e) =>
+                  value={form.category_tier}
+                  disabled={editingPlayer?.auction_status === "SOLD"}
+                  onChange={(e) => {
+                    const tier = e.target.value as "STAR" | "GOLD" | "SILVER";
                     setForm({
                       ...form,
-                      category: e.target.value,
-                    })
-                  }
+                      category_tier: tier,
+                      base_price: getTierPrice(tier),
+                    });
+                  }}
                   className="field-input"
                 >
-                  <option value="">General</option>
-                  {tournament.categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
+                  <option value="STAR">
+                    Star Player ({formatCurrency(Number(getTierPrice("STAR")), sym)})
+                  </option>
+                  <option value="GOLD">
+                    Gold Player ({formatCurrency(Number(getTierPrice("GOLD")), sym)})
+                  </option>
+                  <option value="SILVER">
+                    Silver Player ({formatCurrency(Number(getTierPrice("SILVER")), sym)})
+                  </option>
                 </select>
               </div>
               <div>
-                <label className="field-label">Common Base Price ({sym})</label>
-                <div className="px-3.5 py-2.5 rounded-lg surface-muted text-sm font-bold text-[#1f4d3a]">
-                  {formatCurrency(
-                    editingPlayer?.auction_status === "SOLD"
-                      ? editingPlayer.base_price
-                      : tournament.settings?.default_base_price,
-                    sym
-                  )}
-                  <span className="block text-[11px] font-normal text-[#5e574b]">
-                    Set at tournament level
-                  </span>
-                </div>
+                <label className="field-label">Base Price ({sym})</label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  disabled={editingPlayer?.auction_status === "SOLD"}
+                  value={form.base_price}
+                  onChange={(e) =>
+                    setForm({ ...form, base_price: e.target.value.replace(/[^\d]/g, "") })
+                  }
+                  className="field-input disabled:opacity-60"
+                />
+                <p className="text-[11px] text-[#615a4d] mt-0.5">
+                  Auto-filled from category (editable by organizer).
+                </p>
               </div>
               <div className="flex items-end pb-2">
-                <label className="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                <label className="inline-flex items-center gap-2 text-sm text-[#2d3a35] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={form.is_overseas}
                     onChange={(e) => setForm({ ...form, is_overseas: e.target.checked })}
-                    className="rounded accent-teal-700"
+                    className="rounded accent-[#1f4d3a]"
                   />
                   Overseas Player
                 </label>
@@ -479,14 +583,14 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
               <button
                 type="button"
                 onClick={closeModal}
-                className="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-sm font-medium text-slate-700"
+                className="px-4 py-2 rounded-lg btn-secondary text-sm"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="px-5 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-semibold text-sm disabled:opacity-50"
+                className="px-5 py-2 rounded-lg btn-primary text-sm"
               >
                 {saving ? "Saving..." : editingPlayer ? "Save Changes" : "Add Player"}
               </button>
@@ -499,31 +603,33 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
       <div className="surface-card rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
-            <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-600 font-semibold">
+            <thead className="bg-[#eee8db] border-b border-[#dfd7c7] text-xs uppercase text-[#4d463a] font-semibold">
               <tr>
                 <th className="px-4 py-3.5">Player</th>
-                <th className="px-4 py-3.5">Role / Hand</th>
+                <th className="px-4 py-3.5">Category & Role</th>
                 <th className="px-4 py-3.5">Base Price</th>
-                <th className="px-4 py-3.5">Registration & Transaction ID</th>
+                <th className="px-4 py-3.5">Registration & Payment Proof</th>
                 <th className="px-4 py-3.5">Auction</th>
                 <th className="px-4 py-3.5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200">
+            <tbody className="divide-y divide-[#e3dbcc]">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
+                  <td colSpan={6} className="px-4 py-10 text-center text-[#615a4d]">
                     No players found.
                   </td>
                 </tr>
               ) : (
                 filtered.map((p) => {
                   const photo = resolveMediaUrl(p.photo);
+                  const ssUrl = resolveMediaUrl(p.payment_screenshot);
+                  const tierInfo = TIER_BADGE[p.category_tier || "SILVER"] || TIER_BADGE.SILVER;
                   return (
-                    <tr key={p.id} className="hover:bg-slate-50/70">
+                    <tr key={p.id} className="hover:bg-[#f4efe4]/70">
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-3">
-                          <div className="w-10 h-12 rounded-lg bg-slate-100 border border-slate-200 overflow-hidden shrink-0">
+                          <div className="w-10 h-12 rounded-lg surface-muted overflow-hidden shrink-0">
                             {photo ? (
                               <img
                                 src={photo}
@@ -531,34 +637,37 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
                                 className="w-full h-full object-cover object-top"
                               />
                             ) : (
-                              <div className="w-full h-full flex items-center justify-center text-xs font-bold text-teal-800">
+                              <div className="w-full h-full flex items-center justify-center text-xs font-bold text-[#1f4d3a]">
                                 {p.full_name[0]}
                               </div>
                             )}
                           </div>
                           <div>
-                            <div className="font-bold text-slate-900">
-                              <span className="font-mono text-xs text-teal-700 mr-1.5">
+                            <div className="font-bold text-[#1c2421]">
+                              <span className="font-mono text-xs text-[#1f4d3a] mr-1.5">
                                 {p.player_code}
                               </span>
                               {p.full_name}
                             </div>
-                            <div className="text-xs text-slate-500">
+                            <div className="text-xs text-[#615a4d]">
                               Age {p.age} • {p.city || "—"} • {p.phone}
                             </div>
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-sm">
-                        <div className="font-semibold text-slate-800">{p.role_display}</div>
-                        <div className="text-xs text-slate-500">
-                          {p.batting_style_display} • {p.category_name || "General"}
-                        </div>
+                      <td className="px-4 py-3 text-sm space-y-1">
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-bold ${tierInfo.cls}`}
+                        >
+                          {tierInfo.label}
+                        </span>
+                        <div className="font-semibold text-[#1c2421]">{p.role_display}</div>
+                        <div className="text-xs text-[#615a4d]">{p.batting_style_display}</div>
                       </td>
-                      <td className="px-4 py-3 font-semibold text-slate-900">
+                      <td className="px-4 py-3 font-bold text-[#1c2421]">
                         {formatCurrency(p.base_price, sym)}
                       </td>
-                      <td className="px-4 py-3 space-y-1">
+                      <td className="px-4 py-3 space-y-1.5">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span
                             className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
@@ -575,20 +684,36 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
                             className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
                               p.payment_status === "PAID" ||
                               p.payment_status === "MANUALLY_VERIFIED"
-                                ? "bg-teal-50 text-teal-800 border border-teal-200"
-                                : "bg-amber-50 text-amber-800 border border-amber-200"
+                                ? "surface-sage text-[#173c2d]"
+                                : "surface-gold text-[#735116]"
                             }`}
                           >
                             Pay: {p.payment_status}
                           </span>
                         </div>
-                        {p.payment_transaction_id ? (
-                          <div className="text-xs font-mono text-slate-800 bg-slate-100 px-2 py-0.5 rounded border border-slate-200 inline-block">
-                            Txn ID: {p.payment_transaction_id}
-                          </div>
-                        ) : (
-                          <div className="text-xs text-slate-400">No Txn ID</div>
-                        )}
+                        <div className="flex flex-wrap items-center gap-2">
+                          {p.payment_transaction_id ? (
+                            <span className="text-xs font-mono text-[#1c2421] bg-[#eee8db] px-2 py-0.5 rounded border border-[#d8cebc]">
+                              Txn: {p.payment_transaction_id}
+                            </span>
+                          ) : (
+                            <span className="text-xs text-[#857d6e]">No Txn ID</span>
+                          )}
+                          {ssUrl && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setScreenshotModal({
+                                  url: ssUrl,
+                                  title: `${p.full_name} — Payment Proof (${p.payment_transaction_id || "N/A"})`,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-[#1f4d3a] hover:underline"
+                            >
+                              <ImageIcon className="w-3.5 h-3.5" /> Screenshot
+                            </button>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-3 text-xs">
                         <span
@@ -597,13 +722,13 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
                               ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                               : p.auction_status === "UNSOLD"
                               ? "bg-red-50 text-red-700 border border-red-200"
-                              : "bg-slate-100 text-slate-700 border border-slate-200"
+                              : "bg-[#eee8db] text-[#4d463a] border border-[#d8cebc]"
                           }`}
                         >
                           {p.auction_status}
                         </span>
                         {p.sold_to_team_name && (
-                          <div className="text-xs text-emerald-700 font-semibold mt-1">
+                          <div className="text-xs text-[#1f4d3a] font-semibold mt-1">
                             {p.sold_to_team_name} ({formatCurrency(p.sold_price, sym)})
                           </div>
                         )}
@@ -613,8 +738,8 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
                           <button
                             type="button"
                             onClick={() => openEditForm(p)}
-                            title="Edit Player"
-                            className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition"
+                            title="Edit Player & Assign Category"
+                            className="px-2.5 py-1.5 rounded-lg btn-secondary text-xs inline-flex items-center gap-1"
                           >
                             <Pencil className="w-3.5 h-3.5" /> Edit
                           </button>
@@ -625,7 +750,7 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
                               onClick={() =>
                                 handleAction(p.id, "verify_and_approve", p.payment_id)
                               }
-                              className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1 transition"
+                              className="px-2.5 py-1.5 rounded-lg btn-primary text-xs inline-flex items-center gap-1"
                             >
                               <Check className="w-3.5 h-3.5" />
                               {p.payment_status === "PENDING" ? "Verify & Approve" : "Approve"}
@@ -660,6 +785,40 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
         </div>
       </div>
 
+      {/* Payment Screenshot Preview Lightbox */}
+      {screenshotModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-4"
+          onClick={() => setScreenshotModal(null)}
+        >
+          <div
+            className="surface-elevated rounded-2xl max-w-2xl w-full p-4 space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#dfd7c7] pb-2">
+              <h4 className="font-display text-base font-bold text-[#1c2421]">
+                {screenshotModal.title}
+              </h4>
+              <button
+                type="button"
+                onClick={() => setScreenshotModal(null)}
+                className="p-1.5 rounded-lg hover:bg-[#eee8db] text-[#5d564b]"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="max-h-[75vh] overflow-auto flex justify-center bg-[#f2eee5] rounded-xl p-2">
+              <img
+                src={screenshotModal.url}
+                alt="Payment proof"
+                className="max-w-full max-h-[70vh] object-contain rounded-lg"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Image Crop Modal for Organizer Player Editing */}
       <ImageCropModal
         open={Boolean(rawCropFile)}
         file={rawCropFile}

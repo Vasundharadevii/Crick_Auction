@@ -1,6 +1,6 @@
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
-from rest_framework import permissions, status, viewsets
+from rest_framework import permissions, serializers as drf_serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.response import Response
@@ -45,6 +45,8 @@ class TeamViewSet(viewsets.ModelViewSet):
         return qs
 
     def perform_create(self, serializer):
+        if not self.request.FILES.get("logo") and not serializer.validated_data.get("logo"):
+            raise drf_serializers.ValidationError({"logo": ["Team logo/photo is mandatory."]})
         tournament = serializer.validated_data["tournament"]
         total_purse = serializer.validated_data.get("total_purse")
         if total_purse is None and hasattr(tournament, "settings"):
@@ -98,8 +100,8 @@ class PublicTeamRegistrationView(APIView):
             errors["short_name"] = ["Team short name (e.g. CSK, RCB, MI) is required."]
         if not owner_name:
             errors["owner_name"] = ["Owner name is required."]
-        if not phone or len("".join(c for c in phone if c.isdigit())) < 8:
-            errors["phone"] = ["A valid contact phone number is required."]
+        if not phone or not phone.isdigit() or len(phone) != 10:
+            errors["phone"] = ["Contact phone number must be exactly 10 digits (numbers only)."]
         if not email:
             errors["email"] = ["Email address is required."]
         if not city:

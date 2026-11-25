@@ -42,6 +42,11 @@ class StartAuctionView(AuctionActionBaseView):
         return self.handle_action(engine.start_auction, tournament_id, operator=request.user)
 
 
+class PauseAuctionView(AuctionActionBaseView):
+    def post(self, request, tournament_id):
+        return self.handle_action(engine.pause_auction, tournament_id, operator=request.user)
+
+
 class EndAuctionView(AuctionActionBaseView):
     def post(self, request, tournament_id):
         return self.handle_action(engine.end_auction, tournament_id, operator=request.user)

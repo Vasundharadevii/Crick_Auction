@@ -118,6 +118,9 @@ class TournamentSettings(models.Model):
     max_squad_size = models.PositiveIntegerField(default=18)
 
     default_base_price = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("10000.00"))
+    star_base_price = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("50000.00"))
+    gold_base_price = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("25000.00"))
+    silver_base_price = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("10000.00"))
     min_bid_increment = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("5000.00"))
     bid_increment_slabs = models.JSONField(
         default=list,
@@ -143,6 +146,16 @@ class TournamentSettings(models.Model):
     custom_rules = models.TextField(blank=True)
 
     updated_at = models.DateTimeField(auto_now=True)
+
+    def get_tier_base_price(self, tier: str) -> Decimal:
+        tier_upper = (tier or "SILVER").upper()
+        if tier_upper == "STAR":
+            return self.star_base_price
+        if tier_upper == "GOLD":
+            return self.gold_base_price
+        if tier_upper == "SILVER":
+            return self.silver_base_price
+        return self.default_base_price
 
     def get_increment_for_bid(self, current_bid: Decimal) -> Decimal:
         """Returns bid increment based on configured slabs or min_bid_increment."""

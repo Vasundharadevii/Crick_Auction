@@ -97,6 +97,10 @@ export const TeamsManagerTab: React.FC<Props> = ({ tournament, teams, onRefresh 
       setError("Team Name and Short Name are mandatory.");
       return;
     }
+    if (!editingTeam && !logoFile) {
+      setError("Team Logo / Photo is mandatory when creating a team.");
+      return;
+    }
 
     setSaving(true);
     try {
@@ -212,7 +216,7 @@ export const TeamsManagerTab: React.FC<Props> = ({ tournament, teams, onRefresh 
               </div>
               <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-teal-50 hover:bg-teal-100 border border-teal-200 text-sm font-semibold text-teal-800 cursor-pointer">
                 {logoPreview ? <Crop className="w-4 h-4" /> : <Upload className="w-4 h-4" />}
-                {logoPreview ? "Change & Crop Logo" : "Upload & Crop Logo"}
+                {logoPreview ? "Change & Crop Logo" : "Upload & Crop Logo *"}
                 <input
                   type="file"
                   accept="image/*"

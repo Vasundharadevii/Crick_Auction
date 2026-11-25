@@ -59,8 +59,8 @@ export const TeamRegisterPage: React.FC = () => {
     if (!logoFile) errs.logo = "Team logo is required.";
     if (!form.owner_name.trim()) errs.owner_name = "Owner name is required.";
     if (!form.city.trim()) errs.city = "City is required.";
-    if (!form.phone.trim() || form.phone.replace(/\D/g, "").length < 8) {
-      errs.phone = "Enter a valid phone number.";
+    if (!/^\d{10}$/.test(form.phone.trim())) {
+      errs.phone = "Contact phone number must be exactly 10 digits (numbers only).";
     }
     if (!form.email.trim() || !form.email.includes("@")) {
       errs.email = "Enter a valid email address.";
@@ -280,17 +280,23 @@ export const TeamRegisterPage: React.FC = () => {
                 </div>
                 <div>
                   <label className="field-label">
-                    Contact Phone <RequiredStar />
+                    Contact Phone (10 Digits) <RequiredStar />
                   </label>
                   <input
                     type="tel"
                     inputMode="numeric"
+                    pattern="[0-9]{10}"
+                    maxLength={10}
                     required
                     value={form.phone}
                     onChange={(e) => {
-                      setForm({ ...form, phone: e.target.value.replace(/[^\d+ ]/g, "") });
+                      setForm({
+                        ...form,
+                        phone: e.target.value.replace(/[^\d]/g, "").slice(0, 10),
+                      });
                       setFieldErrors({ ...fieldErrors, phone: "" });
                     }}
+                    placeholder="10-digit mobile number"
                     className="field-input"
                   />
                   {fieldErrors.phone && (

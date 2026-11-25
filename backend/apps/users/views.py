@@ -17,9 +17,9 @@ class RegisterView(APIView):
 
     def post(self, request):
         data = request.data.copy()
-        # Public signups cannot self-assign ADMIN; only Website Admin holds ADMIN role
-        if data.get("role") not in ("ORGANIZER", "OPERATOR", "TEAM_REP", "VIEWER"):
-            data["role"] = "ORGANIZER"
+        # Combined Organizer & Auction Operator role: every public tournament account registers as ORGANIZER
+        # Platform ADMIN role remains strictly separate.
+        data["role"] = "ORGANIZER"
         serializer = UserCreateSerializer(data=data)
         serializer.is_valid(raise_exception=True)
         user = serializer.save()

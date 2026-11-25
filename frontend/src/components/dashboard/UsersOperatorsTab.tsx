@@ -27,7 +27,7 @@ export const UsersOperatorsTab: React.FC<Props> = ({ tournament }) => {
     first_name: "",
     last_name: "",
     password: "",
-    role: "OPERATOR",
+    role: "ORGANIZER",
   });
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -87,9 +87,9 @@ export const UsersOperatorsTab: React.FC<Props> = ({ tournament }) => {
         first_name: "",
         last_name: "",
         password: "",
-        role: "OPERATOR",
+        role: "ORGANIZER",
       });
-      setNotice("Operator account created and assigned!");
+      setNotice("Co-Organizer account created and assigned!");
       load();
     } catch (err: any) {
       setError(extractErrorMessage(err, "Could not create user."));
@@ -107,7 +107,7 @@ export const UsersOperatorsTab: React.FC<Props> = ({ tournament }) => {
         <div className="flex items-center gap-2 text-teal-700">
           <ShieldCheck className="w-5 h-5" />
           <h3 className="font-display text-lg font-bold text-slate-900">
-            Assigned Auction Operators
+            Assigned Tournament Organizers
           </h3>
         </div>
         {error && <div className="text-sm text-red-600">{error}</div>}
@@ -165,7 +165,7 @@ export const UsersOperatorsTab: React.FC<Props> = ({ tournament }) => {
         <div className="flex items-center gap-2 text-teal-700">
           <UserPlus className="w-5 h-5" />
           <h3 className="font-display text-lg font-bold text-slate-900">
-            Create New Operator Account
+            Add Co-Organizer Account
           </h3>
         </div>
         <div className="grid grid-cols-2 gap-3">
@@ -204,14 +204,9 @@ export const UsersOperatorsTab: React.FC<Props> = ({ tournament }) => {
             value={newUser.password}
             onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
           />
-          <select
-            value={newUser.role}
-            onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}
-            className="field-input"
-          >
-            <option value="OPERATOR">Auction Operator</option>
-            <option value="ORGANIZER">Organizer</option>
-          </select>
+          <div className="px-3.5 py-2.5 rounded-lg surface-muted text-sm font-semibold text-[#1f4d3a] flex items-center">
+            Tournament Organizer (Full Auction Access)
+          </div>
         </div>
         <button
           type="submit"

@@ -47,9 +47,11 @@ export const TournamentManagePage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [copiedKey, setCopiedKey] = useState<string>("");
 
-  // Quick Edit Tournament Base Price & Bid Increment
+  // Quick Edit Star / Gold / Silver Category Base Prices & Bid Increment
   const [editingPricing, setEditingPricing] = useState(false);
-  const [basePriceInput, setBasePriceInput] = useState("");
+  const [starPriceInput, setStarPriceInput] = useState("");
+  const [goldPriceInput, setGoldPriceInput] = useState("");
+  const [silverPriceInput, setSilverPriceInput] = useState("");
   const [bidIncrementInput, setBidIncrementInput] = useState("");
   const [pricingSaving, setPricingSaving] = useState(false);
   const [pricingNotice, setPricingNotice] = useState("");
@@ -74,7 +76,15 @@ export const TournamentManagePage: React.FC = () => {
           .catch(() => ({ data: [] })),
       ]);
       setTournament(tRes.data);
-      setBasePriceInput(String(Math.round(tRes.data.settings?.default_base_price || 10000)));
+      setStarPriceInput(String(Math.round(tRes.data.settings?.star_base_price ?? 50000)));
+      setGoldPriceInput(String(Math.round(tRes.data.settings?.gold_base_price ?? 25000)));
+      setSilverPriceInput(
+        String(
+          Math.round(
+            tRes.data.settings?.silver_base_price ?? tRes.data.settings?.default_base_price ?? 10000
+          )
+        )
+      );
       setBidIncrementInput(String(Math.round(tRes.data.settings?.min_bid_increment || 1000)));
       setPayPhone(tRes.data.payment_phone || "8919910279");
       setPayUpi(tRes.data.payment_upi_id || "");
@@ -113,10 +123,12 @@ export const TournamentManagePage: React.FC = () => {
     if (!tournament) return;
     setPricingError("");
     setPricingNotice("");
-    const bp = Number(basePriceInput);
+    const sp = Number(starPriceInput);
+    const gp = Number(goldPriceInput);
+    const svp = Number(silverPriceInput);
     const bi = Number(bidIncrementInput);
-    if (Number.isNaN(bp) || bp < 0) {
-      setPricingError("Please enter a valid common base price.");
+    if ([sp, gp, svp].some((n) => Number.isNaN(n) || n < 0)) {
+      setPricingError("Please enter valid non-negative Star, Gold, and Silver base prices.");
       return;
     }
     if (Number.isNaN(bi) || bi <= 0) {
@@ -126,15 +138,18 @@ export const TournamentManagePage: React.FC = () => {
     setPricingSaving(true);
     try {
       const res = await api.patch(`/tournaments/${tournament.id}/settings/`, {
-        default_base_price: bp,
+        star_base_price: sp,
+        gold_base_price: gp,
+        silver_base_price: svp,
+        default_base_price: svp,
         min_bid_increment: bi,
       });
       const updatedCount = res.data?.updated_players_count ?? 0;
       setEditingPricing(false);
       setPricingNotice(
         updatedCount > 0
-          ? `Updated common base price to ${formatCurrency(bp, tournament.currency_symbol)} (applied to ${updatedCount} un-auctioned players; sold records untouched) and bid increment to ${formatCurrency(bi, tournament.currency_symbol)}.`
-          : `Tournament pricing updated! Base Price: ${formatCurrency(bp, tournament.currency_symbol)}, Bid Increment: ${formatCurrency(bi, tournament.currency_symbol)}.`
+          ? `Category base prices updated (synced to ${updatedCount} un-auctioned players; sold players untouched)!`
+          : "Category base prices and bid increment updated!"
       );
       loadAll();
     } catch (err: any) {
@@ -213,7 +228,7 @@ export const TournamentManagePage: React.FC = () => {
     { key: "PAYMENTS", label: `Payments (${payments.length})`, icon: CreditCard },
     { key: "SETTINGS", label: "Auction Settings", icon: Settings },
     { key: "REPORTS", label: "Reports & Export", icon: BarChart3 },
-    { key: "USERS", label: "Operators", icon: UserCog },
+    { key: "USERS", label: "Co-Organizers", icon: UserCog },
   ];
 
   const sym = tournament.currency_symbol;
@@ -371,22 +386,46 @@ export const TournamentManagePage: React.FC = () => {
               {editingPricing ? (
                 <form
                   onSubmit={handleSaveTournamentPricing}
-                  className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end bg-[#fdfcf9] border border-[#c9dad0] rounded-xl p-4"
+                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 items-end bg-[#fdfcf9] border border-[#c9dad0] rounded-xl p-4"
                 >
                   <div>
-                    <label className="field-label">Common Player Base Price ({sym})</label>
+                    <label className="field-label">Star Base ({sym})</label>
                     <input
                       type="text"
                       inputMode="numeric"
                       pattern="[0-9]*"
                       required
-                      value={basePriceInput}
-                      onChange={(e) => setBasePriceInput(e.target.value.replace(/[^\d]/g, ""))}
+                      value={starPriceInput}
+                      onChange={(e) => setStarPriceInput(e.target.value.replace(/[^\d]/g, ""))}
                       className="field-input"
                     />
                   </div>
                   <div>
-                    <label className="field-label">Bid Increment per Step ({sym})</label>
+                    <label className="field-label">Gold Base ({sym})</label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      required
+                      value={goldPriceInput}
+                      onChange={(e) => setGoldPriceInput(e.target.value.replace(/[^\d]/g, ""))}
+                      className="field-input"
+                    />
+                  </div>
+                  <div>
+                    <label className="field-label">Silver Base ({sym})</label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      required
+                      value={silverPriceInput}
+                      onChange={(e) => setSilverPriceInput(e.target.value.replace(/[^\d]/g, ""))}
+                      className="field-input"
+                    />
+                  </div>
+                  <div>
+                    <label className="field-label">Bid Step ({sym})</label>
                     <input
                       type="text"
                       inputMode="numeric"
@@ -403,37 +442,45 @@ export const TournamentManagePage: React.FC = () => {
                       disabled={pricingSaving}
                       className="px-4 py-2.5 rounded-lg btn-primary text-sm inline-flex items-center gap-1.5"
                     >
-                      <Save className="w-4 h-4" /> {pricingSaving ? "Updating..." : "Save & Apply"}
+                      <Save className="w-4 h-4" /> {pricingSaving ? "Saving..." : "Save"}
                     </button>
                     <button
                       type="button"
                       onClick={() => setEditingPricing(false)}
-                      className="px-3.5 py-2.5 rounded-lg btn-secondary text-sm"
+                      className="px-3 py-2.5 rounded-lg btn-secondary text-sm"
                     >
                       Cancel
                     </button>
                   </div>
                 </form>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div className="p-4 rounded-xl bg-[#fdfcf9] border border-[#cde0d5]">
-                    <div className="text-xs font-medium text-[#53645b]">Common Player Base Price</div>
-                    <div className="font-display text-2xl font-extrabold text-[#1f4d3a] mt-0.5">
-                      {formatCurrency(tournament.settings?.default_base_price, sym)}
+                    <div className="text-xs font-medium text-[#53645b]">Star Player Base</div>
+                    <div className="font-display text-2xl font-extrabold text-sky-700 mt-0.5">
+                      {formatCurrency(tournament.settings?.star_base_price ?? 50000, sym)}
                     </div>
                   </div>
                   <div className="p-4 rounded-xl bg-[#fdfcf9] border border-[#cde0d5]">
-                    <div className="text-xs font-medium text-[#53645b]">
-                      Keyboard Bid Increment (↑ / ↓)
-                    </div>
+                    <div className="text-xs font-medium text-[#53645b]">Gold Player Base</div>
                     <div className="font-display text-2xl font-extrabold text-[#9a6f1f] mt-0.5">
-                      +{formatCurrency(tournament.settings?.min_bid_increment, sym)}
+                      {formatCurrency(tournament.settings?.gold_base_price ?? 25000, sym)}
                     </div>
                   </div>
                   <div className="p-4 rounded-xl bg-[#fdfcf9] border border-[#cde0d5]">
-                    <div className="text-xs font-medium text-[#53645b]">Team Auction Purse</div>
+                    <div className="text-xs font-medium text-[#53645b]">Silver Player Base</div>
+                    <div className="font-display text-2xl font-extrabold text-[#1f4d3a] mt-0.5">
+                      {formatCurrency(
+                        tournament.settings?.silver_base_price ??
+                          tournament.settings?.default_base_price,
+                        sym
+                      )}
+                    </div>
+                  </div>
+                  <div className="p-4 rounded-xl bg-[#fdfcf9] border border-[#cde0d5]">
+                    <div className="text-xs font-medium text-[#53645b]">Bid Increment (↑ / ↓)</div>
                     <div className="font-display text-2xl font-extrabold text-[#1c2421] mt-0.5">
-                      {formatCurrency(tournament.settings?.team_purse, sym)}
+                      +{formatCurrency(tournament.settings?.min_bid_increment, sym)}
                     </div>
                   </div>
                 </div>
