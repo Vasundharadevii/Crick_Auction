@@ -135,7 +135,6 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
       fd.append("batting_style", form.batting_style);
       fd.append("bowling_style", form.bowling_style);
       if (form.category) fd.append("category", form.category);
-      if (form.base_price) fd.append("base_price", form.base_price);
       fd.append("is_overseas", String(form.is_overseas));
       if (photoFile) fd.append("photo", photoFile);
 
@@ -433,14 +432,12 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
                 <label className="field-label">Category</label>
                 <select
                   value={form.category}
-                  onChange={(e) => {
-                    const cat = tournament.categories.find((c) => String(c.id) === e.target.value);
+                  onChange={(e) =>
                     setForm({
                       ...form,
                       category: e.target.value,
-                      base_price: cat ? String(Math.round(cat.base_price)) : form.base_price,
-                    });
-                  }}
+                    })
+                  }
                   className="field-input"
                 >
                   <option value="">General</option>
@@ -452,17 +449,18 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
                 </select>
               </div>
               <div>
-                <label className="field-label">Base Price ({sym})</label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  value={form.base_price}
-                  onChange={(e) =>
-                    setForm({ ...form, base_price: e.target.value.replace(/[^\d]/g, "") })
-                  }
-                  className="field-input"
-                />
+                <label className="field-label">Common Base Price ({sym})</label>
+                <div className="px-3.5 py-2.5 rounded-lg surface-muted text-sm font-bold text-[#1f4d3a]">
+                  {formatCurrency(
+                    editingPlayer?.auction_status === "SOLD"
+                      ? editingPlayer.base_price
+                      : tournament.settings?.default_base_price,
+                    sym
+                  )}
+                  <span className="block text-[11px] font-normal text-[#5e574b]">
+                    Set at tournament level
+                  </span>
+                </div>
               </div>
               <div className="flex items-end pb-2">
                 <label className="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer">

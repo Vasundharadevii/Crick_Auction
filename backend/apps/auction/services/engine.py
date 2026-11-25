@@ -106,15 +106,13 @@ def get_full_auction_state(tournament_id: int) -> Dict[str, Any]:
         tournament, exclude_player_id=current_player.id if current_player else None
     )
 
-    # Next increment for current player
+    # Next increment for current player (consistently uses tournament-level bid increment)
     if current_player:
         if session.highest_bidder_id is None or session.current_bid <= 0:
             next_inc = Decimal("0.00")
             next_bid = Decimal(current_player.base_price)
         else:
             next_inc = settings_obj.get_increment_for_bid(session.current_bid)
-            if current_player.category and current_player.category.min_bid_increment:
-                next_inc = current_player.category.min_bid_increment
             next_bid = session.current_bid + next_inc
     else:
         next_inc = settings_obj.min_bid_increment
@@ -484,8 +482,6 @@ def place_bid(
             )
     else:
         default_inc = settings_obj.get_increment_for_bid(session.current_bid)
-        if player.category and player.category.min_bid_increment:
-            default_inc = player.category.min_bid_increment
         default_next_bid = session.current_bid + default_inc
         bid_amount = Decimal(str(custom_amount)) if custom_amount is not None else default_next_bid
         # Flexible bid increase: allow ANY amount strictly greater than current bid (no rigid fixed-step lock!)
@@ -573,8 +569,6 @@ def adjust_bid(
         step = Decimal(str(custom_step))
     else:
         step = settings_obj.get_increment_for_bid(session.current_bid)
-        if player.category and player.category.min_bid_increment:
-            step = player.category.min_bid_increment
 
     if direction == "UP":
         new_amount = session.current_bid + step

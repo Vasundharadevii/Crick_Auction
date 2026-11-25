@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { UserPlus, Trash2, ShieldCheck } from "lucide-react";
 import { api, extractErrorMessage } from "../../services/api";
 import { Tournament, User } from "../../types";
+import { PasswordInput } from "../PasswordInput";
 
 interface OperatorPerm {
   id: number;
@@ -196,14 +197,12 @@ export const UsersOperatorsTab: React.FC<Props> = ({ tournament }) => {
             onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
             className="field-input"
           />
-          <input
+          <PasswordInput
             required
-            type="password"
             minLength={6}
             placeholder="Password (min 6) *"
             value={newUser.password}
             onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
-            className="field-input"
           />
           <select
             value={newUser.role}

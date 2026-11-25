@@ -74,15 +74,11 @@ class PlayerViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         tournament = serializer.validated_data["tournament"]
-        base_price = serializer.validated_data.get("base_price")
-        category = serializer.validated_data.get("category")
-        if not base_price:
-            if category:
-                base_price = category.base_price
-            elif hasattr(tournament, "settings"):
-                base_price = tournament.settings.default_base_price
-            else:
-                base_price = Decimal("10000.00")
+        base_price = (
+            tournament.settings.default_base_price
+            if hasattr(tournament, "settings")
+            else Decimal("10000.00")
+        )
         player = serializer.save(
             base_price=base_price,
             registered_via=Player.RegistrationSource.MANUAL,
@@ -100,6 +96,13 @@ class PlayerViewSet(viewsets.ModelViewSet):
                 else Payment.Status.PENDING,
                 verified_by=self.request.user if self.request.user.is_authenticated else None,
             )
+
+    def perform_update(self, serializer):
+        instance = serializer.instance
+        if instance.auction_status != Player.AuctionStatus.SOLD and hasattr(instance.tournament, "settings"):
+            serializer.save(base_price=instance.tournament.settings.default_base_price)
+        else:
+            serializer.save(base_price=instance.base_price)
 
     @action(detail=True, methods=["post"])
     def approve(self, request, pk=None):
@@ -219,15 +222,7 @@ class PlayerViewSet(viewsets.ModelViewSet):
             cat_name = str(row.get("category") or "").strip().lower()
             category = categories.get(cat_name)
 
-            try:
-                raw_base = row.get("base_price")
-                base_price = (
-                    Decimal(str(raw_base))
-                    if raw_base not in (None, "")
-                    else (category.base_price if category else default_base)
-                )
-            except Exception:
-                base_price = default_base
+            base_price = default_base
 
             def safe_int(val, default=0):
                 try:
@@ -340,13 +335,9 @@ class PublicPlayerRegistrationView(APIView):
         if category and category.tournament_id != tournament.id:
             category = None
         base_price = (
-            category.base_price
-            if category
-            else (
-                tournament.settings.default_base_price
-                if hasattr(tournament, "settings")
-                else Decimal("10000.00")
-            )
+            tournament.settings.default_base_price
+            if hasattr(tournament, "settings")
+            else Decimal("10000.00")
         )
 
         player = serializer.save(

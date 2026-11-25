@@ -52,7 +52,7 @@ export const AuctionSettingsTab: React.FC<Props> = ({ tournament, onRefresh }) =
         const n = Number(v || 0);
         if (n > 0) cleanedRoles[k] = n;
       });
-      await api.patch(`/tournaments/${tournament.id}/settings/`, {
+      const res = await api.patch(`/tournaments/${tournament.id}/settings/`, {
         ...form,
         team_purse: Number(form.team_purse),
         squad_size: Number(form.squad_size),
@@ -63,7 +63,12 @@ export const AuctionSettingsTab: React.FC<Props> = ({ tournament, onRefresh }) =
         max_overseas_players: Number(form.max_overseas_players || 0),
         role_requirements: cleanedRoles,
       });
-      setNotice("Settings saved!");
+      const updatedCount = res.data?.updated_players_count ?? 0;
+      setNotice(
+        updatedCount > 0
+          ? `Settings saved! Base price synced to ${updatedCount} un-auctioned players (sold players unchanged).`
+          : "Settings saved!"
+      );
       onRefresh();
     } catch (err: any) {
       setError(extractErrorMessage(err, "Could not save settings."));
@@ -78,11 +83,11 @@ export const AuctionSettingsTab: React.FC<Props> = ({ tournament, onRefresh }) =
     await api.post("/categories/", {
       tournament: tournament.id,
       name: newCat.name.trim(),
-      base_price: Number(newCat.base_price || 10000),
-      color_code: "#0f766e",
+      base_price: Number(tournament.settings?.default_base_price || 10000),
+      color_code: "#1f4d3a",
       display_order: tournament.categories.length + 1,
     });
-    setNewCat({ name: "", base_price: "25000" });
+    setNewCat({ name: "", base_price: String(Math.round(tournament.settings?.default_base_price || 10000)) });
     onRefresh();
   };
 
@@ -142,7 +147,9 @@ export const AuctionSettingsTab: React.FC<Props> = ({ tournament, onRefresh }) =
             />
           </div>
           <div>
-            <label className="field-label">Default Base Price</label>
+            <label className="field-label">
+              Common Player Base Price ({tournament.currency_symbol})
+            </label>
             <input
               type="text"
               inputMode="numeric"
@@ -151,9 +158,14 @@ export const AuctionSettingsTab: React.FC<Props> = ({ tournament, onRefresh }) =
               onChange={(e) => setNum("default_base_price", e.target.value)}
               className="field-input"
             />
+            <p className="text-[11px] text-[#5c564b] mt-1">
+              Auto-applies to all un-auctioned players; sold records stay safe.
+            </p>
           </div>
           <div>
-            <label className="field-label">Default Bid Step</label>
+            <label className="field-label">
+              Bid Increment ({tournament.currency_symbol})
+            </label>
             <input
               type="text"
               inputMode="numeric"
@@ -162,6 +174,9 @@ export const AuctionSettingsTab: React.FC<Props> = ({ tournament, onRefresh }) =
               onChange={(e) => setNum("min_bid_increment", e.target.value)}
               className="field-input"
             />
+            <p className="text-[11px] text-[#5c564b] mt-1">
+              Used for Up/Down Arrow & quick bids.
+            </p>
           </div>
           <div>
             <label className="field-label">Min Squad Size</label>
@@ -327,22 +342,11 @@ export const AuctionSettingsTab: React.FC<Props> = ({ tournament, onRefresh }) =
             placeholder="Category Name (e.g. Grade A)"
             value={newCat.name}
             onChange={(e) => setNewCat({ ...newCat, name: e.target.value })}
-            className="field-input w-56 py-2 text-sm"
-          />
-          <input
-            type="text"
-            inputMode="numeric"
-            pattern="[0-9]*"
-            placeholder="Base Price"
-            value={newCat.base_price}
-            onChange={(e) =>
-              setNewCat({ ...newCat, base_price: e.target.value.replace(/[^\d]/g, "") })
-            }
-            className="field-input w-36 py-2 text-sm"
+            className="field-input w-64 py-2 text-sm"
           />
           <button
             type="submit"
-            className="px-4 py-2 rounded-lg bg-teal-50 hover:bg-teal-100 border border-teal-200 text-teal-800 text-sm font-semibold inline-flex items-center gap-1"
+            className="px-4 py-2 rounded-lg surface-sage hover:bg-[#d8e6de] text-[#173c2d] text-sm font-semibold inline-flex items-center gap-1"
           >
             <Plus className="w-4 h-4" /> Add Category
           </button>

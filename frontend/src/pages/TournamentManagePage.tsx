@@ -18,8 +18,10 @@ import {
   Save,
   ShieldAlert,
   Eye,
+  Coins,
+  Pencil,
 } from "lucide-react";
-import { api, resolveMediaUrl } from "../services/api";
+import { api, extractErrorMessage, formatCurrency, resolveMediaUrl } from "../services/api";
 import { useAuth } from "../hooks/useAuth";
 import { PaymentRecord, Player, Team, Tournament } from "../types";
 import { MainLayout } from "../layouts/MainLayout";
@@ -44,6 +46,16 @@ export const TournamentManagePage: React.FC = () => {
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [copiedKey, setCopiedKey] = useState<string>("");
+
+  // Quick Edit Tournament Base Price & Bid Increment
+  const [editingPricing, setEditingPricing] = useState(false);
+  const [basePriceInput, setBasePriceInput] = useState("");
+  const [bidIncrementInput, setBidIncrementInput] = useState("");
+  const [pricingSaving, setPricingSaving] = useState(false);
+  const [pricingNotice, setPricingNotice] = useState("");
+  const [pricingError, setPricingError] = useState("");
+
+  // Payment details
   const [payPhone, setPayPhone] = useState("8919910279");
   const [payUpi, setPayUpi] = useState("");
   const [payNote, setPayNote] = useState("");
@@ -62,6 +74,8 @@ export const TournamentManagePage: React.FC = () => {
           .catch(() => ({ data: [] })),
       ]);
       setTournament(tRes.data);
+      setBasePriceInput(String(Math.round(tRes.data.settings?.default_base_price || 10000)));
+      setBidIncrementInput(String(Math.round(tRes.data.settings?.min_bid_increment || 1000)));
       setPayPhone(tRes.data.payment_phone || "8919910279");
       setPayUpi(tRes.data.payment_upi_id || "");
       setPayNote(tRes.data.payment_instructions || "");
@@ -92,6 +106,42 @@ export const TournamentManagePage: React.FC = () => {
     if (!tournament) return;
     await api.patch(`/tournaments/${tournament.id}/`, { status: newStatus });
     loadAll();
+  };
+
+  const handleSaveTournamentPricing = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!tournament) return;
+    setPricingError("");
+    setPricingNotice("");
+    const bp = Number(basePriceInput);
+    const bi = Number(bidIncrementInput);
+    if (Number.isNaN(bp) || bp < 0) {
+      setPricingError("Please enter a valid common base price.");
+      return;
+    }
+    if (Number.isNaN(bi) || bi <= 0) {
+      setPricingError("Bid increment must be greater than 0.");
+      return;
+    }
+    setPricingSaving(true);
+    try {
+      const res = await api.patch(`/tournaments/${tournament.id}/settings/`, {
+        default_base_price: bp,
+        min_bid_increment: bi,
+      });
+      const updatedCount = res.data?.updated_players_count ?? 0;
+      setEditingPricing(false);
+      setPricingNotice(
+        updatedCount > 0
+          ? `Updated common base price to ${formatCurrency(bp, tournament.currency_symbol)} (applied to ${updatedCount} un-auctioned players; sold records untouched) and bid increment to ${formatCurrency(bi, tournament.currency_symbol)}.`
+          : `Tournament pricing updated! Base Price: ${formatCurrency(bp, tournament.currency_symbol)}, Bid Increment: ${formatCurrency(bi, tournament.currency_symbol)}.`
+      );
+      loadAll();
+    } catch (err: any) {
+      setPricingError(extractErrorMessage(err, "Could not update tournament pricing."));
+    } finally {
+      setPricingSaving(false);
+    }
   };
 
   const handleDeleteTournament = async () => {
@@ -131,7 +181,7 @@ export const TournamentManagePage: React.FC = () => {
   if (loading || !tournament) {
     return (
       <MainLayout>
-        <div className="max-w-7xl mx-auto px-4 py-16 text-center text-slate-600">
+        <div className="max-w-7xl mx-auto px-4 py-16 text-center text-[#5c564b]">
           Loading tournament workspace...
         </div>
       </MainLayout>
@@ -166,6 +216,8 @@ export const TournamentManagePage: React.FC = () => {
     { key: "USERS", label: "Operators", icon: UserCog },
   ];
 
+  const sym = tournament.currency_symbol;
+
   return (
     <MainLayout>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
@@ -174,14 +226,14 @@ export const TournamentManagePage: React.FC = () => {
           <div>
             <Link
               to="/dashboard"
-              className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:text-teal-800 mb-1"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#1f4d3a] hover:text-[#173c2d] mb-1"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Back to Dashboard
             </Link>
-            <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900">
+            <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#1c2421]">
               {tournament.name}
             </h1>
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-[#615a4e]">
               {tournament.season}
               {tournament.venue || tournament.location
                 ? ` • ${tournament.venue || tournament.location}`
@@ -205,7 +257,7 @@ export const TournamentManagePage: React.FC = () => {
 
             <Link
               to={`/auction/${tournament.id}`}
-              className="px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-semibold text-sm inline-flex items-center gap-1.5 shadow-sm transition"
+              className="px-4 py-2 rounded-lg btn-primary text-sm inline-flex items-center gap-1.5"
             >
               <Gavel className="w-4 h-4" /> Open Live Auction
             </Link>
@@ -214,9 +266,9 @@ export const TournamentManagePage: React.FC = () => {
               href={`/auction/${tournament.id}/display?view=public`}
               target="_blank"
               rel="noreferrer"
-              className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-sm inline-flex items-center gap-1.5 transition"
+              className="px-3.5 py-2 rounded-lg btn-secondary text-sm inline-flex items-center gap-1.5"
             >
-              <Eye className="w-4 h-4 text-teal-700" /> Public Screen
+              <Eye className="w-4 h-4 text-[#1f4d3a]" /> Public Screen
             </a>
 
             <button
@@ -231,9 +283,9 @@ export const TournamentManagePage: React.FC = () => {
 
         {/* Admin Approval Pending Banner */}
         {tournament.approval_status !== "APPROVED" && (
-          <div className="p-4 rounded-xl bg-amber-50 border border-amber-300 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 text-sm text-amber-900">
-              <ShieldAlert className="w-5 h-5 text-amber-700 shrink-0" />
+          <div className="p-4 rounded-xl surface-gold flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-sm text-[#6b4c14]">
+              <ShieldAlert className="w-5 h-5 text-[#9a6f1f] shrink-0" />
               <span>
                 <strong>Approval Status: {tournament.approval_status.replace("_", " ")}</strong> —
                 Website Admin approval is required before running the live auction.
@@ -242,7 +294,7 @@ export const TournamentManagePage: React.FC = () => {
             {user?.role === "ADMIN" && (
               <button
                 onClick={handleAdminApprove}
-                className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold uppercase"
+                className="px-4 py-2 rounded-lg btn-primary text-xs font-bold uppercase"
               >
                 Approve Tournament
               </button>
@@ -251,7 +303,7 @@ export const TournamentManagePage: React.FC = () => {
         )}
 
         {/* Tab Strip */}
-        <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+        <div className="flex flex-wrap gap-2 border-b border-[#dfd7c7] pb-3">
           {tabs.map((t) => {
             const Icon = t.icon;
             return (
@@ -260,8 +312,8 @@ export const TournamentManagePage: React.FC = () => {
                 onClick={() => setTab(t.key)}
                 className={`px-3.5 py-2 rounded-lg text-sm font-semibold inline-flex items-center gap-1.5 transition ${
                   tab === t.key
-                    ? "bg-teal-700 text-white shadow-xs"
-                    : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
+                    ? "bg-[#1f4d3a] text-white shadow-xs"
+                    : "bg-[#faf8f3] border border-[#dfd7c7] text-[#3c4842] hover:bg-[#efe9dc]"
                 }`}
               >
                 <Icon className="w-4 h-4" /> {t.label}
@@ -273,31 +325,146 @@ export const TournamentManagePage: React.FC = () => {
         {/* OVERVIEW & SHAREABLE LINKS */}
         {tab === "OVERVIEW" && (
           <div className="space-y-6">
+            {/* Common Base Price & Bid Increment Control Card */}
+            <div className="surface-sage rounded-2xl p-5 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-10 h-10 rounded-xl bg-[#1f4d3a] flex items-center justify-center">
+                    <Coins className="w-5 h-5 text-[#e6c276]" />
+                  </div>
+                  <div>
+                    <h2 className="font-display text-lg font-bold text-[#1c2421]">
+                      Tournament Pricing (Common Base Price & Bid Increment)
+                    </h2>
+                    <p className="text-xs text-[#4b5b52]">
+                      Applies uniformly to all un-auctioned players. Already sold player records are
+                      never modified.
+                    </p>
+                  </div>
+                </div>
+                {!editingPricing && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingPricing(true);
+                      setPricingNotice("");
+                      setPricingError("");
+                    }}
+                    className="px-4 py-2 rounded-lg btn-primary text-xs inline-flex items-center gap-1.5"
+                  >
+                    <Pencil className="w-3.5 h-3.5" /> Edit Base Price & Increment
+                  </button>
+                )}
+              </div>
+
+              {pricingNotice && (
+                <div className="p-3 rounded-xl bg-[#fdfcf9] border border-[#b7d1c1] text-sm text-[#174631] font-medium">
+                  {pricingNotice}
+                </div>
+              )}
+              {pricingError && (
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">
+                  {pricingError}
+                </div>
+              )}
+
+              {editingPricing ? (
+                <form
+                  onSubmit={handleSaveTournamentPricing}
+                  className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end bg-[#fdfcf9] border border-[#c9dad0] rounded-xl p-4"
+                >
+                  <div>
+                    <label className="field-label">Common Player Base Price ({sym})</label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      required
+                      value={basePriceInput}
+                      onChange={(e) => setBasePriceInput(e.target.value.replace(/[^\d]/g, ""))}
+                      className="field-input"
+                    />
+                  </div>
+                  <div>
+                    <label className="field-label">Bid Increment per Step ({sym})</label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      required
+                      value={bidIncrementInput}
+                      onChange={(e) => setBidIncrementInput(e.target.value.replace(/[^\d]/g, ""))}
+                      className="field-input"
+                    />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="submit"
+                      disabled={pricingSaving}
+                      className="px-4 py-2.5 rounded-lg btn-primary text-sm inline-flex items-center gap-1.5"
+                    >
+                      <Save className="w-4 h-4" /> {pricingSaving ? "Updating..." : "Save & Apply"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingPricing(false)}
+                      className="px-3.5 py-2.5 rounded-lg btn-secondary text-sm"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="p-4 rounded-xl bg-[#fdfcf9] border border-[#cde0d5]">
+                    <div className="text-xs font-medium text-[#53645b]">Common Player Base Price</div>
+                    <div className="font-display text-2xl font-extrabold text-[#1f4d3a] mt-0.5">
+                      {formatCurrency(tournament.settings?.default_base_price, sym)}
+                    </div>
+                  </div>
+                  <div className="p-4 rounded-xl bg-[#fdfcf9] border border-[#cde0d5]">
+                    <div className="text-xs font-medium text-[#53645b]">
+                      Keyboard Bid Increment (↑ / ↓)
+                    </div>
+                    <div className="font-display text-2xl font-extrabold text-[#9a6f1f] mt-0.5">
+                      +{formatCurrency(tournament.settings?.min_bid_increment, sym)}
+                    </div>
+                  </div>
+                  <div className="p-4 rounded-xl bg-[#fdfcf9] border border-[#cde0d5]">
+                    <div className="text-xs font-medium text-[#53645b]">Team Auction Purse</div>
+                    <div className="font-display text-2xl font-extrabold text-[#1c2421] mt-0.5">
+                      {formatCurrency(tournament.settings?.team_purse, sym)}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <div className="surface-card rounded-2xl p-6 space-y-4">
-                <h2 className="font-display text-lg font-bold text-slate-900">
+                <h2 className="font-display text-lg font-bold text-[#1c2421]">
                   Shareable Registration & Auction Links
                 </h2>
                 <div className="space-y-3">
                   {shareLinks.map((item) => (
                     <div
                       key={item.key}
-                      className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3"
+                      className="p-3.5 rounded-xl surface-muted flex items-center justify-between gap-3"
                     >
                       <div className="min-w-0">
-                        <div className="text-sm font-semibold text-slate-900">{item.label}</div>
-                        <div className="text-xs font-mono text-teal-700 truncate mt-0.5">
+                        <div className="text-sm font-semibold text-[#1c2421]">{item.label}</div>
+                        <div className="text-xs font-mono text-[#1f4d3a] truncate mt-0.5">
                           {window.location.origin}
                           {item.path}
                         </div>
                       </div>
                       <button
                         onClick={() => copyLink(item.key, item.path)}
-                        className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-teal-50 hover:border-teal-300 text-slate-700 hover:text-teal-800 text-xs font-semibold shrink-0 inline-flex items-center gap-1 transition"
+                        className="px-3 py-1.5 rounded-lg btn-secondary text-xs shrink-0 inline-flex items-center gap-1"
                       >
                         {copiedKey === item.key ? (
                           <>
-                            <Check className="w-3.5 h-3.5 text-emerald-600" /> Copied
+                            <Check className="w-3.5 h-3.5 text-emerald-700" /> Copied
                           </>
                         ) : (
                           <>
@@ -311,43 +478,43 @@ export const TournamentManagePage: React.FC = () => {
               </div>
 
               <div className="surface-card rounded-2xl p-6 space-y-4">
-                <h2 className="font-display text-lg font-bold text-slate-900">
+                <h2 className="font-display text-lg font-bold text-[#1c2421]">
                   Tournament Summary
                 </h2>
                 <div className="grid grid-cols-2 gap-3 text-sm">
-                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-                    <div className="text-xs text-slate-500">Approved Teams</div>
-                    <div className="font-display text-2xl font-bold text-slate-900 mt-0.5">
+                  <div className="p-4 rounded-xl surface-muted">
+                    <div className="text-xs text-[#615a4d]">Approved Teams</div>
+                    <div className="font-display text-2xl font-bold text-[#1c2421] mt-0.5">
                       {tournament.stats.approved_teams}
                     </div>
-                    <div className="text-xs text-amber-700 mt-0.5">
+                    <div className="text-xs text-[#8c6520] mt-0.5">
                       {tournament.stats.pending_teams} pending approval
                     </div>
                   </div>
-                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-                    <div className="text-xs text-slate-500">Approved Players</div>
-                    <div className="font-display text-2xl font-bold text-teal-800 mt-0.5">
+                  <div className="p-4 rounded-xl surface-muted">
+                    <div className="text-xs text-[#615a4d]">Approved Players</div>
+                    <div className="font-display text-2xl font-bold text-[#1f4d3a] mt-0.5">
                       {tournament.stats.approved_players}
                     </div>
-                    <div className="text-xs text-amber-700 mt-0.5">
+                    <div className="text-xs text-[#8c6520] mt-0.5">
                       {tournament.stats.pending_players} pending approval
                     </div>
                   </div>
-                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-                    <div className="text-xs text-slate-500">Sold / Remaining</div>
-                    <div className="font-display text-2xl font-bold text-emerald-700 mt-0.5">
+                  <div className="p-4 rounded-xl surface-muted">
+                    <div className="text-xs text-[#615a4d]">Sold / Remaining</div>
+                    <div className="font-display text-2xl font-bold text-[#184d37] mt-0.5">
                       {tournament.stats.sold_players} / {tournament.stats.upcoming_players}
                     </div>
-                    <div className="text-xs text-slate-500 mt-0.5">
+                    <div className="text-xs text-[#615a4d] mt-0.5">
                       {tournament.stats.unsold_players} unsold
                     </div>
                   </div>
-                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-                    <div className="text-xs text-slate-500">Payments</div>
-                    <div className="font-display text-2xl font-bold text-slate-900 mt-0.5">
+                  <div className="p-4 rounded-xl surface-muted">
+                    <div className="text-xs text-[#615a4d]">Payments</div>
+                    <div className="font-display text-2xl font-bold text-[#1c2421] mt-0.5">
                       {tournament.stats.paid_registrations} Paid
                     </div>
-                    <div className="text-xs text-amber-700 mt-0.5">
+                    <div className="text-xs text-[#8c6520] mt-0.5">
                       {tournament.stats.pending_payments} pending verification
                     </div>
                   </div>
@@ -362,8 +529,8 @@ export const TournamentManagePage: React.FC = () => {
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <QrCode className="w-5 h-5 text-teal-700" />
-                  <h2 className="font-display text-lg font-bold text-slate-900">
+                  <QrCode className="w-5 h-5 text-[#1f4d3a]" />
+                  <h2 className="font-display text-lg font-bold text-[#1c2421]">
                     Player Registration Payment Number & QR Code
                   </h2>
                 </div>
@@ -374,7 +541,7 @@ export const TournamentManagePage: React.FC = () => {
 
               <div className="grid grid-cols-1 md:grid-cols-4 gap-5 items-start">
                 <div className="flex flex-col items-center gap-2">
-                  <div className="w-36 h-36 rounded-xl bg-slate-50 p-2 flex items-center justify-center overflow-hidden border border-slate-300">
+                  <div className="w-36 h-36 rounded-xl bg-[#fdfcf9] p-2 flex items-center justify-center overflow-hidden border border-[#cfc6b5]">
                     {tournament.payment_qr_code ? (
                       <img
                         src={resolveMediaUrl(tournament.payment_qr_code) || ""}
@@ -382,12 +549,12 @@ export const TournamentManagePage: React.FC = () => {
                         className="w-full h-full object-contain"
                       />
                     ) : (
-                      <span className="text-xs text-slate-400 text-center px-2">
+                      <span className="text-xs text-[#7c7467] text-center px-2">
                         No QR uploaded
                       </span>
                     )}
                   </div>
-                  <label className="px-3 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 border border-teal-200 text-xs font-semibold text-teal-800 cursor-pointer inline-flex items-center gap-1.5">
+                  <label className="px-3 py-1.5 rounded-lg surface-gold hover:bg-[#efe3c6] text-xs font-semibold text-[#6d4d17] cursor-pointer inline-flex items-center gap-1.5">
                     <Upload className="w-3.5 h-3.5" /> {qrFile ? qrFile.name : "Upload QR"}
                     <input
                       type="file"
@@ -431,7 +598,7 @@ export const TournamentManagePage: React.FC = () => {
                   <div className="sm:col-span-2">
                     <button
                       type="submit"
-                      className="px-5 py-2.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-semibold text-sm inline-flex items-center gap-1.5"
+                      className="px-5 py-2.5 rounded-lg btn-primary text-sm inline-flex items-center gap-1.5"
                     >
                       <Save className="w-4 h-4" /> Save Payment Details
                     </button>

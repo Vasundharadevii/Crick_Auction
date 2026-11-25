@@ -5,8 +5,8 @@
 @layer base {
   html,
   body {
-    background-color: #f4f7f9;
-    color: #0f172a;
+    background-color: #f2eee5;
+    color: #1c2421;
     font-family: "Inter", system-ui, -apple-system, sans-serif;
     font-size: 15px;
     line-height: 1.55;
@@ -15,29 +15,79 @@
   input,
   select,
   textarea {
-    color: #0f172a;
+    color: #1c2421;
   }
 }
 
 @layer components {
   .surface-card {
-    background-color: #ffffff;
-    border: 1px solid #e2e8f0;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+    background-color: #faf8f3;
+    border: 1px solid #dfd7c7;
+    box-shadow: 0 2px 6px rgba(28, 36, 33, 0.045), 0 1px 2px rgba(28, 36, 33, 0.03);
   }
 
   .surface-elevated {
-    background-color: #ffffff;
-    border: 1px solid #dbe4ee;
-    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+    background-color: #fdfcf9;
+    border: 1px solid #d5cbb8;
+    box-shadow: 0 10px 28px rgba(28, 36, 33, 0.08);
+  }
+
+  .surface-muted {
+    background-color: #eee8db;
+    border: 1px solid #ddd4c3;
+  }
+
+  .surface-sage {
+    background-color: #e7efe9;
+    border: 1px solid #c5d6cc;
+  }
+
+  .surface-gold {
+    background-color: #f6eedc;
+    border: 1px solid #e1d0ab;
   }
 
   .field-input {
-    @apply w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 text-slate-900 text-[15px] transition placeholder:text-slate-400 focus:outline-none focus:border-teal-700 focus:ring-2 focus:ring-teal-600/15;
+    @apply w-full px-3.5 py-2.5 rounded-lg bg-[#fdfcf9] border border-[#cfc6b5] text-[#1c2421] text-[15px] transition placeholder:text-[#7c8580] focus:outline-none focus:border-[#1f4d3a] focus:ring-2 focus:ring-[#1f4d3a]/15;
   }
 
   .field-label {
-    @apply block text-sm font-semibold text-slate-700 mb-1.5;
+    @apply block text-sm font-semibold text-[#2d3a35] mb-1.5;
+  }
+
+  .btn-primary {
+    @apply bg-[#1f4d3a] hover:bg-[#173c2d] text-[#fdfcf9] font-semibold shadow-sm transition disabled:opacity-45;
+  }
+
+  .btn-gold {
+    @apply bg-[#b3822c] hover:bg-[#976c21] text-white font-semibold shadow-sm transition disabled:opacity-45;
+  }
+
+  .btn-secondary {
+    @apply bg-[#faf8f3] hover:bg-[#efe9dc] border border-[#cfc6b5] text-[#26322d] font-semibold transition disabled:opacity-45;
+  }
+
+  /* Special Cricket Stadium-Inspired Broadcast Backdrop for Live Auction Screen */
+  .auction-stadium-bg {
+    background-color: #1a2d28;
+    background-image:
+      radial-gradient(ellipse 65% 42% at 15% 0%, rgba(214, 174, 96, 0.2), transparent 70%),
+      radial-gradient(ellipse 65% 42% at 85% 0%, rgba(214, 174, 96, 0.16), transparent 70%),
+      radial-gradient(ellipse 90% 60% at 50% 100%, rgba(44, 94, 75, 0.42), transparent 72%),
+      repeating-radial-gradient(
+        ellipse 72% 48% at 50% 56%,
+        rgba(246, 238, 220, 0.032) 0px,
+        rgba(246, 238, 220, 0.032) 2px,
+        transparent 2px,
+        transparent 46px
+      ),
+      linear-gradient(165deg, #162622 0%, #203731 48%, #19292c 100%);
+  }
+
+  .auction-stage-card {
+    background: linear-gradient(180deg, #fdfcf9 0%, #f6f1e6 100%);
+    border: 1px solid rgba(213, 195, 155, 0.65);
+    box-shadow: 0 22px 48px rgba(8, 18, 15, 0.42), 0 2px 6px rgba(8, 18, 15, 0.18);
   }
 }
 
@@ -46,12 +96,12 @@
   height: 7px;
 }
 ::-webkit-scrollbar-track {
-  background: #f1f5f9;
+  background: #eae4d6;
 }
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: #c1b7a4;
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: #9f947f;
 }

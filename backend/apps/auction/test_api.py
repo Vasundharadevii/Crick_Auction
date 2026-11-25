@@ -172,8 +172,8 @@ class CricBidEndToEndAPITests(TestCase):
         )
         self.assertEqual(edit_pl.status_code, 200)
         self.assertEqual(edit_pl.data["full_name"], "Rohan Star Updated")
-        # Restore base_price to 10000 for exact max-bid assertion below
-        self.auth_client.patch(f"/api/players/{player_id}/", {"base_price": "10000"}, format="multipart")
+        # Tournament-level base price (10000) is enforced consistently across all players
+        self.assertEqual(Decimal(str(edit_pl.data["base_price"])), Decimal("10000.00"))
 
         # Verify payment manually
         pay_res = self.auth_client.post(
@@ -239,6 +239,63 @@ class CricBidEndToEndAPITests(TestCase):
         sold_res = self.auth_client.post(f"/api/auction/{tid}/sold/")
         self.assertEqual(sold_res.status_code, 200)
         self.assertEqual(sold_res.data["session"]["last_action_type"], "SOLD")
+
+        # 4b. Edit tournament-level base price & bid increment after a player is SOLD
+        upd_settings = self.auth_client.patch(
+            f"/api/tournaments/{tid}/settings/",
+            {"default_base_price": "20000", "min_bid_increment": "1000"},
+            format="json",
+        )
+        self.assertEqual(upd_settings.status_code, 200, upd_settings.data)
+        self.assertEqual(upd_settings.data["updated_players_count"], 14)
+
+        # Already SOLD player's historical base_price and sold_price must remain untouched
+        sold_player = Player.objects.get(pk=player_id)
+        self.assertEqual(sold_player.sold_price, Decimal("51500.00"))
+        self.assertEqual(sold_player.base_price, Decimal("10000.00"))
+
+        # Un-auctioned players automatically receive the new tournament base price (20000)
+        next_sel = self.auth_client.post(f"/api/auction/{tid}/next-player/", {}, format="json")
+        self.assertEqual(next_sel.status_code, 200)
+        self.assertEqual(next_sel.data["current_player"]["base_price"], 20000.0)
+        self.assertEqual(next_sel.data["settings"]["min_bid_increment"], 1000.0)
+
+        # Opening bid at base price (20000), then UP (+1000 -> 21000), UP (+1000 -> 22000), DOWN (21000)
+        open_bid = self.auth_client.post(
+            f"/api/auction/{tid}/bid/", {"team_id": team_id}, format="json"
+        )
+        self.assertEqual(open_bid.status_code, 200)
+        self.assertEqual(open_bid.data["session"]["current_bid"], 20000.0)
+
+        up1 = self.auth_client.post(
+            f"/api/auction/{tid}/adjust-bid/", {"direction": "UP"}, format="json"
+        )
+        self.assertEqual(up1.status_code, 200)
+        self.assertEqual(up1.data["session"]["current_bid"], 21000.0)
+
+        up2 = self.auth_client.post(
+            f"/api/auction/{tid}/adjust-bid/", {"direction": "UP"}, format="json"
+        )
+        self.assertEqual(up2.status_code, 200)
+        self.assertEqual(up2.data["session"]["current_bid"], 22000.0)
+
+        down1 = self.auth_client.post(
+            f"/api/auction/{tid}/adjust-bid/", {"direction": "DOWN"}, format="json"
+        )
+        self.assertEqual(down1.status_code, 200)
+        self.assertEqual(down1.data["session"]["current_bid"], 21000.0)
+
+        down2 = self.auth_client.post(
+            f"/api/auction/{tid}/adjust-bid/", {"direction": "DOWN"}, format="json"
+        )
+        self.assertEqual(down2.status_code, 200)
+        self.assertEqual(down2.data["session"]["current_bid"], 20000.0)
+
+        # Cannot adjust below base price
+        down_blocked = self.auth_client.post(
+            f"/api/auction/{tid}/adjust-bid/", {"direction": "DOWN"}, format="json"
+        )
+        self.assertEqual(down_blocked.status_code, 400)
 
         # 5. Verify reports (JSON, CSV, Excel, PDF)
         self.assertEqual(self.client.get(f"/api/tournaments/{tid}/report/").status_code, 200)

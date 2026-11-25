@@ -4,6 +4,7 @@ import { Trophy, LogIn, UserPlus } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
 import { extractErrorMessage } from "../services/api";
 import { MainLayout } from "../layouts/MainLayout";
+import { PasswordInput } from "../components/PasswordInput";
 
 export const LoginPage: React.FC = () => {
   const { login, register } = useAuth();
@@ -49,18 +50,18 @@ export const LoginPage: React.FC = () => {
       <div className="max-w-md mx-auto px-4 py-12">
         <div className="surface-elevated rounded-2xl p-7">
           <div className="text-center mb-6">
-            <div className="w-12 h-12 rounded-xl bg-teal-700 flex items-center justify-center mx-auto shadow-sm">
-              <Trophy className="w-6 h-6 text-white" />
+            <div className="w-12 h-12 rounded-xl bg-[#1f4d3a] flex items-center justify-center mx-auto shadow-sm ring-1 ring-[#c89a45]/40">
+              <Trophy className="w-6 h-6 text-[#e6c276]" />
             </div>
-            <h1 className="font-display text-2xl font-bold text-slate-900 mt-3">
+            <h1 className="font-display text-2xl font-bold text-[#1c2421] mt-3">
               {mode === "login" ? "Sign In to CricBid" : "Create Organizer Account"}
             </h1>
-            <p className="text-sm text-slate-500 mt-1">
+            <p className="text-sm text-[#615a4d] mt-1">
               Manage tournaments, approve registrations, and conduct live auctions.
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl mb-5">
+          <div className="grid grid-cols-2 gap-1 bg-[#eae4d6] p-1 rounded-xl mb-5 border border-[#dbd2c0]">
             <button
               type="button"
               onClick={() => {
@@ -69,8 +70,8 @@ export const LoginPage: React.FC = () => {
               }}
               className={`py-2 rounded-lg text-sm font-semibold transition ${
                 mode === "login"
-                  ? "bg-white text-teal-800 shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-[#fdfcf9] text-[#173c2d] shadow-xs"
+                  : "text-[#5a5346] hover:text-[#1c2421]"
               }`}
             >
               Sign In
@@ -83,8 +84,8 @@ export const LoginPage: React.FC = () => {
               }}
               className={`py-2 rounded-lg text-sm font-semibold transition ${
                 mode === "register"
-                  ? "bg-white text-teal-800 shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-[#fdfcf9] text-[#173c2d] shadow-xs"
+                  : "text-[#5a5346] hover:text-[#1c2421]"
               }`}
             >
               Register
@@ -169,20 +170,19 @@ export const LoginPage: React.FC = () => {
               <label className="field-label">
                 Password <span className="text-red-600">*</span>
               </label>
-              <input
-                type="password"
+              <PasswordInput
                 required
                 minLength={6}
+                autoComplete={mode === "login" ? "current-password" : "new-password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="field-input"
               />
             </div>
 
             <button
               type="submit"
               disabled={submitting}
-              className="w-full py-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-sm transition disabled:opacity-50"
+              className="w-full py-3 rounded-xl btn-primary text-sm flex items-center justify-center gap-2"
             >
               {mode === "login" ? <LogIn className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
               {submitting ? "Please wait..." : mode === "login" ? "Sign In" : "Create Account"}

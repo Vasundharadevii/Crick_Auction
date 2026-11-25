@@ -148,9 +148,24 @@ class TournamentViewSet(viewsets.ModelViewSet):
             return Response({"detail": "Organizer access required."}, status=status.HTTP_403_FORBIDDEN)
 
         old_purse = settings_obj.team_purse
+        old_base_price = settings_obj.default_base_price
+        old_bid_increment = settings_obj.min_bid_increment
         serializer = TournamentSettingsSerializer(settings_obj, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         updated = serializer.save()
+
+        updated_players_count = 0
+        # Automatically sync common base price to all non-SOLD players in this tournament
+        # Historical SOLD players and completed sale transactions are strictly preserved.
+        if updated.default_base_price != old_base_price:
+            updated_players_count = (
+                Player.objects.filter(tournament=tournament)
+                .exclude(auction_status=Player.AuctionStatus.SOLD)
+                .update(base_price=updated.default_base_price)
+            )
+            PlayerCategory.objects.filter(tournament=tournament).update(
+                base_price=updated.default_base_price
+            )
 
         # Optionally sync team purses for teams that haven't spent anything yet if sync_purses=True
         if request.data.get("sync_team_purses") and updated.team_purse != old_purse:
@@ -159,7 +174,19 @@ class TournamentViewSet(viewsets.ModelViewSet):
                     team.total_purse = updated.team_purse
                     team.remaining_purse = updated.team_purse
                     team.save(update_fields=["total_purse", "remaining_purse"])
-        return Response(serializer.data)
+
+        # Broadcast refreshed auction state so live screens immediately show updated base price / bid increment
+        if updated.default_base_price != old_base_price or updated.min_bid_increment != old_bid_increment:
+            try:
+                from apps.auction.services.engine import broadcast_auction_state
+
+                broadcast_auction_state(tournament.id)
+            except Exception:
+                pass
+
+        data = dict(serializer.data)
+        data["updated_players_count"] = updated_players_count
+        return Response(data)
 
     @action(detail=True, methods=["get"], url_path="report")
     def report(self, request, pk=None):

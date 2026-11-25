@@ -196,16 +196,26 @@ export const PlayerRegisterPage: React.FC = () => {
                   <p className="text-xs text-slate-500">{tournament.season}</p>
                 </div>
               </div>
-              {tournament.registration_fee > 0 && (
-                <div className="px-4 py-2 rounded-xl bg-amber-50 border border-amber-200 text-right">
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-amber-800">
-                    Registration Fee
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="px-4 py-2 rounded-xl surface-sage text-right">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-[#435b4e]">
+                    Auction Base Price
                   </div>
-                  <div className="font-display text-xl font-extrabold text-slate-900">
-                    {formatCurrency(tournament.registration_fee, tournament.currency_symbol)}
+                  <div className="font-display text-xl font-extrabold text-[#1f4d3a]">
+                    {formatCurrency(tournament.settings?.default_base_price, tournament.currency_symbol)}
                   </div>
                 </div>
-              )}
+                {tournament.registration_fee > 0 && (
+                  <div className="px-4 py-2 rounded-xl surface-gold text-right">
+                    <div className="text-[11px] font-semibold uppercase tracking-wide text-[#735116]">
+                      Registration Fee
+                    </div>
+                    <div className="font-display text-xl font-extrabold text-[#1c2421]">
+                      {formatCurrency(tournament.registration_fee, tournament.currency_symbol)}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
 
             <p className="mt-4 text-xs text-slate-500">
@@ -442,24 +452,6 @@ export const PlayerRegisterPage: React.FC = () => {
                   )}
                 </div>
               </div>
-
-              {tournament.categories.length > 0 && (
-                <div>
-                  <label className="field-label">Category (Optional)</label>
-                  <select
-                    value={form.category}
-                    onChange={(e) => setForm({ ...form, category: e.target.value })}
-                    className="field-input"
-                  >
-                    <option value="">Select Category (Optional)</option>
-                    {tournament.categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} — Base {formatCurrency(c.base_price, tournament.currency_symbol)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
 
               {/* Payment Details + Mandatory Transaction ID */}
               {tournament.registration_fee > 0 && (

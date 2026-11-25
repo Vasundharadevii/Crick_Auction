@@ -30,7 +30,7 @@ export const CreateTournamentPage: React.FC = () => {
     min_squad_size: "11",
     max_squad_size: "18",
     default_base_price: "10000",
-    min_bid_increment: "5000",
+    min_bid_increment: "1000",
   });
 
   const setNum = (key: keyof typeof form, val: string) =>
@@ -41,6 +41,14 @@ export const CreateTournamentPage: React.FC = () => {
     setError("");
     if (!form.name.trim()) {
       setError("Tournament Name is mandatory.");
+      return;
+    }
+    if (!form.default_base_price || Number(form.default_base_price) < 0) {
+      setError("Please enter a valid common Player Base Price.");
+      return;
+    }
+    if (!form.min_bid_increment || Number(form.min_bid_increment) <= 0) {
+      setError("Bid Increment must be greater than 0.");
       return;
     }
     setSubmitting(true);
@@ -65,16 +73,16 @@ export const CreateTournamentPage: React.FC = () => {
     <MainLayout>
       <div className="max-w-4xl mx-auto px-4 py-8">
         <div className="surface-elevated rounded-2xl p-6 sm:p-8">
-          <div className="flex items-center gap-3.5 pb-5 border-b border-slate-200">
-            <div className="w-12 h-12 rounded-xl bg-teal-50 border border-teal-200 flex items-center justify-center">
-              <Trophy className="w-6 h-6 text-teal-700" />
+          <div className="flex items-center gap-3.5 pb-5 border-b border-[#dfd7c7]">
+            <div className="w-12 h-12 rounded-xl bg-[#1f4d3a] flex items-center justify-center ring-1 ring-[#c89a45]/40">
+              <Trophy className="w-6 h-6 text-[#e6c276]" />
             </div>
             <div>
-              <h1 className="font-display text-2xl font-bold text-slate-900">
+              <h1 className="font-display text-2xl font-bold text-[#1c2421]">
                 Create New Tournament
               </h1>
-              <p className="text-sm text-slate-600">
-                Configure tournament details, team purse, squad sizes, and player payment info.
+              <p className="text-sm text-[#5f584c]">
+                Set tournament details, common player base price, bid increment, and purse rules.
               </p>
             </div>
           </div>
@@ -144,11 +152,11 @@ export const CreateTournamentPage: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <label className="flex items-center gap-3 p-4 rounded-xl bg-slate-50 border border-dashed border-slate-300 cursor-pointer hover:border-teal-600 transition">
-                <Upload className="w-5 h-5 text-teal-700 shrink-0" />
+              <label className="flex items-center gap-3 p-4 rounded-xl surface-sage border-dashed cursor-pointer hover:border-[#1f4d3a] transition">
+                <Upload className="w-5 h-5 text-[#1f4d3a] shrink-0" />
                 <div className="text-sm min-w-0">
-                  <div className="font-semibold text-slate-900">Tournament Logo</div>
-                  <div className="text-xs text-slate-500 truncate">
+                  <div className="font-semibold text-[#1c2421]">Tournament Logo</div>
+                  <div className="text-xs text-[#59645e] truncate">
                     {logoFile ? logoFile.name : "Upload PNG or JPG"}
                   </div>
                 </div>
@@ -160,11 +168,11 @@ export const CreateTournamentPage: React.FC = () => {
                 />
               </label>
 
-              <label className="flex items-center gap-3 p-4 rounded-xl bg-amber-50/70 border border-dashed border-amber-300 cursor-pointer hover:border-amber-500 transition">
-                <Upload className="w-5 h-5 text-amber-700 shrink-0" />
+              <label className="flex items-center gap-3 p-4 rounded-xl surface-gold border-dashed cursor-pointer hover:border-[#b3822c] transition">
+                <Upload className="w-5 h-5 text-[#9a6f1f] shrink-0" />
                 <div className="text-sm min-w-0">
-                  <div className="font-semibold text-slate-900">Payment QR Code</div>
-                  <div className="text-xs text-slate-600 truncate">
+                  <div className="font-semibold text-[#1c2421]">Payment QR Code</div>
+                  <div className="text-xs text-[#6c5527] truncate">
                     {qrFile ? qrFile.name : "Upload GPay / PhonePe QR"}
                   </div>
                 </div>
@@ -175,6 +183,74 @@ export const CreateTournamentPage: React.FC = () => {
                   className="hidden"
                 />
               </label>
+            </div>
+
+            {/* Tournament-Level Auction Pricing Section */}
+            <div className="p-5 rounded-xl surface-sage space-y-4">
+              <div>
+                <h2 className="font-display text-lg font-bold text-[#1c2421]">
+                  Tournament Auction Pricing (Applies to All Players)
+                </h2>
+                <p className="text-xs text-[#4b5c53] mt-0.5">
+                  Every player registered in this tournament automatically receives this common base
+                  price, and each Up Arrow press increases the bid by this increment.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="field-label">
+                    Common Player Base Price ({form.currency_symbol}) <RequiredStar />
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    required
+                    value={form.default_base_price}
+                    onChange={(e) => setNum("default_base_price", e.target.value)}
+                    placeholder="e.g. 10000"
+                    className="field-input"
+                  />
+                  <p className="text-[11px] text-[#53645b] mt-1">
+                    Applied automatically to every player (editable later).
+                  </p>
+                </div>
+                <div>
+                  <label className="field-label">
+                    Bid Increment ({form.currency_symbol}) <RequiredStar />
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    required
+                    value={form.min_bid_increment}
+                    onChange={(e) => setNum("min_bid_increment", e.target.value)}
+                    placeholder="e.g. 1000"
+                    className="field-input"
+                  />
+                  <p className="text-[11px] text-[#53645b] mt-1">
+                    Amount added on each Up Arrow / bid increase.
+                  </p>
+                </div>
+                <div>
+                  <label className="field-label">
+                    Team Purse ({form.currency_symbol}) <RequiredStar />
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    required
+                    value={form.team_purse}
+                    onChange={(e) => setNum("team_purse", e.target.value)}
+                    className="field-input"
+                  />
+                  <p className="text-[11px] text-[#53645b] mt-1">
+                    Total auction budget per team.
+                  </p>
+                </div>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -214,50 +290,11 @@ export const CreateTournamentPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="pt-4 border-t border-slate-200">
-              <h2 className="font-display text-lg font-bold text-slate-900 mb-3">
-                Purse & Squad Rules
+            <div className="pt-4 border-t border-[#dfd7c7]">
+              <h2 className="font-display text-lg font-bold text-[#1c2421] mb-3">
+                Squad Size Rules
               </h2>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                <div>
-                  <label className="field-label">
-                    Team Purse ({form.currency_symbol}) <RequiredStar />
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    required
-                    value={form.team_purse}
-                    onChange={(e) => setNum("team_purse", e.target.value)}
-                    className="field-input"
-                  />
-                </div>
-                <div>
-                  <label className="field-label">
-                    Default Base Price ({form.currency_symbol}) <RequiredStar />
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    required
-                    value={form.default_base_price}
-                    onChange={(e) => setNum("default_base_price", e.target.value)}
-                    className="field-input"
-                  />
-                </div>
-                <div>
-                  <label className="field-label">Default Quick Increment</label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    value={form.min_bid_increment}
-                    onChange={(e) => setNum("min_bid_increment", e.target.value)}
-                    className="field-input"
-                  />
-                </div>
+              <div className="grid grid-cols-3 gap-4">
                 <div>
                   <label className="field-label">
                     Min Squad Size <RequiredStar />
@@ -306,7 +343,7 @@ export const CreateTournamentPage: React.FC = () => {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full py-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-display font-bold text-base shadow-sm transition disabled:opacity-50"
+              className="w-full py-3 rounded-xl btn-primary font-display font-bold text-base"
             >
               {submitting ? "Creating Tournament..." : "Create Tournament"}
             </button>

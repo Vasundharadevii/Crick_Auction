@@ -58,6 +58,12 @@ class TournamentSettingsSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("min_squad_size cannot exceed max_squad_size.")
         if sq < min_sq or sq > max_sq:
             raise serializers.ValidationError("squad_size must be between min_squad_size and max_squad_size.")
+        base_price = attrs.get("default_base_price", getattr(self.instance, "default_base_price", Decimal("10000.00")))
+        if base_price is not None and Decimal(str(base_price)) < 0:
+            raise serializers.ValidationError("Common base price cannot be negative.")
+        bid_inc = attrs.get("min_bid_increment", getattr(self.instance, "min_bid_increment", Decimal("1000.00")))
+        if bid_inc is not None and Decimal(str(bid_inc)) <= 0:
+            raise serializers.ValidationError("Bid increment must be greater than zero.")
         return attrs
 
 
@@ -198,13 +204,13 @@ class TournamentSerializer(serializers.ModelSerializer):
 
         TournamentSettings.objects.create(tournament=tournament, **settings_data)
 
-        # Create sensible default categories for new tournaments
+        # Create default categories all using the tournament's common base price
         base = Decimal(str(settings_data.get("default_base_price", "10000")))
         default_cats = [
-            ("Marquee", base * 5, 1, "#f59e0b"),
-            ("Grade A", base * 3, 2, "#00d4ff"),
-            ("Grade B", base * 2, 3, "#3b82f6"),
-            ("Emerging", base, 4, "#10b981"),
+            ("Marquee", base, 1, "#b48636"),
+            ("Grade A", base, 2, "#1b4332"),
+            ("Grade B", base, 3, "#2d6a4f"),
+            ("Emerging", base, 4, "#52796f"),
         ]
         for cname, cbase, corder, ccolor in default_cats:
             PlayerCategory.objects.create(
