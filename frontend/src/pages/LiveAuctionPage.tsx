@@ -907,13 +907,13 @@ export const LiveAuctionPage: React.FC = () => {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -10 }}
                 transition={{ duration: 0.25, ease: "easeOut" }}
-                className="w-full grid grid-cols-1 lg:grid-cols-[335px_auto_335px] xl:grid-cols-[360px_auto_360px] justify-center gap-5 xl:gap-7 items-center"
+                className="w-full grid grid-cols-1 lg:grid-cols-[325px_auto_325px] xl:grid-cols-[345px_auto_345px] justify-center gap-5 xl:gap-7 items-center"
               >
                 {/* --------------------------------------------------------- */}
                 {/* LEFT BOX — CURRENT BID / POINTS & LEADING FRANCHISE       */}
                 {/* (Matched Exact Width & Height with Right Box)             */}
                 {/* --------------------------------------------------------- */}
-                <section className="order-2 lg:order-1 w-full lg:h-[430px] xl:h-[455px] ipl-glass-panel rounded-2xl p-4 xl:p-5 flex flex-col justify-between gap-3">
+                <section className="order-2 lg:order-1 w-full lg:h-[420px] xl:h-[440px] ipl-glass-panel rounded-2xl p-4 xl:p-5 flex flex-col justify-between gap-2.5">
                   {/* Current Bid / Points Highlight + Direct Bid Controls */}
                   <div className="ipl-bid-panel rounded-xl p-3.5 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
@@ -1134,7 +1134,7 @@ export const LiveAuctionPage: React.FC = () => {
                     className="relative z-10 ipl-gold-rect-frame"
                   >
                     <div className="ipl-gold-rect-inner">
-                      <div className="ipl-gold-rect-glint w-[260px] h-[320px] sm:w-[285px] sm:h-[350px] lg:w-[305px] lg:h-[372px] xl:w-[335px] xl:h-[405px] rounded-[15px] overflow-hidden bg-gradient-to-b from-[#17397d] to-[#0a1c44] relative">
+                      <div className="ipl-gold-rect-glint w-[280px] h-[345px] sm:w-[305px] sm:h-[375px] lg:w-[340px] lg:h-[425px] xl:w-[375px] xl:h-[465px] rounded-[15px] overflow-hidden bg-gradient-to-b from-[#17397d] to-[#0a1c44] relative">
                         <SafeImage
                           src={playerPhoto}
                           alt={currentPlayer.full_name}
@@ -1181,7 +1181,7 @@ export const LiveAuctionPage: React.FC = () => {
                 {/* RIGHT BOX — STRUCTURED PLAYER DETAILS                     */}
                 {/* (Matched Exact Width & Height with Left Box)              */}
                 {/* --------------------------------------------------------- */}
-                <section className="order-3 w-full lg:h-[430px] xl:h-[455px] ipl-glass-panel rounded-2xl p-4 xl:p-5 flex flex-col justify-between gap-2.5">
+                <section className="order-3 w-full lg:h-[420px] xl:h-[440px] ipl-glass-panel rounded-2xl p-4 xl:p-5 flex flex-col justify-between gap-2">
                   <div className="flex items-start justify-between gap-2 pb-2 border-b border-blue-300/20">
                     <div className="min-w-0">
                       <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-amber-300">
