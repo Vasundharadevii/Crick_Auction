@@ -894,18 +894,18 @@ export const LiveAuctionPage: React.FC = () => {
                 </section>
 
                 {/* --------------------------------------------------------- */}
-                {/* CENTER — SPACIOUS CIRCULAR BLUE + GOLD PLAYER SPOTLIGHT   */}
+                {/* CENTER — LARGE RECTANGULAR SHINY GOLD PLAYER SPOTLIGHT    */}
                 {/* --------------------------------------------------------- */}
-                <section className="order-1 lg:order-2 flex flex-col items-center justify-center relative py-2">
-                  {/* Soft Circular Stadium Spotlight Aura */}
-                  <div className="pointer-events-none absolute w-[360px] h-[360px] xl:w-[440px] xl:h-[440px] rounded-full ipl-spotlight-halo blur-xl" />
+                <section className="order-1 lg:order-2 flex flex-col items-center justify-center relative py-1">
+                  {/* Soft Stadium Spotlight Aura behind Rectangular Portrait */}
+                  <div className="pointer-events-none absolute w-[360px] h-[440px] xl:w-[430px] xl:h-[510px] rounded-[42px] ipl-spotlight-halo blur-2xl" />
 
                   {/* Category Pill Floating Tastefully Above Portrait */}
                   <motion.div
                     initial={{ opacity: 0, y: -8 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: 0.08, duration: 0.25 }}
-                    className="relative z-10 mb-4 flex items-center gap-2"
+                    className="relative z-10 mb-3.5 flex items-center gap-2"
                   >
                     <span
                       className={`px-3.5 py-1 rounded-full text-xs font-extrabold uppercase tracking-[0.16em] border backdrop-blur-md ${tierInfo.cls}`}
@@ -919,30 +919,34 @@ export const LiveAuctionPage: React.FC = () => {
                     )}
                   </motion.div>
 
-                  {/* Large Circular Animated Blue + Gold Player Photo Frame */}
+                  {/* Large Rectangular Animated Shiny Metallic Gold Player Photo Frame */}
                   <motion.div
-                    initial={{ opacity: 0, scale: 0.9 }}
+                    initial={{ opacity: 0, scale: 0.94 }}
                     animate={{ opacity: 1, scale: 1 }}
                     transition={{ duration: 0.34, ease: "easeOut" }}
-                    className="relative z-10 ipl-circle-frame"
+                    className="relative z-10 ipl-gold-rect-frame"
                   >
-                    <div className="w-56 h-56 sm:w-68 sm:h-68 lg:w-[270px] lg:h-[270px] xl:w-[320px] xl:h-[320px] rounded-full overflow-hidden bg-gradient-to-b from-[#17397d] to-[#0a1c44] border-2 border-white/25 relative">
-                      <SafeImage
-                        src={playerPhoto}
-                        alt={currentPlayer.full_name}
-                        className="w-full h-full object-cover object-top"
-                        fallback={
-                          <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-b from-[#1a408c] to-[#0c214d] text-white">
-                            <span className="font-display text-6xl xl:text-7xl font-extrabold tracking-tight">
-                              {currentPlayer.full_name
-                                .split(" ")
-                                .map((n) => n[0])
-                                .slice(0, 2)
-                                .join("")}
-                            </span>
-                          </div>
-                        }
-                      />
+                    <div className="ipl-gold-rect-inner">
+                      <div className="ipl-gold-rect-glint w-[250px] h-[305px] sm:w-[275px] sm:h-[335px] lg:w-[295px] lg:h-[360px] xl:w-[340px] xl:h-[415px] rounded-[15px] overflow-hidden bg-gradient-to-b from-[#17397d] to-[#0a1c44] relative">
+                        <SafeImage
+                          src={playerPhoto}
+                          alt={currentPlayer.full_name}
+                          className="w-full h-full object-cover object-top"
+                          fallback={
+                            <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-b from-[#1a408c] to-[#0c214d] text-white">
+                              <span className="font-display text-6xl xl:text-7xl font-extrabold tracking-tight text-amber-100 drop-shadow-[0_4px_16px_rgba(0,0,0,0.45)]">
+                                {currentPlayer.full_name
+                                  .split(" ")
+                                  .map((n) => n[0])
+                                  .slice(0, 2)
+                                  .join("")}
+                              </span>
+                            </div>
+                          }
+                        />
+                        {/* Subtle bottom vignette inside frame for polished broadcast finish */}
+                        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#07132c]/60 to-transparent" />
+                      </div>
                     </div>
                   </motion.div>
 
@@ -951,12 +955,12 @@ export const LiveAuctionPage: React.FC = () => {
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: 0.1, duration: 0.28 }}
-                    className="relative z-10 mt-5 text-center px-2"
+                    className="relative z-10 mt-4 text-center px-2"
                   >
                     <h2 className="font-display text-3xl sm:text-4xl xl:text-[2.6rem] font-extrabold tracking-tight text-white leading-tight drop-shadow-[0_3px_18px_rgba(4,12,32,0.92)]">
                       {currentPlayer.full_name}
                     </h2>
-                    <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2">
+                    <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
                       <span className="px-4 py-1 rounded-full bg-blue-700/75 border border-blue-300/45 text-xs sm:text-sm font-bold uppercase tracking-wider text-white backdrop-blur-md">
                         {currentPlayer.role_display}
                       </span>
