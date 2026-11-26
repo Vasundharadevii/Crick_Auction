@@ -17,6 +17,7 @@ from .views import (
     ApplyRTMView,
     TimerControlView,
     ClearOverlayView,
+    UpdateDisplaySettingsView,
     AuctionEventsView,
 )
 
@@ -38,5 +39,6 @@ urlpatterns = [
     path("auction/<int:tournament_id>/rtm/", ApplyRTMView.as_view(), name="auction-rtm"),
     path("auction/<int:tournament_id>/timer/", TimerControlView.as_view(), name="auction-timer"),
     path("auction/<int:tournament_id>/clear-overlay/", ClearOverlayView.as_view(), name="auction-clear-overlay"),
+    path("auction/<int:tournament_id>/display-settings/", UpdateDisplaySettingsView.as_view(), name="auction-display-settings"),
     path("auction/<int:tournament_id>/events/", AuctionEventsView.as_view(), name="auction-events"),
 ]

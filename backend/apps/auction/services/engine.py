@@ -263,6 +263,7 @@ def get_full_auction_state(tournament_id: int) -> Dict[str, Any]:
             "unsold_rule": settings_obj.unsold_rule,
             "max_overseas_players": settings_obj.max_overseas_players,
             "role_requirements": settings_obj.role_requirements,
+            "display_settings": settings_obj.get_display_settings(),
         },
         "session": {
             "id": session.id,
@@ -513,10 +514,16 @@ def place_bid(
 ) -> Dict[str, Any]:
     session = _get_locked_session(tournament_id)
     _ensure_tournament_approved(session)
+    if session.status != AuctionSession.Status.LIVE:
+        raise ValueError(
+            f"Cannot place a bid while the auction is {session.status.replace('_', ' ').lower()}. Start or resume the auction first."
+        )
     if not session.current_player:
         raise ValueError("No player is currently on the auction block.")
 
     player = session.current_player
+    if player.auction_status != Player.AuctionStatus.ON_BLOCK:
+        raise ValueError("Bidding is closed because this player is no longer on the block.")
     settings_obj = session.tournament.settings
     team = Team.objects.select_for_update().get(
         pk=team_id,
@@ -617,8 +624,14 @@ def adjust_bid(
 ) -> Dict[str, Any]:
     session = _get_locked_session(tournament_id)
     _ensure_tournament_approved(session)
+    if session.status != AuctionSession.Status.LIVE:
+        raise ValueError(
+            f"Cannot adjust bids while the auction is {session.status.replace('_', ' ').lower()}. Start or resume the auction first."
+        )
     if not session.current_player or not session.highest_bidder:
         raise ValueError("Select a bidding team first before adjusting the current bid.")
+    if session.current_player.auction_status != Player.AuctionStatus.ON_BLOCK:
+        raise ValueError("Bidding is closed because this player is no longer on the block.")
 
     settings_obj = session.tournament.settings
     player = session.current_player
@@ -1228,4 +1241,27 @@ def clear_overlay(tournament_id: int) -> Dict[str, Any]:
         session.last_action_type = "NONE"
         session.last_action_payload = {}
         session.save(update_fields=["last_action_type", "last_action_payload"])
+    return broadcast_auction_state(tournament_id)
+
+
+@transaction.atomic
+def update_display_settings(
+    tournament_id: int,
+    updates: Dict[str, Any],
+    operator=None,
+) -> Dict[str, Any]:
+    """
+    Persists organizer-controlled player visibility toggles for the public
+    live auction screen and broadcasts the updated state immediately.
+    Never modifies any Player records in the database.
+    """
+    session = _get_locked_session(tournament_id)
+    settings_obj = session.tournament.settings
+    current = settings_obj.get_display_settings()
+    if isinstance(updates, dict):
+        for key in settings_obj.DEFAULT_DISPLAY_SETTINGS.keys():
+            if key in updates:
+                current[key] = bool(updates[key])
+    settings_obj.display_settings = current
+    settings_obj.save(update_fields=["display_settings", "updated_at"])
     return broadcast_auction_state(tournament_id)

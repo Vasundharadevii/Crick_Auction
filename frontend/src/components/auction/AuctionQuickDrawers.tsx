@@ -25,9 +25,40 @@ import {
   Sliders,
   Star,
   Keyboard,
+  Eye,
 } from "lucide-react";
 import { api, formatCurrency, resolveMediaUrl } from "../../services/api";
-import { AuctionState, Player, Team } from "../../types";
+import { AuctionState, Player, PlayerDisplaySettings, Team } from "../../types";
+
+export const DEFAULT_DISPLAY_SETTINGS: PlayerDisplaySettings = {
+  show_category: true,
+  show_base_price: true,
+  show_serial_number: true,
+  show_role: true,
+  show_batting_style: true,
+  show_bowling_style: true,
+  show_age: true,
+  show_city: true,
+  show_overseas: true,
+  show_stats: true,
+};
+
+const DISPLAY_SETTING_OPTIONS: Array<{
+  key: keyof PlayerDisplaySettings;
+  label: string;
+  desc: string;
+}> = [
+  { key: "show_category", label: "Player Category", desc: "Star / Gold / Silver badges & filters" },
+  { key: "show_base_price", label: "Base Price", desc: "Opening base price & pool card base" },
+  { key: "show_serial_number", label: "Player Serial Number", desc: "LOT plaque & P.No serial code" },
+  { key: "show_role", label: "Player Role", desc: "Batter, Bowler, All-Rounder, Keeper" },
+  { key: "show_batting_style", label: "Batting Hand", desc: "Right-Hand / Left-Hand batting style" },
+  { key: "show_bowling_style", label: "Bowling Style", desc: "Pace, spin, or bowling arm style" },
+  { key: "show_age", label: "Player Age", desc: "Age in years on details card" },
+  { key: "show_city", label: "City / Location", desc: "Player city or hometown" },
+  { key: "show_overseas", label: "Overseas Badge", desc: "Overseas player indicator" },
+  { key: "show_stats", label: "Player Statistics", desc: "Matches, Runs, Wickets & Strike Rate" },
+];
 
 export type QuickDrawerType = "T" | "P" | "M" | null;
 
@@ -55,6 +86,7 @@ interface Props {
   onRequestConfirmReauction: () => void;
   onRequestConfirmUndo: () => void;
   onRequestConfirmEnd: () => void;
+  onUpdateDisplaySettings: (updates: Partial<PlayerDisplaySettings>) => Promise<void>;
 }
 
 const TIER_BADGES: Record<string, { label: string; short: string; cls: string }> = {
@@ -124,6 +156,7 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
   onRequestConfirmReauction,
   onRequestConfirmUndo,
   onRequestConfirmEnd,
+  onUpdateDisplaySettings,
 }) => {
   const sym = state.tournament.currency_symbol || "₹";
   const teams = state.teams || [];
@@ -131,6 +164,10 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
   const highestBidder = state.highest_bidder;
   const selectedTeam = teams[selectedTeamIndex] || null;
   const isLive = state.session.status === "LIVE";
+  const displaySettings: PlayerDisplaySettings = {
+    ...DEFAULT_DISPLAY_SETTINGS,
+    ...(state.settings.display_settings || {}),
+  };
   const isPaused = state.session.status === "PAUSED";
 
   // T - Team Detail drill-down
@@ -141,6 +178,12 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
   const [playerSearch, setPlayerSearch] = useState("");
   const [categoryTab, setCategoryTab] = useState<"ALL" | "STAR" | "GOLD" | "SILVER">("ALL");
   const [statusFilter, setStatusFilter] = useState<"" | "AVAILABLE" | "SOLD" | "UNSOLD">("");
+
+  useEffect(() => {
+    if (!displaySettings.show_category && categoryTab !== "ALL") {
+      setCategoryTab("ALL");
+    }
+  }, [displaySettings.show_category, categoryTab]);
 
   useEffect(() => {
     if (activeDrawer !== "T") {
@@ -509,56 +552,67 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                 </button>
               </div>
 
-              {/* 4 Interactive Category Filter & Dynamic Summary Cards (ALL, STAR, GOLD, SILVER) */}
+              {/* 4 Interactive Category Filter & Dynamic Summary Cards (Hidden if Player Category display is off) */}
               <div className="px-6 pt-4 pb-3 border-b border-blue-400/20 bg-[#0e224e] space-y-3 shrink-0">
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                  {categorySummaries.map((cat) => {
-                    const isActive = categoryTab === cat.key;
-                    const accentText =
-                      cat.key === "STAR"
-                        ? "text-amber-300"
-                        : cat.key === "GOLD"
-                        ? "text-yellow-300"
-                        : cat.key === "SILVER"
-                        ? "text-blue-200"
-                        : "text-white";
-                    return (
-                      <button
-                        key={cat.key}
-                        type="button"
-                        onClick={() => setCategoryTab(cat.key)}
-                        className={`rounded-xl p-3.5 text-left border transition-all ${
-                          isActive
-                            ? "bg-blue-700/75 border-amber-400 shadow-[0_0_20px_rgba(251,191,36,0.2)]"
-                            : "bg-[#132b60]/85 border-blue-400/25 hover:border-blue-300/50 hover:bg-[#173370]"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className={`font-display text-sm font-extrabold tracking-wider ${accentText}`}>
-                            {cat.title}
-                          </span>
-                          <span className="px-2 py-0.5 rounded-full bg-blue-950/80 border border-blue-400/30 text-xs font-bold text-white">
-                            {cat.total} Players
-                          </span>
-                        </div>
-                        <div className="mt-2.5 grid grid-cols-2 gap-2 pt-2 border-t border-blue-400/15 text-[11px]">
-                          <div>
-                            <div className="text-blue-200/70">Avg Base</div>
-                            <div className="font-display font-bold text-white">
-                              {formatCurrency(cat.avgBase, sym)}
+                {displaySettings.show_category && (
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    {categorySummaries.map((cat) => {
+                      const isActive = categoryTab === cat.key;
+                      const accentText =
+                        cat.key === "STAR"
+                          ? "text-amber-300"
+                          : cat.key === "GOLD"
+                          ? "text-yellow-300"
+                          : cat.key === "SILVER"
+                          ? "text-blue-200"
+                          : "text-white";
+                      return (
+                        <button
+                          key={cat.key}
+                          type="button"
+                          onClick={() => setCategoryTab(cat.key)}
+                          className={`rounded-xl p-3.5 text-left border transition-all ${
+                            isActive
+                              ? "bg-blue-700/75 border-amber-400 shadow-[0_0_20px_rgba(251,191,36,0.2)]"
+                              : "bg-[#132b60]/85 border-blue-400/25 hover:border-blue-300/50 hover:bg-[#173370]"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className={`font-display text-sm font-extrabold tracking-wider ${accentText}`}>
+                              {cat.title}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-blue-950/80 border border-blue-400/30 text-xs font-bold text-white">
+                              {cat.total} Players
+                            </span>
+                          </div>
+                          <div className="mt-2.5 grid grid-cols-2 gap-2 pt-2 border-t border-blue-400/15 text-[11px]">
+                            {displaySettings.show_base_price ? (
+                              <div>
+                                <div className="text-blue-200/70">Avg Base</div>
+                                <div className="font-display font-bold text-white">
+                                  {formatCurrency(cat.avgBase, sym)}
+                                </div>
+                              </div>
+                            ) : (
+                              <div>
+                                <div className="text-blue-200/70">Total Pool</div>
+                                <div className="font-display font-bold text-white">
+                                  {cat.total}
+                                </div>
+                              </div>
+                            )}
+                            <div className="text-right">
+                              <div className="text-blue-200/70">Remaining</div>
+                              <div className="font-display font-bold text-amber-300">
+                                {cat.remaining} Left
+                              </div>
                             </div>
                           </div>
-                          <div className="text-right">
-                            <div className="text-blue-200/70">Remaining</div>
-                            <div className="font-display font-bold text-amber-300">
-                              {cat.remaining} Left
-                            </div>
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {/* Search & Status Filter Strip */}
                 <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -624,19 +678,27 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                           }`}
                         >
                           <div>
-                            {/* Top Row: Serial + Category Badge */}
-                            <div className="flex items-center justify-between gap-1.5 mb-2.5">
-                              <span className="font-mono text-[11px] font-bold text-blue-200">
-                                {p.player_code}
-                              </span>
-                              <span
-                                className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold tracking-wide ${tierInfo.cls}`}
-                              >
-                                {tierInfo.short}
-                              </span>
-                            </div>
+                            {/* Top Row: Serial + Category Badge (Controlled by Player Display Settings) */}
+                            {(displaySettings.show_serial_number || displaySettings.show_category) && (
+                              <div className="flex items-center justify-between gap-1.5 mb-2.5">
+                                {displaySettings.show_serial_number ? (
+                                  <span className="font-mono text-[11px] font-bold text-blue-200">
+                                    {p.player_code}
+                                  </span>
+                                ) : (
+                                  <span />
+                                )}
+                                {displaySettings.show_category && (
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold tracking-wide ${tierInfo.cls}`}
+                                  >
+                                    {tierInfo.short}
+                                  </span>
+                                )}
+                              </div>
+                            )}
 
-                            {/* Photo + Name + Role */}
+                            {/* Photo + Name + Role + Base Price */}
                             <div className="flex items-center gap-3">
                               <div className="w-14 h-14 rounded-full bg-[#09183a] border-2 border-amber-400/45 overflow-hidden shrink-0">
                                 {pPhoto ? (
@@ -655,12 +717,16 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                                 <div className="font-display text-sm font-extrabold text-white truncate">
                                   {p.full_name}
                                 </div>
-                                <div className="text-[11px] text-blue-200/80 truncate">
-                                  {p.role_display}
-                                </div>
-                                <div className="text-[11px] font-bold text-amber-300 mt-0.5">
-                                  Base: {formatCurrency(p.base_price, sym)}
-                                </div>
+                                {displaySettings.show_role && (
+                                  <div className="text-[11px] text-blue-200/80 truncate">
+                                    {p.role_display}
+                                  </div>
+                                )}
+                                {displaySettings.show_base_price && (
+                                  <div className="text-[11px] font-bold text-amber-300 mt-0.5">
+                                    Base: {formatCurrency(p.base_price, sym)}
+                                  </div>
+                                )}
                               </div>
                             </div>
                           </div>
@@ -983,6 +1049,72 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                   >
                     <Undo2 className="w-3.5 h-3.5" /> Undo Last Action
                   </button>
+                </div>
+
+                {/* Group 5: Organizer-Controlled Player Display Settings */}
+                <div className="rounded-2xl bg-[#12295c] border border-amber-400/35 p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Eye className="w-4 h-4 text-amber-300 shrink-0" />
+                      <div>
+                        <h3 className="text-xs font-bold uppercase tracking-[0.16em] text-amber-300">
+                          Player Display Settings
+                        </h3>
+                        <p className="text-[11px] text-blue-200/75 mt-0.5">
+                          Control which player fields appear on the live auction screen.
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => onUpdateDisplaySettings(DEFAULT_DISPLAY_SETTINGS)}
+                      className="px-2.5 py-1 rounded-lg bg-blue-950/90 hover:bg-blue-900 border border-blue-400/30 text-[10px] font-bold uppercase tracking-wider text-blue-100 shrink-0 transition disabled:opacity-40"
+                    >
+                      Show All
+                    </button>
+                  </div>
+
+                  <div className="divide-y divide-blue-400/15 rounded-xl bg-[#09183a]/85 border border-blue-400/20 px-3">
+                    {DISPLAY_SETTING_OPTIONS.map((opt) => {
+                      const enabled = Boolean(displaySettings[opt.key]);
+                      return (
+                        <div
+                          key={opt.key}
+                          className="py-2.5 flex items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-white">{opt.label}</div>
+                            <div className="text-[10px] text-blue-200/70 truncate">{opt.desc}</div>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={enabled}
+                            aria-label={`Toggle ${opt.label}`}
+                            disabled={busy}
+                            onClick={() =>
+                              onUpdateDisplaySettings({ [opt.key]: !enabled })
+                            }
+                            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus:outline-none disabled:opacity-50 ${
+                              enabled
+                                ? "bg-amber-400 border-amber-300"
+                                : "bg-slate-700/90 border-blue-300/25"
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                                enabled ? "translate-x-6" : "translate-x-1"
+                              }`}
+                            />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[10px] text-blue-200/70">
+                    Saved automatically per tournament. Never alters stored player records.
+                  </p>
                 </div>
 
                 {/* Compact Keyboard Shortcuts Reference */}

@@ -48,6 +48,7 @@ class TournamentSettingsSerializer(serializers.ModelSerializer):
             "max_overseas_players",
             "role_requirements",
             "payment_required_for_approval",
+            "display_settings",
             "custom_rules",
             "updated_at",
         ]

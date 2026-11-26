@@ -201,3 +201,28 @@ class MaxBidAndAuctionEngineTests(TestCase):
         redone_rtm = engine.redo_last_action(self.tournament.id)
         self.assertEqual(redone_rtm["session"]["last_action_type"], "SOLD")
         self.assertTrue(redone_rtm["session"]["last_action_payload"]["is_rtm"])
+
+    def test_paused_auction_blocks_bids_and_display_settings_persist(self):
+        engine.start_auction(self.tournament.id)
+        engine.select_player(self.tournament.id, self.players[0].id)
+        engine.pause_auction(self.tournament.id)
+
+        with self.assertRaises(ValueError):
+            engine.place_bid(self.tournament.id, self.team_a.id)
+
+        # Resume -> bid succeeds
+        engine.start_auction(self.tournament.id)
+        state = engine.place_bid(self.tournament.id, self.team_a.id)
+        self.assertEqual(state["session"]["current_bid"], 10000.0)
+
+        # Update display settings persists without modifying player DB data
+        updated = engine.update_display_settings(
+            self.tournament.id,
+            {"show_category": False, "show_base_price": False},
+        )
+        self.assertFalse(updated["settings"]["display_settings"]["show_category"])
+        self.assertFalse(updated["settings"]["display_settings"]["show_base_price"])
+        self.assertTrue(updated["settings"]["display_settings"]["show_role"])
+
+        self.players[0].refresh_from_db()
+        self.assertEqual(self.players[0].base_price, Decimal("10000.00"))

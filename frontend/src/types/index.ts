@@ -24,6 +24,19 @@ export interface PlayerCategory {
   player_count?: number;
 }
 
+export interface PlayerDisplaySettings {
+  show_category: boolean;
+  show_base_price: boolean;
+  show_serial_number: boolean;
+  show_role: boolean;
+  show_batting_style: boolean;
+  show_bowling_style: boolean;
+  show_age: boolean;
+  show_city: boolean;
+  show_overseas: boolean;
+  show_stats: boolean;
+}
+
 export interface TournamentSettings {
   id?: number;
   auction_mode: "LIVE_OPERATOR" | "CATEGORY_WISE" | "RANDOM" | "MANUAL";
@@ -44,6 +57,7 @@ export interface TournamentSettings {
   max_overseas_players: number;
   role_requirements: Record<string, number>;
   payment_required_for_approval: boolean;
+  display_settings?: PlayerDisplaySettings;
   custom_rules: string;
 }
 

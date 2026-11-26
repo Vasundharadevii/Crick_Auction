@@ -169,6 +169,19 @@ class ClearOverlayView(AuctionActionBaseView):
         return self.handle_action(engine.clear_overlay, tournament_id)
 
 
+class UpdateDisplaySettingsView(AuctionActionBaseView):
+    def post(self, request, tournament_id):
+        updates = request.data.get("display_settings")
+        if not isinstance(updates, dict):
+            updates = request.data if isinstance(request.data, dict) else {}
+        return self.handle_action(
+            engine.update_display_settings,
+            tournament_id,
+            updates,
+            operator=request.user,
+        )
+
+
 class AuctionEventsView(APIView):
     permission_classes = [permissions.AllowAny]
 

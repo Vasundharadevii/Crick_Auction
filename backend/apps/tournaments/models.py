@@ -143,9 +143,34 @@ class TournamentSettings(models.Model):
         help_text='Optional minimum role counts per team, e.g. {"BATTER": 3, "BOWLER": 3, "ALL_ROUNDER": 2, "WICKETKEEPER": 1}',
     )
     payment_required_for_approval = models.BooleanField(default=False)
+    display_settings = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Organizer-controlled player field visibility switches for the public live auction display.",
+    )
     custom_rules = models.TextField(blank=True)
 
     updated_at = models.DateTimeField(auto_now=True)
+
+    DEFAULT_DISPLAY_SETTINGS = {
+        "show_category": True,
+        "show_base_price": True,
+        "show_serial_number": True,
+        "show_role": True,
+        "show_batting_style": True,
+        "show_bowling_style": True,
+        "show_age": True,
+        "show_city": True,
+        "show_overseas": True,
+        "show_stats": True,
+    }
+
+    def get_display_settings(self) -> dict:
+        stored = self.display_settings if isinstance(self.display_settings, dict) else {}
+        return {
+            key: bool(stored.get(key, default_val))
+            for key, default_val in self.DEFAULT_DISPLAY_SETTINGS.items()
+        }
 
     def get_tier_base_price(self, tier: str) -> Decimal:
         tier_upper = (tier or "SILVER").upper()
