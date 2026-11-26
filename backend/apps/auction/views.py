@@ -136,6 +136,21 @@ class UndoActionView(AuctionActionBaseView):
         return self.handle_action(engine.undo_last_action, tournament_id, operator=request.user)
 
 
+class RedoActionView(AuctionActionBaseView):
+    def post(self, request, tournament_id):
+        return self.handle_action(engine.redo_last_action, tournament_id, operator=request.user)
+
+
+class ApplyRTMView(AuctionActionBaseView):
+    def post(self, request, tournament_id):
+        team_id = request.data.get("team_id")
+        if not team_id:
+            return Response({"detail": "team_id is required for RTM."}, status=status.HTTP_400_BAD_REQUEST)
+        return self.handle_action(
+            engine.apply_rtm, tournament_id, int(team_id), operator=request.user
+        )
+
+
 class TimerControlView(AuctionActionBaseView):
     def post(self, request, tournament_id):
         action = request.data.get("action", "start")

@@ -247,9 +247,20 @@
     }
   }
 
+  /* Compact Floating Organizer Action Dock inside Stage (NOT a second footer) */
+  .ipl-action-dock {
+    background: linear-gradient(155deg, rgba(13, 33, 74, 0.86) 0%, rgba(9, 23, 54, 0.92) 100%);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(251, 191, 36, 0.34);
+    box-shadow:
+      0 12px 30px rgba(4, 12, 32, 0.45),
+      inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  }
+
   /* Single Clean Professional Footer */
   .ipl-single-footer {
-    background: linear-gradient(180deg, rgba(11, 27, 64, 0.78) 0%, rgba(8, 20, 48, 0.92) 100%);
+    background: linear-gradient(180deg, rgba(11, 27, 64, 0.8) 0%, rgba(8, 20, 48, 0.94) 100%);
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
     border-top: 1px solid rgba(251, 191, 36, 0.28);

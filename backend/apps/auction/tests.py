@@ -166,3 +166,38 @@ class MaxBidAndAuctionEngineTests(TestCase):
         self.players[0].refresh_from_db()
         self.assertEqual(self.players[0].auction_status, Player.AuctionStatus.UPCOMING)
         self.assertEqual(state["session"]["current_round"], 2)
+
+    def test_undo_and_redo_bid_and_rtm_workflow(self):
+        engine.start_auction(self.tournament.id)
+        engine.select_player(self.tournament.id, self.players[0].id)
+        engine.place_bid(self.tournament.id, self.team_a.id, custom_amount=Decimal("20000.00"))
+        engine.place_bid(self.tournament.id, self.team_b.id, custom_amount=Decimal("25000.00"))
+
+        # Undo restores team_a @ 20,000 and enables redo
+        after_undo = engine.undo_last_action(self.tournament.id)
+        self.assertEqual(after_undo["session"]["current_bid"], 20000.0)
+        self.assertEqual(after_undo["highest_bidder"]["team_id"], self.team_a.id)
+        self.assertTrue(after_undo["session"]["can_redo"])
+
+        # Redo restores team_b @ 25,000
+        after_redo = engine.redo_last_action(self.tournament.id)
+        self.assertEqual(after_redo["session"]["current_bid"], 25000.0)
+        self.assertEqual(after_redo["highest_bidder"]["team_id"], self.team_b.id)
+        self.assertFalse(after_redo["session"]["can_redo"])
+
+        # RTM lets team_a match team_b's 25,000 bid and claim the player
+        rtm_state = engine.apply_rtm(self.tournament.id, self.team_a.id)
+        self.team_a.refresh_from_db()
+        self.players[0].refresh_from_db()
+        self.assertEqual(self.players[0].auction_status, Player.AuctionStatus.SOLD)
+        self.assertEqual(self.players[0].sold_to_team_id, self.team_a.id)
+        self.assertEqual(self.players[0].sold_price, Decimal("25000.00"))
+        self.assertTrue(rtm_state["session"]["last_action_payload"]["is_rtm"])
+        self.assertEqual(self.team_a.remaining_purse, Decimal("1475000.00"))
+
+        # Undo + Redo of RTM sale
+        undone_rtm = engine.undo_last_action(self.tournament.id)
+        self.assertTrue(undone_rtm["session"]["can_redo"])
+        redone_rtm = engine.redo_last_action(self.tournament.id)
+        self.assertEqual(redone_rtm["session"]["last_action_type"], "SOLD")
+        self.assertTrue(redone_rtm["session"]["last_action_payload"]["is_rtm"])

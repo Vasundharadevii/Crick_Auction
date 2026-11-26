@@ -19,6 +19,17 @@ import {
   Volume2,
   VolumeX,
   Sparkles,
+  Play,
+  Pause,
+  SkipForward,
+  Shuffle,
+  Undo2,
+  Redo2,
+  Plus,
+  Minus,
+  Award,
+  Hash,
+  X,
 } from "lucide-react";
 import stadiumBg from "../assets/stadium-arena-bg.jpg";
 import { api, extractErrorMessage, formatCurrency, resolveMediaUrl } from "../services/api";
@@ -70,6 +81,9 @@ export const LiveAuctionPage: React.FC = () => {
 
   const [selectedTeamIndex, setSelectedTeamIndex] = useState<number>(0);
   const [exactBidInput, setExactBidInput] = useState<string>("");
+  const [pnoInput, setPnoInput] = useState<string>("");
+  const [rtmModalOpen, setRtmModalOpen] = useState<boolean>(false);
+  const [rtmTeamId, setRtmTeamId] = useState<number | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
   const [notice, setNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [activeDrawer, setActiveDrawer] = useState<QuickDrawerType>(null);
@@ -335,6 +349,11 @@ export const LiveAuctionPage: React.FC = () => {
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        if (rtmModalOpen) {
+          e.preventDefault();
+          setRtmModalOpen(false);
+          return;
+        }
         if (confirmState?.open) {
           e.preventDefault();
           setConfirmState(null);
@@ -352,6 +371,8 @@ export const LiveAuctionPage: React.FC = () => {
         }
         return;
       }
+
+      if (rtmModalOpen) return;
 
       if (confirmState?.open) {
         if (e.key === "Enter") {
@@ -475,6 +496,7 @@ export const LiveAuctionPage: React.FC = () => {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [
     canOperate,
+    rtmModalOpen,
     confirmState,
     activeDrawer,
     teams,
@@ -605,6 +627,107 @@ export const LiveAuctionPage: React.FC = () => {
       `${selectedTeam.short_name} bid ${formatCurrency(targetBidAmount, sym)}`
     );
   };
+
+  const handleLoadByPno = (e: React.FormEvent) => {
+    e.preventDefault();
+    const raw = pnoInput.trim().toUpperCase();
+    if (!raw) return;
+    const numeric = /^\d+$/.test(raw) ? parseInt(raw, 10) : null;
+    const approved = players.filter((p) => p.registration_status === "APPROVED");
+
+    const matched = approved.find((p) => {
+      const code = (p.player_code || "").toUpperCase();
+      if (code === raw) return true;
+      if (numeric !== null) {
+        const trailingMatch = code.match(/(\d+)$/);
+        if (trailingMatch && parseInt(trailingMatch[1], 10) === numeric) return true;
+        if (p.auction_order === numeric || p.id === numeric) return true;
+      }
+      return code.endsWith(raw);
+    });
+
+    if (!matched) {
+      showToast("err", `No approved player found for P.No "${raw}".`);
+      return;
+    }
+    if (matched.auction_status === "SOLD") {
+      showToast("err", `${matched.player_code} (${matched.full_name}) is already SOLD.`);
+      return;
+    }
+    setPnoInput("");
+    runAction(
+      "select-player",
+      { player_id: matched.id },
+      `Loaded ${matched.player_code} — ${matched.full_name}`
+    );
+  };
+
+  const openConfirmUnsold = () => {
+    if (!currentPlayer) return;
+    setConfirmState({
+      open: true,
+      title: "Mark Player UNSOLD",
+      message: `Mark ${currentPlayer.full_name} (${currentPlayer.player_code}) as UNSOLD?`,
+      confirmLabel: "Mark Unsold",
+      variant: "danger",
+      action: async () => {
+        setConfirmState(null);
+        await runAction("unsold", {}, `${currentPlayer.full_name} marked UNSOLD`);
+      },
+    });
+  };
+
+  const openConfirmUndo = () => {
+    setConfirmState({
+      open: true,
+      title: "Undo Last Action",
+      message: "Undo the last bid or reverse the most recent SOLD/UNSOLD transaction?",
+      confirmLabel: "Undo",
+      variant: "danger",
+      action: async () => {
+        setConfirmState(null);
+        await runAction("undo", {}, "Last action undone");
+      },
+    });
+  };
+
+  const handleRedoAction = () => {
+    runAction("redo", {}, "Last action redone");
+  };
+
+  const rtmMatchPrice = currentPlayer
+    ? session.current_bid > 0
+      ? session.current_bid
+      : currentPlayer.base_price
+    : 0;
+
+  const handleOpenRtmModal = () => {
+    if (!currentPlayer) return;
+    const defaultTeam =
+      selectedTeam ||
+      teams.find((t) => t.team_id !== highestBidder?.team_id && t.max_bid_allowed >= rtmMatchPrice) ||
+      teams[0] ||
+      null;
+    setRtmTeamId(defaultTeam ? defaultTeam.team_id : null);
+    setRtmModalOpen(true);
+  };
+
+  const handleConfirmRtm = async () => {
+    if (!currentPlayer || !rtmTeamId) return;
+    const chosen = teams.find((t) => t.team_id === rtmTeamId);
+    setRtmModalOpen(false);
+    await runAction(
+      "rtm",
+      { team_id: rtmTeamId },
+      `RTM! ${currentPlayer.full_name} → ${chosen?.short_name || "Team"} at ${formatCurrency(
+        rtmMatchPrice,
+        sym
+      )}`
+    );
+  };
+
+  const canUndoAction = Boolean(session.can_undo ?? (Boolean(currentPlayer && highestBidder) || !currentPlayer));
+  const canRedoAction = Boolean(session.can_redo);
 
   return (
     <div
@@ -771,105 +894,193 @@ export const LiveAuctionPage: React.FC = () => {
       </AnimatePresence>
 
       {/* ===================================================================== */}
-      {/* SPACIOUS, WELL-SEPARATED 3-COLUMN LIVE AUCTION STAGE                  */}
+      {/* BALANCED 3-COLUMN LIVE AUCTION STAGE + FLOATING LIVE CONTROLS         */}
+      {/* Left & Right Boxes Same Size | Center Gold Portrait Slightly Bigger   */}
       {/* ===================================================================== */}
-      <main className="relative z-10 flex-1 min-h-0 flex items-center justify-center overflow-y-auto lg:overflow-hidden">
-        <div className="w-full max-w-[1640px] mx-auto px-5 sm:px-8 xl:px-12 py-4">
+      <main className="relative z-10 flex-1 min-h-0 flex flex-col items-center justify-center overflow-y-auto lg:overflow-hidden">
+        <div className="w-full max-w-[1520px] mx-auto px-4 sm:px-6 xl:px-8 py-2.5 flex flex-col items-center justify-center gap-3.5">
           <AnimatePresence mode="wait">
             {currentPlayer ? (
               <motion.div
                 key={currentPlayer.id}
-                initial={{ opacity: 0, y: 14 }}
+                initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.28, ease: "easeOut" }}
-                className="w-full grid grid-cols-1 lg:grid-cols-[minmax(280px,340px)_1fr_minmax(280px,340px)] gap-7 xl:gap-12 items-center"
+                transition={{ duration: 0.25, ease: "easeOut" }}
+                className="w-full grid grid-cols-1 lg:grid-cols-[335px_auto_335px] xl:grid-cols-[360px_auto_360px] justify-center gap-5 xl:gap-7 items-center"
               >
                 {/* --------------------------------------------------------- */}
-                {/* LEFT PANEL — CURRENT BID & BIDDING TEAM                   */}
+                {/* LEFT BOX — CURRENT BID / POINTS & LEADING FRANCHISE       */}
+                {/* (Matched Exact Width & Height with Right Box)             */}
                 {/* --------------------------------------------------------- */}
-                <section className="order-2 lg:order-1 ipl-glass-panel rounded-2xl p-5 xl:p-6 space-y-5">
-                  {/* Current Bid Highlight */}
-                  <div className="ipl-bid-panel rounded-xl p-4">
+                <section className="order-2 lg:order-1 w-full lg:h-[430px] xl:h-[455px] ipl-glass-panel rounded-2xl p-4 xl:p-5 flex flex-col justify-between gap-3">
+                  {/* Current Bid / Points Highlight + Direct Bid Controls */}
+                  <div className="ipl-bid-panel rounded-xl p-3.5 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-amber-300">
-                        {highestBidder ? "Current Bid" : "Opening Bid"}
+                      <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-amber-300">
+                        {highestBidder ? "Current Points / Bid" : "Opening Points"}
                       </span>
-                      <span className="text-[11px] font-semibold text-blue-200">
+                      <span className="px-2 py-0.5 rounded bg-blue-950/70 border border-blue-300/25 text-[11px] font-semibold text-blue-100 tabular-nums">
                         +{formatCurrency(tournamentIncrement, sym)}
                       </span>
                     </div>
 
                     <motion.div
                       key={highestBidder ? session.current_bid : currentPlayer.base_price}
-                      initial={{ scale: 1.07 }}
+                      initial={{ scale: 1.06 }}
                       animate={{ scale: 1 }}
-                      transition={{ duration: 0.22 }}
-                      className="mt-2 font-display text-4xl xl:text-[2.75rem] font-extrabold text-white tracking-tight leading-none tabular-nums"
+                      transition={{ duration: 0.2 }}
+                      className="font-display text-3xl xl:text-[2.35rem] font-extrabold text-white tracking-tight leading-none tabular-nums"
                     >
                       {formatCurrency(
                         highestBidder ? session.current_bid : currentPlayer.base_price,
                         sym
                       )}
                     </motion.div>
+
+                    {/* Direct Organizer Bid / Points Buttons right inside Bid Box */}
+                    {canOperate && (
+                      <div className="pt-2 border-t border-blue-300/20 space-y-2">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={busy || !highestBidder}
+                            onClick={handleBidDownAction}
+                            title={`Decrease bid by ${formatCurrency(tournamentIncrement, sym)}`}
+                            className="h-8 w-8 rounded-lg bg-[#0d224e] hover:bg-blue-800 border border-blue-300/35 text-white flex items-center justify-center transition disabled:opacity-35 shrink-0"
+                          >
+                            <Minus className="w-3.5 h-3.5" />
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={busy || !selectedTeam || (highestBidder?.team_id === selectedTeam.team_id ? false : !selectedTeamCanBid)}
+                            onClick={() => {
+                              if (selectedTeam && highestBidder?.team_id === selectedTeam.team_id) {
+                                handleBidUpAction();
+                              } else {
+                                handlePlaceBidForSelected();
+                              }
+                            }}
+                            title="Place bid for selected team (or press Up Arrow / Enter)"
+                            className="flex-1 h-8 px-2.5 rounded-lg bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 border border-amber-400/60 text-white font-display text-xs font-extrabold tracking-wide flex items-center justify-center gap-1.5 shadow-sm transition disabled:opacity-40 truncate"
+                          >
+                            <Gavel className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                            <span className="truncate">
+                              {selectedTeam
+                                ? highestBidder?.team_id === selectedTeam.team_id
+                                  ? `Raise ${selectedTeam.short_name}`
+                                  : `Bid ${selectedTeam.short_name} • ${formatCurrency(targetBidAmount, sym)}`
+                                : "Select Team"}
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={handleBidUpAction}
+                            title={`Increase bid by ${formatCurrency(tournamentIncrement, sym)}`}
+                            className="h-8 w-8 rounded-lg bg-[#0d224e] hover:bg-blue-800 border border-amber-400/50 text-amber-300 flex items-center justify-center transition disabled:opacity-35 shrink-0"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="number"
+                            min={1}
+                            value={exactBidInput}
+                            onChange={(e) => setExactBidInput(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" && selectedTeamCanBid) {
+                                e.preventDefault();
+                                handlePlaceBidForSelected();
+                              }
+                            }}
+                            placeholder="Custom points..."
+                            className="flex-1 min-w-0 h-7 px-2.5 rounded-lg bg-[#081736]/90 border border-blue-300/30 text-xs text-white placeholder:text-blue-200/55 focus:outline-none focus:border-amber-400"
+                          />
+                          <button
+                            type="button"
+                            disabled={!selectedTeamCanBid || exactBidInput.trim() === ""}
+                            onClick={handlePlaceBidForSelected}
+                            className="h-7 px-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-[11px] uppercase tracking-wider transition disabled:opacity-35 shrink-0"
+                          >
+                            Bid
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
-                  {/* Bidding / Leading Team Details */}
-                  <div className="space-y-4">
-                    <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-blue-200/80">
-                      {highestBidder ? "Leading Franchise" : "Selected Franchise"}
-                    </div>
+                  {/* Leading / Selected Franchise Details */}
+                  <div className="space-y-3 flex-1 flex flex-col justify-between">
+                    <div>
+                      <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-blue-200/80 mb-2">
+                        {highestBidder ? "Leading Franchise" : "Selected Franchise"}
+                      </div>
 
-                    {featuredTeam ? (
-                      <>
-                        <div className="flex items-center gap-3.5">
-                          <div className="w-14 h-14 rounded-full bg-[#0a193a] border-2 border-amber-400/70 p-0.5 flex items-center justify-center overflow-hidden shrink-0 shadow-md">
+                      {featuredTeam ? (
+                        <div className="flex items-center gap-3">
+                          <div className="w-12 h-12 rounded-full bg-[#0a193a] border-2 border-amber-400/70 p-0.5 flex items-center justify-center overflow-hidden shrink-0 shadow-md">
                             <SafeImage
                               src={resolveMediaUrl(featuredTeam.logo)}
                               alt={featuredTeam.short_name}
                               className="w-full h-full object-cover rounded-full"
                               fallback={
-                                <span className="font-display text-sm font-extrabold text-amber-300">
+                                <span className="font-display text-xs font-extrabold text-amber-300">
                                   {featuredTeam.short_name}
                                 </span>
                               }
                             />
                           </div>
                           <div className="min-w-0">
-                            <span className="inline-block px-2 py-0.5 rounded bg-blue-600/50 border border-blue-300/35 text-[11px] font-extrabold text-white tracking-wider">
+                            <span className="inline-block px-2 py-0.5 rounded bg-blue-600/50 border border-blue-300/35 text-[10px] font-extrabold text-white tracking-wider">
                               {featuredTeam.short_name}
                             </span>
-                            <h3 className="mt-1 font-display text-lg font-extrabold text-white leading-tight truncate">
+                            <h3 className="mt-0.5 font-display text-base font-extrabold text-white leading-tight truncate">
                               {featuredTeam.team_name}
                             </h3>
                           </div>
                         </div>
+                      ) : (
+                        <div className="py-4 px-3 rounded-xl border border-dashed border-blue-300/30 bg-blue-950/35 text-center">
+                          <Gavel className="w-5 h-5 text-amber-300 mx-auto mb-1" />
+                          <p className="text-xs font-semibold text-white">Waiting for Opening Bid</p>
+                          <p className="text-[11px] text-blue-200/75 mt-0.5">
+                            Opens at {formatCurrency(currentPlayer.base_price, sym)}
+                          </p>
+                        </div>
+                      )}
+                    </div>
 
-                        <div className="grid grid-cols-2 gap-2.5">
-                          <div className="ipl-detail-tile rounded-xl px-3 py-2.5">
+                    {featuredTeam && (
+                      <div className="space-y-2.5">
+                        <div className="grid grid-cols-2 gap-2">
+                          <div className="ipl-detail-tile rounded-xl px-2.5 py-2">
                             <div className="text-[10px] font-semibold uppercase tracking-wider text-blue-200/75">
-                              Remaining Purse
+                              Points Left
                             </div>
-                            <div className="font-display text-base font-extrabold text-amber-300 mt-0.5 tabular-nums">
+                            <div className="font-display text-sm xl:text-base font-extrabold text-amber-300 mt-0.5 tabular-nums truncate">
                               {formatCurrency(featuredTeam.remaining_purse, sym)}
                             </div>
                           </div>
-                          <div className="ipl-detail-tile rounded-xl px-3 py-2.5">
+                          <div className="ipl-detail-tile rounded-xl px-2.5 py-2">
                             <div className="text-[10px] font-semibold uppercase tracking-wider text-blue-200/75">
-                              Squad Status
+                              Squad
                             </div>
-                            <div className="font-display text-base font-extrabold text-white mt-0.5 tabular-nums">
-                              {featuredTeam.players_purchased} Bought
-                              <span className="block text-[11px] font-medium text-blue-200/80">
-                                {Math.max(0, featuredTeam.squad_size - featuredTeam.players_purchased)}{" "}
-                                remaining
+                            <div className="font-display text-sm xl:text-base font-extrabold text-white mt-0.5 tabular-nums">
+                              {featuredTeam.players_purchased} / {featuredTeam.squad_size}
+                              <span className="block text-[10px] font-medium text-blue-200/75">
+                                {Math.max(0, featuredTeam.squad_size - featuredTeam.players_purchased)} left
                               </span>
                             </div>
                           </div>
                         </div>
 
                         <div>
-                          <div className="flex justify-between text-[11px] text-blue-200/80 mb-1">
+                          <div className="flex justify-between text-[10px] text-blue-200/80 mb-1">
                             <span>Purse Remaining</span>
                             <span className="font-bold text-white">{featuredPursePct}%</span>
                           </div>
@@ -880,40 +1091,36 @@ export const LiveAuctionPage: React.FC = () => {
                             />
                           </div>
                         </div>
-                      </>
-                    ) : (
-                      <div className="py-5 px-4 rounded-xl border border-dashed border-blue-300/30 bg-blue-950/35 text-center">
-                        <Gavel className="w-6 h-6 text-amber-300 mx-auto mb-1.5" />
-                        <p className="text-sm font-semibold text-white">Waiting for Opening Bid</p>
-                        <p className="text-xs text-blue-200/75 mt-0.5">
-                          Opens at {formatCurrency(currentPlayer.base_price, sym)}
-                        </p>
                       </div>
                     )}
                   </div>
                 </section>
 
                 {/* --------------------------------------------------------- */}
-                {/* CENTER — LARGE RECTANGULAR SHINY GOLD PLAYER SPOTLIGHT    */}
+                {/* CENTER — SHINY GOLD RECTANGULAR PLAYER SPOTLIGHT          */}
+                {/* (Slightly Bigger Than Left & Right Boxes — Balanced Hero) */}
                 {/* --------------------------------------------------------- */}
                 <section className="order-1 lg:order-2 flex flex-col items-center justify-center relative py-1">
                   {/* Soft Stadium Spotlight Aura behind Rectangular Portrait */}
-                  <div className="pointer-events-none absolute w-[360px] h-[440px] xl:w-[430px] xl:h-[510px] rounded-[42px] ipl-spotlight-halo blur-2xl" />
+                  <div className="pointer-events-none absolute w-[360px] h-[440px] xl:w-[410px] xl:h-[490px] rounded-[40px] ipl-spotlight-halo blur-2xl" />
 
-                  {/* Category Pill Floating Tastefully Above Portrait */}
+                  {/* Category + P.No Pill Floating Tastefully Above Portrait */}
                   <motion.div
-                    initial={{ opacity: 0, y: -8 }}
+                    initial={{ opacity: 0, y: -6 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.08, duration: 0.25 }}
-                    className="relative z-10 mb-3.5 flex items-center gap-2"
+                    transition={{ delay: 0.06, duration: 0.22 }}
+                    className="relative z-10 mb-2.5 flex items-center gap-2"
                   >
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#0a1c44]/85 border border-amber-400/50 font-mono text-[11px] font-extrabold text-amber-200 tracking-wider">
+                      P.No {currentPlayer.player_code}
+                    </span>
                     <span
-                      className={`px-3.5 py-1 rounded-full text-xs font-extrabold uppercase tracking-[0.16em] border backdrop-blur-md ${tierInfo.cls}`}
+                      className={`px-3 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-[0.14em] border backdrop-blur-md ${tierInfo.cls}`}
                     >
                       {tierInfo.text}
                     </span>
                     {currentPlayer.is_overseas && (
-                      <span className="px-3 py-1 rounded-full bg-blue-900/75 border border-blue-300/40 text-blue-100 text-xs font-bold uppercase tracking-wider">
+                      <span className="px-2.5 py-0.5 rounded-full bg-blue-900/75 border border-blue-300/40 text-blue-100 text-[11px] font-bold uppercase tracking-wider">
                         Overseas
                       </span>
                     )}
@@ -921,13 +1128,13 @@ export const LiveAuctionPage: React.FC = () => {
 
                   {/* Large Rectangular Animated Shiny Metallic Gold Player Photo Frame */}
                   <motion.div
-                    initial={{ opacity: 0, scale: 0.94 }}
+                    initial={{ opacity: 0, scale: 0.95 }}
                     animate={{ opacity: 1, scale: 1 }}
-                    transition={{ duration: 0.34, ease: "easeOut" }}
+                    transition={{ duration: 0.3, ease: "easeOut" }}
                     className="relative z-10 ipl-gold-rect-frame"
                   >
                     <div className="ipl-gold-rect-inner">
-                      <div className="ipl-gold-rect-glint w-[250px] h-[305px] sm:w-[275px] sm:h-[335px] lg:w-[295px] lg:h-[360px] xl:w-[340px] xl:h-[415px] rounded-[15px] overflow-hidden bg-gradient-to-b from-[#17397d] to-[#0a1c44] relative">
+                      <div className="ipl-gold-rect-glint w-[260px] h-[320px] sm:w-[285px] sm:h-[350px] lg:w-[305px] lg:h-[372px] xl:w-[335px] xl:h-[405px] rounded-[15px] overflow-hidden bg-gradient-to-b from-[#17397d] to-[#0a1c44] relative">
                         <SafeImage
                           src={playerPhoto}
                           alt={currentPlayer.full_name}
@@ -944,7 +1151,6 @@ export const LiveAuctionPage: React.FC = () => {
                             </div>
                           }
                         />
-                        {/* Subtle bottom vignette inside frame for polished broadcast finish */}
                         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#07132c]/60 to-transparent" />
                       </div>
                     </div>
@@ -952,19 +1158,19 @@ export const LiveAuctionPage: React.FC = () => {
 
                   {/* Prominent Player Name + Clean Role & Batting Hand Labels */}
                   <motion.div
-                    initial={{ opacity: 0, y: 10 }}
+                    initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.1, duration: 0.28 }}
-                    className="relative z-10 mt-4 text-center px-2"
+                    transition={{ delay: 0.08, duration: 0.25 }}
+                    className="relative z-10 mt-3 text-center px-2"
                   >
-                    <h2 className="font-display text-3xl sm:text-4xl xl:text-[2.6rem] font-extrabold tracking-tight text-white leading-tight drop-shadow-[0_3px_18px_rgba(4,12,32,0.92)]">
+                    <h2 className="font-display text-2xl sm:text-3xl xl:text-[2.2rem] font-extrabold tracking-tight text-white leading-tight drop-shadow-[0_3px_18px_rgba(4,12,32,0.92)]">
                       {currentPlayer.full_name}
                     </h2>
-                    <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
-                      <span className="px-4 py-1 rounded-full bg-blue-700/75 border border-blue-300/45 text-xs sm:text-sm font-bold uppercase tracking-wider text-white backdrop-blur-md">
+                    <div className="mt-1.5 flex flex-wrap items-center justify-center gap-2">
+                      <span className="px-3.5 py-0.5 rounded-full bg-blue-700/80 border border-blue-300/45 text-xs font-bold uppercase tracking-wider text-white backdrop-blur-md">
                         {currentPlayer.role_display}
                       </span>
-                      <span className="px-3.5 py-1 rounded-full bg-[#0c1e46]/80 border border-amber-400/40 text-xs sm:text-sm font-semibold text-blue-100 backdrop-blur-md">
+                      <span className="px-3 py-0.5 rounded-full bg-[#0c1e46]/85 border border-amber-400/40 text-xs font-semibold text-blue-100 backdrop-blur-md">
                         {currentPlayer.batting_style_display}
                       </span>
                     </div>
@@ -972,119 +1178,127 @@ export const LiveAuctionPage: React.FC = () => {
                 </section>
 
                 {/* --------------------------------------------------------- */}
-                {/* RIGHT PANEL — STRUCTURED PLAYER DETAILS                   */}
+                {/* RIGHT BOX — STRUCTURED PLAYER DETAILS                     */}
+                {/* (Matched Exact Width & Height with Left Box)              */}
                 {/* --------------------------------------------------------- */}
-                <section className="order-3 ipl-glass-panel rounded-2xl p-5 xl:p-6 space-y-4">
-                  <div className="flex items-start justify-between gap-2 pb-3 border-b border-blue-300/20">
+                <section className="order-3 w-full lg:h-[430px] xl:h-[455px] ipl-glass-panel rounded-2xl p-4 xl:p-5 flex flex-col justify-between gap-2.5">
+                  <div className="flex items-start justify-between gap-2 pb-2 border-b border-blue-300/20">
                     <div className="min-w-0">
-                      <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-amber-300">
+                      <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-amber-300">
                         Player Details
                       </div>
-                      <h3 className="mt-0.5 font-display text-xl font-extrabold text-white truncate">
+                      <h3 className="mt-0.5 font-display text-lg font-extrabold text-white truncate">
                         {currentPlayer.full_name}
                       </h3>
                     </div>
-                    <span className="px-2.5 py-1 rounded-lg bg-blue-950/85 border border-blue-300/35 font-mono text-xs font-bold text-blue-100 shrink-0">
-                      {currentPlayer.player_code}
+                    <span className="px-2.5 py-1 rounded-lg bg-blue-950/85 border border-amber-400/40 font-mono text-xs font-extrabold text-amber-200 shrink-0">
+                      P.No {currentPlayer.player_code}
                     </span>
                   </div>
 
-                  {/* Base Price Highlight */}
-                  <div className="rounded-xl bg-blue-900/55 border border-amber-400/35 px-4 py-2.5 flex items-center justify-between">
-                    <span className="text-xs font-bold uppercase tracking-wider text-blue-100">
-                      Base Price
+                  {/* Base Price / Points Highlight */}
+                  <div className="rounded-xl bg-blue-900/55 border border-amber-400/35 px-3.5 py-2 flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-blue-100">
+                      Base Points
                     </span>
-                    <span className="font-display text-2xl font-extrabold text-amber-300 tabular-nums">
+                    <span className="font-display text-xl font-extrabold text-amber-300 tabular-nums">
                       {formatCurrency(currentPlayer.base_price, sym)}
                     </span>
                   </div>
 
                   {/* Well-Spaced Cricket Profile Grid */}
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div className="ipl-detail-tile rounded-xl px-3 py-2">
+                  <div className="grid grid-cols-2 gap-2 flex-1 content-center">
+                    <div className="ipl-detail-tile rounded-xl px-2.5 py-1.5">
                       <div className="text-[10px] font-semibold uppercase tracking-wider text-blue-200/75">
-                        Serial No.
+                        P.No
                       </div>
-                      <div className="text-sm font-bold text-white font-mono mt-0.5">
+                      <div className="text-xs xl:text-sm font-bold text-white font-mono mt-0.5 truncate">
                         {currentPlayer.player_code || "—"}
                       </div>
                     </div>
-                    <div className="ipl-detail-tile rounded-xl px-3 py-2">
+                    <div className="ipl-detail-tile rounded-xl px-2.5 py-1.5">
                       <div className="text-[10px] font-semibold uppercase tracking-wider text-blue-200/75">
                         Category
                       </div>
-                      <div className="text-sm font-bold text-amber-300 mt-0.5 truncate">
+                      <div className="text-xs xl:text-sm font-bold text-amber-300 mt-0.5 truncate">
                         {currentPlayer.category_tier_display || currentPlayer.category_name || "Silver"}
                       </div>
                     </div>
-                    <div className="ipl-detail-tile rounded-xl px-3 py-2">
+                    <div className="ipl-detail-tile rounded-xl px-2.5 py-1.5">
                       <div className="text-[10px] font-semibold uppercase tracking-wider text-blue-200/75">
-                        Playing Role
+                        Role
                       </div>
-                      <div className="text-sm font-bold text-white mt-0.5 truncate">
+                      <div className="text-xs xl:text-sm font-bold text-white mt-0.5 truncate">
                         {currentPlayer.role_display || "—"}
                       </div>
                     </div>
-                    <div className="ipl-detail-tile rounded-xl px-3 py-2">
+                    <div className="ipl-detail-tile rounded-xl px-2.5 py-1.5">
                       <div className="text-[10px] font-semibold uppercase tracking-wider text-blue-200/75">
-                        Batting Hand
+                        Batting
                       </div>
-                      <div className="text-sm font-bold text-white mt-0.5 truncate">
+                      <div className="text-xs xl:text-sm font-bold text-white mt-0.5 truncate">
                         {currentPlayer.batting_style_display || "—"}
                       </div>
                     </div>
-                    <div className="ipl-detail-tile rounded-xl px-3 py-2 col-span-2">
+                    <div className="ipl-detail-tile rounded-xl px-2.5 py-1.5 col-span-2">
                       <div className="text-[10px] font-semibold uppercase tracking-wider text-blue-200/75">
                         Bowling Style
                       </div>
-                      <div className="text-sm font-bold text-white mt-0.5 truncate">
+                      <div className="text-xs xl:text-sm font-bold text-white mt-0.5 truncate">
                         {currentPlayer.bowling_style_display || "—"}
                       </div>
                     </div>
-                    <div className="ipl-detail-tile rounded-xl px-3 py-2">
+                    <div className="ipl-detail-tile rounded-xl px-2.5 py-1.5">
                       <div className="text-[10px] font-semibold uppercase tracking-wider text-blue-200/75">
                         Age
                       </div>
-                      <div className="text-sm font-bold text-white mt-0.5">
+                      <div className="text-xs xl:text-sm font-bold text-white mt-0.5">
                         {currentPlayer.age ? `${currentPlayer.age} yrs` : "—"}
                       </div>
                     </div>
-                    <div className="ipl-detail-tile rounded-xl px-3 py-2">
+                    <div className="ipl-detail-tile rounded-xl px-2.5 py-1.5">
                       <div className="text-[10px] font-semibold uppercase tracking-wider text-blue-200/75">
                         City
                       </div>
-                      <div className="text-sm font-bold text-white mt-0.5 truncate">
+                      <div className="text-xs xl:text-sm font-bold text-white mt-0.5 truncate">
                         {currentPlayer.city || "—"}
                       </div>
                     </div>
                   </div>
 
-                  {hasCareerStats && (
-                    <div className="pt-2 border-t border-blue-300/20 grid grid-cols-4 gap-2 text-center">
-                      <div className="ipl-detail-tile rounded-lg py-1.5">
-                        <div className="text-[10px] text-blue-200/75">Mat</div>
-                        <div className="font-display text-sm font-bold text-white">
+                  {hasCareerStats ? (
+                    <div className="pt-2 border-t border-blue-300/20 grid grid-cols-4 gap-1.5 text-center">
+                      <div className="ipl-detail-tile rounded-lg py-1">
+                        <div className="text-[9px] text-blue-200/75 uppercase">Mat</div>
+                        <div className="font-display text-xs xl:text-sm font-bold text-white">
                           {currentPlayer.matches}
                         </div>
                       </div>
-                      <div className="ipl-detail-tile rounded-lg py-1.5">
-                        <div className="text-[10px] text-blue-200/75">Runs</div>
-                        <div className="font-display text-sm font-bold text-white">
+                      <div className="ipl-detail-tile rounded-lg py-1">
+                        <div className="text-[9px] text-blue-200/75 uppercase">Runs</div>
+                        <div className="font-display text-xs xl:text-sm font-bold text-white">
                           {currentPlayer.runs}
                         </div>
                       </div>
-                      <div className="ipl-detail-tile rounded-lg py-1.5">
-                        <div className="text-[10px] text-blue-200/75">Wkts</div>
-                        <div className="font-display text-sm font-bold text-white">
+                      <div className="ipl-detail-tile rounded-lg py-1">
+                        <div className="text-[9px] text-blue-200/75 uppercase">Wkts</div>
+                        <div className="font-display text-xs xl:text-sm font-bold text-white">
                           {currentPlayer.wickets}
                         </div>
                       </div>
-                      <div className="ipl-detail-tile rounded-lg py-1.5">
-                        <div className="text-[10px] text-blue-200/75">SR</div>
-                        <div className="font-display text-sm font-bold text-amber-300">
+                      <div className="ipl-detail-tile rounded-lg py-1">
+                        <div className="text-[9px] text-blue-200/75 uppercase">SR</div>
+                        <div className="font-display text-xs xl:text-sm font-bold text-amber-300">
                           {currentPlayer.strike_rate > 0 ? currentPlayer.strike_rate : "—"}
                         </div>
                       </div>
+                    </div>
+                  ) : (
+                    <div className="pt-2 border-t border-blue-300/20 flex items-center justify-between text-xs text-blue-200/80">
+                      <span>Round {session.current_round}</span>
+                      <span className="font-semibold text-amber-300">
+                        Remaining Queue: {counts.remaining_count}
+                      </span>
                     </div>
                   )}
                 </section>
@@ -1099,39 +1313,48 @@ export const LiveAuctionPage: React.FC = () => {
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95 }}
                 transition={{ type: "spring", stiffness: 220, damping: 20 }}
-                className="w-full max-w-4xl mx-auto ipl-glass-panel rounded-3xl p-8 sm:p-10 text-center border-2 border-emerald-400/70 relative overflow-hidden"
+                className="w-full max-w-4xl mx-auto ipl-glass-panel rounded-3xl p-7 sm:p-9 text-center border-2 border-emerald-400/70 relative overflow-hidden"
               >
                 <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(251,191,36,0.22),transparent_60%)]" />
-                <motion.span
-                  initial={{ scale: 1.35, rotate: -4 }}
-                  animate={{ scale: 1, rotate: 0 }}
-                  transition={{ type: "spring", stiffness: 260, damping: 16 }}
-                  className="relative z-10 inline-flex items-center gap-2 px-7 py-2 rounded-full bg-emerald-500 text-white font-display text-base font-extrabold uppercase tracking-[0.26em] shadow-[0_0_28px_rgba(16,185,129,0.55)]"
-                >
-                  <CheckCircle2 className="w-5 h-5" /> SOLD <Sparkles className="w-4 h-4 text-amber-200" />
-                </motion.span>
+                <div className="relative z-10 flex items-center justify-center gap-3 flex-wrap">
+                  <motion.span
+                    initial={{ scale: 1.35, rotate: -4 }}
+                    animate={{ scale: 1, rotate: 0 }}
+                    transition={{ type: "spring", stiffness: 260, damping: 16 }}
+                    className="inline-flex items-center gap-2 px-7 py-2 rounded-full bg-emerald-500 text-white font-display text-base font-extrabold uppercase tracking-[0.26em] shadow-[0_0_28px_rgba(16,185,129,0.55)]"
+                  >
+                    <CheckCircle2 className="w-5 h-5" /> SOLD <Sparkles className="w-4 h-4 text-amber-200" />
+                  </motion.span>
+                  {session.last_action_payload?.is_rtm && (
+                    <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-amber-400 text-slate-950 font-display text-sm font-extrabold uppercase tracking-[0.18em] shadow-lg">
+                      <Award className="w-4 h-4" /> RTM MATCHED
+                    </span>
+                  )}
+                </div>
 
-                <div className="relative z-10 mt-7 flex flex-col sm:flex-row items-center justify-center gap-8 sm:gap-12">
+                <div className="relative z-10 mt-6 flex flex-col sm:flex-row items-center justify-center gap-8 sm:gap-12">
                   <div className="flex flex-col items-center">
-                    <div className="ipl-circle-frame">
-                      <div className="w-44 h-44 rounded-full overflow-hidden bg-blue-950 border-2 border-white/25">
-                        <SafeImage
-                          src={resolveMediaUrl(session.last_action_payload?.player?.photo)}
-                          alt={session.last_action_payload?.player?.full_name || "Player"}
-                          className="w-full h-full object-cover object-top"
-                          fallback={
-                            <div className="w-full h-full flex items-center justify-center font-display text-5xl font-extrabold text-white">
-                              {session.last_action_payload?.player?.full_name?.[0]}
-                            </div>
-                          }
-                        />
+                    <div className="ipl-gold-rect-frame">
+                      <div className="ipl-gold-rect-inner">
+                        <div className="w-40 h-48 rounded-[14px] overflow-hidden bg-blue-950">
+                          <SafeImage
+                            src={resolveMediaUrl(session.last_action_payload?.player?.photo)}
+                            alt={session.last_action_payload?.player?.full_name || "Player"}
+                            className="w-full h-full object-cover object-top"
+                            fallback={
+                              <div className="w-full h-full flex items-center justify-center font-display text-5xl font-extrabold text-amber-100">
+                                {session.last_action_payload?.player?.full_name?.[0]}
+                              </div>
+                            }
+                          />
+                        </div>
                       </div>
                     </div>
                     <h2 className="mt-4 font-display text-2xl sm:text-3xl font-extrabold text-white">
                       {session.last_action_payload?.player?.full_name}
                     </h2>
                     <p className="text-sm text-blue-200 mt-0.5">
-                      {session.last_action_payload?.player?.player_code} •{" "}
+                      P.No {session.last_action_payload?.player?.player_code} •{" "}
                       {session.last_action_payload?.player?.role_display}
                     </p>
                   </div>
@@ -1159,7 +1382,7 @@ export const LiveAuctionPage: React.FC = () => {
                       </div>
                       <div className="text-left">
                         <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-emerald-300">
-                          Purchased By
+                          {session.last_action_payload?.is_rtm ? "Claimed via RTM" : "Purchased By"}
                         </div>
                         <div className="font-display text-xl sm:text-2xl font-extrabold text-white leading-tight">
                           {session.last_action_payload?.team?.name ||
@@ -1258,19 +1481,165 @@ export const LiveAuctionPage: React.FC = () => {
               </motion.div>
             )}
           </AnimatePresence>
+
+          {/* ================================================================= */}
+          {/* FLOATING LIVE AUCTION CONTROLS DOCK (Organizers Only)             */}
+          {/* Start/Pause | P.No | New/Next Player | SOLD | UNSOLD | RTM | Undo/Redo */}
+          {/* ================================================================= */}
+          {canOperate && (
+            <div className="w-full max-w-[1140px] mx-auto ipl-action-dock rounded-2xl px-3 py-2 flex flex-wrap items-center justify-center gap-2">
+              {/* Start / Pause / Resume */}
+              {!isLive ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    runAction(
+                      "start",
+                      {},
+                      session.status === "PAUSED" ? "Auction resumed" : "Auction started"
+                    )
+                  }
+                  className="h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-display text-xs font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5 shadow-sm transition disabled:opacity-40"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  {session.status === "PAUSED" ? "Resume" : "Start"}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => runAction("pause", {}, "Auction paused")}
+                  className="h-9 px-3.5 rounded-xl bg-amber-500/90 hover:bg-amber-400 text-slate-950 font-display text-xs font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5 shadow-sm transition disabled:opacity-40"
+                >
+                  <Pause className="w-3.5 h-3.5" />
+                  Pause
+                </button>
+              )}
+
+              <span className="h-6 w-px bg-blue-300/20 hidden sm:inline-block" />
+
+              {/* P.No Quick Jump */}
+              <form onSubmit={handleLoadByPno} className="inline-flex items-center gap-1">
+                <div className="relative">
+                  <Hash className="w-3 h-3 text-amber-300 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={pnoInput}
+                    onChange={(e) => setPnoInput(e.target.value)}
+                    placeholder="P.No"
+                    title="Enter Player Number (e.g. 5 or CPL-005) and press Enter"
+                    className="w-24 h-9 pl-7 pr-2 rounded-xl bg-[#081736]/90 border border-blue-300/35 text-xs font-mono font-bold text-white placeholder:text-blue-200/55 focus:outline-none focus:border-amber-400"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={busy || !pnoInput.trim()}
+                  title="Load player by P.No"
+                  className="h-9 px-2.5 rounded-xl bg-[#15316e] hover:bg-blue-700 border border-blue-300/35 text-xs font-bold text-white transition disabled:opacity-35"
+                >
+                  Go
+                </button>
+              </form>
+
+              {/* New Player / Next + Random */}
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => runAction("next-player", {}, "Next player loaded")}
+                title="Load Next / New Player onto stage"
+                className="h-9 px-3.5 rounded-xl bg-blue-600 hover:bg-blue-500 border border-blue-300/45 text-white font-display text-xs font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5 shadow-sm transition disabled:opacity-40"
+              >
+                <SkipForward className="w-3.5 h-3.5" />
+                Next Player
+              </button>
+
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => runAction("next-player", { mode: "RANDOM" }, "Random player loaded")}
+                title="Pick a Random New Player"
+                className="h-9 px-2.5 rounded-xl bg-[#142e69] hover:bg-blue-700 border border-blue-300/35 text-blue-100 hover:text-white font-display text-xs font-bold inline-flex items-center gap-1 transition disabled:opacity-40"
+              >
+                <Shuffle className="w-3.5 h-3.5 text-amber-300" />
+                <span className="hidden md:inline">New</span>
+              </button>
+
+              <span className="h-6 w-px bg-blue-300/20 hidden sm:inline-block" />
+
+              {/* SOLD, UNSOLD, RTM */}
+              <button
+                type="button"
+                disabled={busy || !currentPlayer || !highestBidder}
+                onClick={openConfirmSold}
+                title="Confirm SOLD to leading franchise"
+                className="h-9 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/45 text-white font-display text-xs font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5 shadow-sm transition disabled:opacity-35"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                SOLD
+              </button>
+
+              <button
+                type="button"
+                disabled={busy || !currentPlayer}
+                onClick={openConfirmUnsold}
+                title="Mark current player UNSOLD"
+                className="h-9 px-3.5 rounded-xl bg-rose-600 hover:bg-rose-500 border border-rose-300/45 text-white font-display text-xs font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5 shadow-sm transition disabled:opacity-35"
+              >
+                <XCircle className="w-3.5 h-3.5" />
+                UNSOLD
+              </button>
+
+              <button
+                type="button"
+                disabled={busy || !currentPlayer || teams.length === 0}
+                onClick={handleOpenRtmModal}
+                title="Exercise Right To Match (RTM) for a franchise"
+                className="h-9 px-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 border border-amber-200/75 text-slate-950 font-display text-xs font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5 shadow-sm transition disabled:opacity-35"
+              >
+                <Award className="w-3.5 h-3.5" />
+                RTM
+              </button>
+
+              <span className="h-6 w-px bg-blue-300/20 hidden sm:inline-block" />
+
+              {/* Undo & Redo */}
+              <button
+                type="button"
+                disabled={busy || !canUndoAction}
+                onClick={openConfirmUndo}
+                title="Undo last bid or SOLD/UNSOLD action"
+                className="h-9 px-3 rounded-xl bg-[#132c63] hover:bg-blue-700 border border-blue-300/35 text-white font-display text-xs font-bold inline-flex items-center gap-1.5 transition disabled:opacity-35"
+              >
+                <Undo2 className="w-3.5 h-3.5 text-amber-300" />
+                Undo
+              </button>
+
+              <button
+                type="button"
+                disabled={busy || !canRedoAction}
+                onClick={handleRedoAction}
+                title="Redo previously undone bid or SOLD/UNSOLD action"
+                className="h-9 px-3 rounded-xl bg-[#132c63] hover:bg-blue-700 border border-blue-300/35 text-white font-display text-xs font-bold inline-flex items-center gap-1.5 transition disabled:opacity-35"
+              >
+                <Redo2 className="w-3.5 h-3.5 text-sky-300" />
+                Redo
+              </button>
+            </div>
+          )}
         </div>
       </main>
 
       {/* ===================================================================== */}
       {/* ONE SINGLE CLEAN PROFESSIONAL FOOTER                                  */}
-      {/* Compact Team Logos + Short Abbreviations ONLY + Right-End T / P / M   */}
+      {/* Compact Team Boxes (Logos + Short Codes) + Right-End T / P / M        */}
       {/* ===================================================================== */}
       <footer className="relative z-20 ipl-single-footer shrink-0">
-        <div className="w-full max-w-[1680px] mx-auto px-4 sm:px-8 xl:px-10 py-2.5 flex items-center justify-between gap-4">
-          {/* Compact Evenly Spaced Team Shortcuts (Logos + Short Abbreviations ONLY) */}
-          <div className="flex-1 min-w-0 flex items-center gap-2.5 overflow-x-auto ipl-scrollbar py-0.5">
+        <div className="w-full max-w-[1680px] mx-auto px-4 sm:px-8 xl:px-10 py-2 flex items-center justify-between gap-3">
+          {/* Compact Slim Team Boxes (Logos + Short Abbreviations ONLY) */}
+          <div className="flex-1 min-w-0 flex items-center gap-2 overflow-x-auto ipl-scrollbar py-0.5">
             {teams.length === 0 ? (
-              <div className="flex items-center gap-2 text-sm text-blue-200/75 py-1">
+              <div className="flex items-center gap-2 text-xs text-blue-200/75 py-1">
                 <Shield className="w-4 h-4 text-amber-300" /> No approved teams yet.
               </div>
             ) : (
@@ -1289,17 +1658,17 @@ export const LiveAuctionPage: React.FC = () => {
                     onClick={() => {
                       if (canOperate) setSelectedTeamIndex(idx);
                     }}
-                    title={`${t.team_name} — Purse: ${formatCurrency(t.remaining_purse, sym)}`}
-                    className={`flex items-center gap-2.5 px-3.5 py-1.5 rounded-full border shrink-0 transition-all ${
+                    title={`${t.team_name} — Points Left: ${formatCurrency(t.remaining_purse, sym)}`}
+                    className={`flex items-center gap-2 px-2.5 py-1 rounded-full border shrink-0 transition-all ${
                       isLeading
-                        ? "bg-blue-700/85 border-amber-400 shadow-[0_0_18px_rgba(251,191,36,0.32)]"
+                        ? "bg-blue-700/90 border-amber-400 shadow-[0_0_14px_rgba(251,191,36,0.32)]"
                         : isSelected
-                        ? "bg-blue-600/75 border-blue-200 ring-2 ring-blue-300/45"
-                        : "bg-[#102554]/75 border-blue-300/25 hover:border-amber-400/50 hover:bg-[#173370]"
+                        ? "bg-blue-600/80 border-blue-200 ring-2 ring-blue-300/45"
+                        : "bg-[#102554]/80 border-blue-300/25 hover:border-amber-400/50 hover:bg-[#173370]"
                     } ${canOperate ? "cursor-pointer" : "cursor-default"}`}
                   >
                     <div
-                      className={`w-8 h-8 rounded-full p-0.5 flex items-center justify-center overflow-hidden shrink-0 border ${
+                      className={`w-6 h-6 rounded-full p-0.5 flex items-center justify-center overflow-hidden shrink-0 border ${
                         isLeading
                           ? "bg-[#0a193a] border-amber-300"
                           : "bg-[#0a193a] border-blue-300/40"
@@ -1310,18 +1679,18 @@ export const LiveAuctionPage: React.FC = () => {
                         alt={t.short_name}
                         className="w-full h-full object-cover rounded-full"
                         fallback={
-                          <span className="font-display text-[11px] font-extrabold text-amber-300">
+                          <span className="font-display text-[9px] font-extrabold text-amber-300">
                             {t.short_name}
                           </span>
                         }
                       />
                     </div>
-                    <span className="font-display text-sm font-extrabold tracking-wider text-white">
+                    <span className="font-display text-xs font-extrabold tracking-wider text-white">
                       {t.short_name}
                     </span>
                     {isLeading && (
                       <span
-                        className="w-2 h-2 rounded-full bg-amber-300 animate-pulse shrink-0"
+                        className="w-1.5 h-1.5 rounded-full bg-amber-300 animate-pulse shrink-0"
                         title="Leading Team"
                       />
                     )}
@@ -1332,19 +1701,19 @@ export const LiveAuctionPage: React.FC = () => {
           </div>
 
           {/* Right End of the SAME Single Footer: T (Teams), P (Players), M (Manage) */}
-          <div className="shrink-0 pl-3 border-l border-blue-300/25 flex items-center gap-2">
+          <div className="shrink-0 pl-3 border-l border-blue-300/25 flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => setActiveDrawer(activeDrawer === "T" ? null : "T")}
               title="T — Teams & Purchased Squads"
-              className={`h-10 px-3.5 rounded-full font-display font-extrabold text-xs tracking-wider inline-flex items-center gap-1.5 border transition-all ${
+              className={`h-8 px-3 rounded-full font-display font-extrabold text-xs tracking-wider inline-flex items-center gap-1.5 border transition-all ${
                 activeDrawer === "T"
                   ? "bg-amber-400 text-slate-950 border-amber-200 shadow-md"
                   : "bg-[#132c63] hover:bg-blue-700 text-white border-blue-300/35"
               }`}
             >
-              <span className="text-amber-300 font-black">
-                {activeDrawer === "T" ? <span className="text-slate-950">T</span> : "T"}
+              <span className={activeDrawer === "T" ? "text-slate-950 font-black" : "text-amber-300 font-black"}>
+                T
               </span>
               <span className="hidden sm:inline">Teams</span>
             </button>
@@ -1353,14 +1722,14 @@ export const LiveAuctionPage: React.FC = () => {
               type="button"
               onClick={() => setActiveDrawer(activeDrawer === "P" ? null : "P")}
               title="P — Players Pool & Category Filters"
-              className={`h-10 px-3.5 rounded-full font-display font-extrabold text-xs tracking-wider inline-flex items-center gap-1.5 border transition-all ${
+              className={`h-8 px-3 rounded-full font-display font-extrabold text-xs tracking-wider inline-flex items-center gap-1.5 border transition-all ${
                 activeDrawer === "P"
                   ? "bg-amber-400 text-slate-950 border-amber-200 shadow-md"
                   : "bg-[#132c63] hover:bg-blue-700 text-white border-blue-300/35"
               }`}
             >
-              <span className="text-amber-300 font-black">
-                {activeDrawer === "P" ? <span className="text-slate-950">P</span> : "P"}
+              <span className={activeDrawer === "P" ? "text-slate-950 font-black" : "text-amber-300 font-black"}>
+                P
               </span>
               <span className="hidden sm:inline">Players</span>
             </button>
@@ -1370,7 +1739,7 @@ export const LiveAuctionPage: React.FC = () => {
                 type="button"
                 onClick={() => setActiveDrawer(activeDrawer === "M" ? null : "M")}
                 title="M — Auction Management Controls"
-                className={`h-10 px-3.5 rounded-full font-display font-extrabold text-xs tracking-wider inline-flex items-center gap-1.5 border transition-all ${
+                className={`h-8 px-3 rounded-full font-display font-extrabold text-xs tracking-wider inline-flex items-center gap-1.5 border transition-all ${
                   activeDrawer === "M"
                     ? "bg-amber-400 text-slate-950 border-amber-200 shadow-md"
                     : "bg-blue-600 hover:bg-blue-500 text-white border-amber-400/60 shadow-sm"
@@ -1409,20 +1778,7 @@ export const LiveAuctionPage: React.FC = () => {
         onBidDown={handleBidDownAction}
         onPlaceBid={handlePlaceBidForSelected}
         onRequestConfirmSold={openConfirmSold}
-        onRequestConfirmUnsold={() => {
-          if (!currentPlayer) return;
-          setConfirmState({
-            open: true,
-            title: "Mark Player UNSOLD",
-            message: `Mark ${currentPlayer.full_name} as UNSOLD?`,
-            confirmLabel: "Mark Unsold",
-            variant: "danger",
-            action: async () => {
-              setConfirmState(null);
-              await runAction("unsold", {}, `${currentPlayer.full_name} marked UNSOLD`);
-            },
-          });
-        }}
+        onRequestConfirmUnsold={openConfirmUnsold}
         onRequestConfirmReauction={() =>
           setConfirmState({
             open: true,
@@ -1438,19 +1794,7 @@ export const LiveAuctionPage: React.FC = () => {
             },
           })
         }
-        onRequestConfirmUndo={() =>
-          setConfirmState({
-            open: true,
-            title: "Undo Last Action",
-            message: "Undo the last bid or reverse the most recent SOLD/UNSOLD transaction?",
-            confirmLabel: "Undo",
-            variant: "danger",
-            action: async () => {
-              setConfirmState(null);
-              await runAction("undo", {}, "Last action undone");
-            },
-          })
-        }
+        onRequestConfirmUndo={openConfirmUndo}
         onRequestConfirmEnd={() =>
           setConfirmState({
             open: true,
@@ -1465,6 +1809,128 @@ export const LiveAuctionPage: React.FC = () => {
           })
         }
       />
+
+      {/* ===================================================================== */}
+      {/* RTM (RIGHT TO MATCH) FRANCHISE SELECTOR MODAL                         */}
+      {/* ===================================================================== */}
+      <AnimatePresence>
+        {rtmModalOpen && currentPlayer && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
+            onClick={() => setRtmModalOpen(false)}
+          >
+            <motion.div
+              initial={{ scale: 0.94, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.94, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg rounded-2xl bg-[#0d1f47] border border-amber-400/55 shadow-2xl overflow-hidden text-white"
+            >
+              <div className="px-5 py-4 bg-gradient-to-r from-[#132e68] to-[#0d1f47] border-b border-amber-400/30 flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-amber-400/20 border border-amber-400/60 flex items-center justify-center">
+                    <Award className="w-5 h-5 text-amber-300" />
+                  </div>
+                  <div>
+                    <h3 className="font-display text-lg font-extrabold text-white">
+                      Right To Match (RTM)
+                    </h3>
+                    <p className="text-xs text-blue-200">
+                      {currentPlayer.full_name} ({currentPlayer.player_code}) • Match at{" "}
+                      <strong className="text-amber-300">
+                        {formatCurrency(rtmMatchPrice, sym)}
+                      </strong>
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRtmModalOpen(false)}
+                  className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-3 max-h-[60vh] overflow-y-auto ipl-scrollbar">
+                <p className="text-xs text-blue-200/85">
+                  Select the franchise exercising its RTM card to acquire{" "}
+                  <strong className="text-white">{currentPlayer.full_name}</strong> at{" "}
+                  <strong className="text-amber-300">{formatCurrency(rtmMatchPrice, sym)}</strong>:
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {teams.map((t) => {
+                    const affordable =
+                      t.max_bid_allowed >= rtmMatchPrice &&
+                      t.players_purchased < t.max_squad_size;
+                    const chosen = rtmTeamId === t.team_id;
+                    return (
+                      <button
+                        key={t.team_id}
+                        type="button"
+                        disabled={!affordable}
+                        onClick={() => setRtmTeamId(t.team_id)}
+                        className={`p-3 rounded-xl border text-left transition flex items-center gap-3 ${
+                          chosen
+                            ? "bg-blue-700/85 border-amber-400 ring-2 ring-amber-400/40"
+                            : affordable
+                            ? "bg-[#12295c]/80 border-blue-300/25 hover:border-amber-400/50"
+                            : "bg-slate-900/50 border-white/10 opacity-45 cursor-not-allowed"
+                        }`}
+                      >
+                        <div className="w-9 h-9 rounded-full bg-[#0a193a] border border-amber-400/50 overflow-hidden flex items-center justify-center shrink-0">
+                          <SafeImage
+                            src={resolveMediaUrl(t.logo)}
+                            alt={t.short_name}
+                            className="w-full h-full object-cover rounded-full"
+                            fallback={
+                              <span className="font-display text-xs font-extrabold text-amber-300">
+                                {t.short_name}
+                              </span>
+                            }
+                          />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="font-display text-sm font-extrabold text-white truncate">
+                            {t.short_name}
+                          </div>
+                          <div className="text-[11px] text-blue-200/80 truncate">{t.team_name}</div>
+                          <div className="text-[11px] font-semibold text-amber-300 tabular-nums mt-0.5">
+                            Purse: {formatCurrency(t.remaining_purse, sym)}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="px-5 py-3.5 bg-[#0a1838] border-t border-blue-300/20 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setRtmModalOpen(false)}
+                  className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-white transition"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={!rtmTeamId || busy}
+                  onClick={handleConfirmRtm}
+                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-slate-950 font-display text-xs font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5 shadow-md transition disabled:opacity-40"
+                >
+                  <Award className="w-4 h-4" />
+                  Confirm RTM Sale
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <ConfirmModal
         open={Boolean(confirmState?.open)}

@@ -206,6 +206,32 @@ def get_full_auction_state(tournament_id: int) -> Dict[str, Any]:
         .select_related("player", "team", "operator")[:20]
     ]
 
+    # Compute Undo / Redo availability flags for live operator toolbar
+    if current_player:
+        can_undo = Bid.objects.filter(
+            session=session, player=current_player, is_undone=False
+        ).exists()
+        payload = session.last_action_payload if isinstance(session.last_action_payload, dict) else {}
+        can_redo = (
+            Bid.objects.filter(
+                session=session, player=current_player, is_undone=True
+            ).exists()
+            or (
+                session.last_action_type == "UNDO"
+                and payload.get("undone_type") in ("SOLD", "UNSOLD")
+                and payload.get("player_id") == current_player.id
+            )
+        )
+    else:
+        can_undo = AuctionEvent.objects.filter(
+            session=session,
+            event_type__in=[
+                AuctionEvent.EventType.PLAYER_SOLD,
+                AuctionEvent.EventType.PLAYER_UNSOLD,
+            ],
+        ).exists()
+        can_redo = False
+
     return {
         "server_time": timezone.now().isoformat(),
         "tournament": {
@@ -251,6 +277,8 @@ def get_full_auction_state(tournament_id: int) -> Dict[str, Any]:
             "timer_started_at": session.timer_started_at.isoformat() if session.timer_started_at else None,
             "last_action_type": session.last_action_type,
             "last_action_payload": session.last_action_payload,
+            "can_undo": can_undo,
+            "can_redo": can_redo,
             "updated_at": session.updated_at.isoformat(),
         },
         "current_player": _serialize_player(current_player),
@@ -540,6 +568,9 @@ def place_bid(
         bid_amount - session.current_bid if session.current_bid > 0 else Decimal("0.00")
     )
 
+    # Clear any previously undone redo branch once a fresh bid is placed
+    Bid.objects.filter(session=session, player=player, is_undone=True).delete()
+
     Bid.objects.create(
         session=session,
         player=player,
@@ -621,6 +652,9 @@ def adjust_bid(
 
     prev_bid = float(session.current_bid)
     delta = new_amount - session.current_bid
+
+    # Clear any previously undone redo branch once bid is manually adjusted
+    Bid.objects.filter(session=session, player=player, is_undone=True).delete()
 
     Bid.objects.create(
         session=session,
@@ -932,7 +966,14 @@ def undo_last_action(tournament_id: int, operator=None) -> Dict[str, Any]:
         session.highest_bidder = team
         session.current_bid = prev_price
         session.last_action_type = "UNDO"
-        session.last_action_payload = {"reversed_sale": player.full_name}
+        session.last_action_payload = {
+            "reversed_sale": player.full_name,
+            "undone_type": "SOLD",
+            "player_id": player.id,
+            "team_id": team.id if team else None,
+            "price": float(prev_price),
+            "is_rtm": bool(last_event.note.startswith("RTM SOLD!")),
+        }
         session.save()
 
         AuctionEvent.objects.create(
@@ -952,7 +993,11 @@ def undo_last_action(tournament_id: int, operator=None) -> Dict[str, Any]:
     session.highest_bidder = None
     session.current_bid = Decimal("0.00")
     session.last_action_type = "UNDO"
-    session.last_action_payload = {"reversed_unsold": player.full_name}
+    session.last_action_payload = {
+        "reversed_unsold": player.full_name,
+        "undone_type": "UNSOLD",
+        "player_id": player.id,
+    }
     session.save()
 
     AuctionEvent.objects.create(
@@ -961,6 +1006,174 @@ def undo_last_action(tournament_id: int, operator=None) -> Dict[str, Any]:
         operator=operator,
         player=player,
         note=f"Reversed UNSOLD for {player.full_name}. Returned player to block.",
+    )
+    return broadcast_auction_state(tournament_id)
+
+
+@transaction.atomic
+def redo_last_action(tournament_id: int, operator=None) -> Dict[str, Any]:
+    """Re-applies the most recently undone bid or reversed SOLD/UNSOLD transaction."""
+    session = _get_locked_session(tournament_id)
+    _ensure_tournament_approved(session)
+
+    if not session.current_player:
+        raise ValueError("Nothing available to redo.")
+
+    # Case 1: Restore the next undone bid for the current player
+    undone_bid = (
+        Bid.objects.filter(
+            session=session, player=session.current_player, is_undone=True
+        )
+        .select_related("team")
+        .order_by("created_at", "id")
+        .first()
+    )
+    if undone_bid:
+        remaining_pool = get_remaining_eligible_pool(
+            session.tournament, exclude_player_id=session.current_player_id
+        )
+        calc = calculate_team_max_bid(
+            team=undone_bid.team,
+            settings_obj=session.tournament.settings,
+            current_player=session.current_player,
+            remaining_pool=remaining_pool,
+            current_bid=session.current_bid,
+            highest_bidder_id=None,
+            next_bid_amount=undone_bid.amount,
+        )
+        if not calc["can_bid"]:
+            raise ValueError(f"Cannot redo bid: {calc['ineligible_reason']}")
+
+        undone_bid.is_undone = False
+        undone_bid.save(update_fields=["is_undone"])
+
+        session.current_bid = undone_bid.amount
+        session.current_bid_increment = undone_bid.increment
+        session.highest_bidder = undone_bid.team
+        session.last_action_type = "REDO"
+        session.last_action_payload = {
+            "redone_bid": float(undone_bid.amount),
+            "team_name": undone_bid.team.name,
+        }
+        session.save()
+
+        AuctionEvent.objects.create(
+            session=session,
+            event_type=AuctionEvent.EventType.BID_PLACED,
+            operator=operator,
+            player=session.current_player,
+            team=undone_bid.team,
+            new_value={"current_bid": float(undone_bid.amount), "team_id": undone_bid.team_id},
+            note=f"Redid bid of {session.tournament.currency_symbol}{undone_bid.amount:,.0f} by {undone_bid.team.name}.",
+        )
+        return broadcast_auction_state(tournament_id)
+
+    # Case 2: Re-apply a reversed SOLD / UNSOLD transaction
+    payload = session.last_action_payload if isinstance(session.last_action_payload, dict) else {}
+    if (
+        session.last_action_type == "UNDO"
+        and payload.get("player_id") == session.current_player_id
+    ):
+        undone_type = payload.get("undone_type")
+        if undone_type == "SOLD":
+            if payload.get("is_rtm") and payload.get("team_id"):
+                return apply_rtm(tournament_id, int(payload["team_id"]), operator=operator)
+            return mark_sold(tournament_id, operator=operator)
+        if undone_type == "UNSOLD":
+            return mark_unsold(tournament_id, operator=operator)
+
+    raise ValueError("Nothing available to redo for the current player.")
+
+
+@transaction.atomic
+def apply_rtm(tournament_id: int, team_id: int, operator=None) -> Dict[str, Any]:
+    """
+    Exercises Right To Match (RTM) for a franchise on the current player at the
+    current bid (or base price if no bids yet), validating purse & squad limits.
+    """
+    session = _get_locked_session(tournament_id)
+    _ensure_tournament_approved(session)
+
+    if not session.current_player:
+        raise ValueError("No player is currently on the block for RTM.")
+
+    player = Player.objects.select_for_update().get(pk=session.current_player_id)
+    team = Team.objects.select_for_update().filter(
+        pk=team_id,
+        tournament_id=tournament_id,
+        registration_status=Team.RegistrationStatus.APPROVED,
+    ).first()
+    if not team:
+        raise ValueError("Selected RTM team is not an approved team in this tournament.")
+
+    settings_obj = session.tournament.settings
+    final_price = Decimal(session.current_bid) if session.current_bid > 0 else Decimal(player.base_price)
+
+    remaining_pool = get_remaining_eligible_pool(session.tournament, exclude_player_id=player.id)
+    calc = calculate_team_max_bid(
+        team=team,
+        settings_obj=settings_obj,
+        current_player=player,
+        remaining_pool=remaining_pool,
+        current_bid=final_price,
+        highest_bidder_id=None,
+        next_bid_amount=final_price,
+    )
+    if not calc["can_bid"]:
+        raise ValueError(f"RTM blocked by budget/squad validation: {calc['ineligible_reason']}")
+
+    player.auction_status = Player.AuctionStatus.SOLD
+    player.sold_to_team = team
+    player.sold_price = final_price
+    player.sold_at = timezone.now()
+    player.save(update_fields=["auction_status", "sold_to_team", "sold_price", "sold_at"])
+
+    TeamSquadEntry.objects.update_or_create(
+        player=player,
+        defaults={
+            "tournament": session.tournament,
+            "team": team,
+            "purchase_price": final_price,
+            "round_number": session.current_round,
+        },
+    )
+
+    team.recalculate_financials()
+
+    sold_payload = {
+        "player": _serialize_player(player),
+        "team": {
+            "id": team.id,
+            "name": team.name,
+            "short_name": team.short_name,
+            "logo": _abs_media(team.logo),
+            "primary_color": team.primary_color,
+            "remaining_purse": float(team.remaining_purse),
+            "players_purchased": team.players_purchased,
+        },
+        "final_price": float(final_price),
+        "is_rtm": True,
+        "timestamp": timezone.now().isoformat(),
+    }
+
+    session.current_player = None
+    session.highest_bidder = None
+    session.current_bid = Decimal("0.00")
+    session.current_bid_increment = Decimal("0.00")
+    session.timer_running = False
+    session.last_action_type = "SOLD"
+    session.last_action_payload = sold_payload
+    session.save()
+
+    AuctionEvent.objects.create(
+        session=session,
+        event_type=AuctionEvent.EventType.PLAYER_SOLD,
+        operator=operator,
+        player=player,
+        team=team,
+        previous_value={"auction_status": "ON_BLOCK"},
+        new_value={"sold_price": float(final_price), "team_id": team.id, "is_rtm": True},
+        note=f"RTM SOLD! {team.name} used Right To Match for {player.full_name} at {session.tournament.currency_symbol}{final_price:,.0f}.",
     )
     return broadcast_auction_state(tournament_id)
 

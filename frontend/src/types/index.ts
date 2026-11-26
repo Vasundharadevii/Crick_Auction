@@ -309,6 +309,8 @@ export interface AuctionState {
     timer_started_at: string | null;
     last_action_type: string;
     last_action_payload: Record<string, any>;
+    can_undo?: boolean;
+    can_redo?: boolean;
     updated_at: string;
   };
   current_player: AuctionPlayerSnapshot | null;
