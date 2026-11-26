@@ -5,8 +5,8 @@
 @layer base {
   html,
   body {
-    background-color: #f2eee5;
-    color: #1c2421;
+    background-color: #f4f7fb;
+    color: #0f172a;
     font-family: "Inter", system-ui, -apple-system, sans-serif;
     font-size: 15px;
     line-height: 1.55;
@@ -15,122 +15,136 @@
   input,
   select,
   textarea {
-    color: #1c2421;
+    color: #0f172a;
   }
 }
 
 @layer components {
+  /* Cohesive Site-Wide Surfaces (60% Clean White/Slate, 30% Royal Blue, 10% Tasteful Gold) */
   .surface-card {
-    background-color: #faf8f3;
-    border: 1px solid #dfd7c7;
-    box-shadow: 0 2px 6px rgba(28, 36, 33, 0.045), 0 1px 2px rgba(28, 36, 33, 0.03);
+    background-color: #ffffff;
+    border: 1px solid #dbe4f0;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.025);
   }
 
   .surface-elevated {
-    background-color: #fdfcf9;
-    border: 1px solid #d5cbb8;
-    box-shadow: 0 10px 28px rgba(28, 36, 33, 0.08);
+    background-color: #ffffff;
+    border: 1px solid #cbd7e8;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.07);
   }
 
   .surface-muted {
-    background-color: #eee8db;
-    border: 1px solid #ddd4c3;
+    background-color: #eef3fa;
+    border: 1px solid #d6e1f0;
   }
 
+  .surface-blue,
   .surface-sage {
-    background-color: #e7efe9;
-    border: 1px solid #c5d6cc;
+    background-color: #eff6ff;
+    border: 1px solid #bfdbfe;
   }
 
   .surface-gold {
-    background-color: #f6eedc;
-    border: 1px solid #e1d0ab;
+    background-color: #fef9eb;
+    border: 1px solid #f0d78c;
   }
 
   .field-input {
-    @apply w-full px-3.5 py-2.5 rounded-lg bg-[#fdfcf9] border border-[#cfc6b5] text-[#1c2421] text-[15px] transition placeholder:text-[#7c8580] focus:outline-none focus:border-[#1f4d3a] focus:ring-2 focus:ring-[#1f4d3a]/15;
+    @apply w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 text-slate-900 text-[15px] transition placeholder:text-slate-400 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15;
   }
 
   .field-label {
-    @apply block text-sm font-semibold text-[#2d3a35] mb-1.5;
+    @apply block text-sm font-semibold text-slate-700 mb-1.5;
   }
 
   .btn-primary {
-    @apply bg-[#1f4d3a] hover:bg-[#173c2d] text-[#fdfcf9] font-semibold shadow-sm transition disabled:opacity-45;
+    @apply bg-blue-700 hover:bg-blue-800 text-white font-semibold shadow-sm transition disabled:opacity-45;
   }
 
   .btn-gold {
-    @apply bg-[#b3822c] hover:bg-[#976c21] text-white font-semibold shadow-sm transition disabled:opacity-45;
+    @apply bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold shadow-sm transition disabled:opacity-45;
   }
 
   .btn-secondary {
-    @apply bg-[#faf8f3] hover:bg-[#efe9dc] border border-[#cfc6b5] text-[#26322d] font-semibold transition disabled:opacity-45;
+    @apply bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-semibold transition disabled:opacity-45;
   }
 
-  /* Premium Midnight-Blue Night Cricket Stadium Broadcast Styles (Live Auction Page ONLY) */
+  /* ========================================================================= */
+  /* LIVE AUCTION BROADCAST STYLES — Clearly Visible Blue + Gold Night Stadium */
+  /* ========================================================================= */
   .ipl-arena-root {
-    background-color: #040a18;
+    background-color: #0b1b3d;
     background-size: cover;
     background-position: center center;
     background-repeat: no-repeat;
   }
 
+  /* Lighter, balanced overlay so stadium architecture, floodlights & pitch remain clearly visible */
   .ipl-arena-overlay {
     background:
-      radial-gradient(ellipse 68% 42% at 50% 0%, rgba(37, 99, 235, 0.24), transparent 68%),
-      radial-gradient(ellipse 52% 46% at 50% 54%, rgba(56, 189, 248, 0.14), transparent 72%),
-      radial-gradient(ellipse 90% 45% at 50% 100%, rgba(4, 11, 28, 0.92), transparent 75%),
-      linear-gradient(180deg, rgba(4, 10, 24, 0.78) 0%, rgba(6, 16, 38, 0.56) 44%, rgba(4, 10, 24, 0.88) 100%);
+      radial-gradient(ellipse 60% 38% at 20% 0%, rgba(251, 191, 36, 0.16), transparent 65%),
+      radial-gradient(ellipse 60% 38% at 80% 0%, rgba(56, 189, 248, 0.18), transparent 65%),
+      radial-gradient(ellipse 42% 46% at 50% 48%, rgba(59, 130, 246, 0.18), transparent 72%),
+      linear-gradient(
+        180deg,
+        rgba(8, 20, 48, 0.66) 0%,
+        rgba(12, 30, 68, 0.24) 36%,
+        rgba(12, 30, 68, 0.26) 68%,
+        rgba(7, 17, 42, 0.78) 100%
+      );
   }
 
-  .ipl-glass-header {
-    background: linear-gradient(180deg, rgba(7, 17, 39, 0.92) 0%, rgba(9, 22, 50, 0.84) 100%);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border-bottom: 1px solid rgba(56, 189, 248, 0.22);
-    box-shadow: 0 8px 28px rgba(2, 6, 18, 0.45);
+  /* Clean borderless floating header that blends naturally into the stadium sky */
+  .ipl-header-clean {
+    background: linear-gradient(180deg, rgba(7, 18, 44, 0.72) 0%, rgba(7, 18, 44, 0) 100%);
   }
 
+  /* Translucent royal-navy frosted glass side panels (readable without blocking stadium) */
   .ipl-glass-panel {
-    background: linear-gradient(160deg, rgba(10, 24, 54, 0.84) 0%, rgba(6, 15, 35, 0.9) 100%);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
-    border: 1px solid rgba(96, 165, 250, 0.22);
+    background: linear-gradient(155deg, rgba(16, 38, 84, 0.74) 0%, rgba(10, 25, 58, 0.82) 100%);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(147, 197, 253, 0.28);
     box-shadow:
-      0 18px 42px rgba(2, 6, 18, 0.52),
-      inset 0 1px 0 rgba(186, 230, 253, 0.12);
+      0 16px 38px rgba(4, 12, 32, 0.36),
+      inset 0 1px 0 rgba(255, 255, 255, 0.14);
   }
 
   .ipl-bid-panel {
-    background: linear-gradient(145deg, rgba(15, 39, 88, 0.88) 0%, rgba(8, 22, 52, 0.94) 100%);
-    border: 1px solid rgba(56, 189, 248, 0.36);
+    background: linear-gradient(145deg, rgba(24, 58, 128, 0.78) 0%, rgba(14, 35, 82, 0.86) 100%);
+    border: 1px solid rgba(251, 191, 36, 0.42);
     box-shadow:
-      0 0 32px rgba(37, 99, 235, 0.22),
-      inset 0 1px 0 rgba(186, 230, 253, 0.22);
+      0 10px 28px rgba(15, 39, 94, 0.35),
+      inset 0 1px 0 rgba(254, 240, 138, 0.22);
   }
 
-  .ipl-hero-frame {
-    background: linear-gradient(175deg, rgba(14, 34, 76, 0.78) 0%, rgba(6, 16, 38, 0.92) 100%);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid rgba(56, 189, 248, 0.34);
-    box-shadow:
-      0 24px 56px rgba(2, 7, 20, 0.65),
-      0 0 44px rgba(37, 99, 235, 0.24),
-      inset 0 1px 0 rgba(186, 230, 253, 0.24);
+  .ipl-detail-tile {
+    background: rgba(15, 36, 80, 0.52);
+    border: 1px solid rgba(147, 197, 253, 0.2);
   }
 
-  @keyframes iplPortraitSway {
+  /* Soft stadium spotlight behind the central circular player frame */
+  .ipl-spotlight-halo {
+    background: radial-gradient(
+      circle,
+      rgba(251, 191, 36, 0.24) 0%,
+      rgba(59, 130, 246, 0.28) 38%,
+      rgba(37, 99, 235, 0.08) 64%,
+      transparent 76%
+    );
+  }
+
+  @keyframes iplPortraitFloat {
     0%,
     100% {
-      transform: translateX(-5px);
+      transform: translateX(-4px) translateY(0px);
     }
     50% {
-      transform: translateX(5px);
+      transform: translateX(4px) translateY(-3px);
     }
   }
 
-  @keyframes iplBorderShimmer {
+  @keyframes iplGoldBlueShimmer {
     0% {
       background-position: 0% 50%;
     }
@@ -142,49 +156,42 @@
     }
   }
 
-  .ipl-portrait-animated-frame {
-    padding: 3px;
-    border-radius: 1.15rem;
+  /* Circular Blue + Gold Animated Rim around Hero Player Photo */
+  .ipl-circle-frame {
+    padding: 5px;
+    border-radius: 9999px;
     background: linear-gradient(
-      115deg,
+      125deg,
       #1d4ed8 0%,
-      #38bdf8 26%,
-      #e0f2fe 50%,
-      #2563eb 74%,
-      #22d3ee 100%
+      #60a5fa 22%,
+      #fbbf24 48%,
+      #fde68a 56%,
+      #2563eb 78%,
+      #f59e0b 100%
     );
     background-size: 240% 240%;
     box-shadow:
-      0 0 36px rgba(37, 99, 235, 0.42),
-      0 0 18px rgba(56, 189, 248, 0.28),
-      0 18px 36px rgba(2, 6, 18, 0.65);
+      0 0 42px rgba(37, 99, 235, 0.48),
+      0 0 22px rgba(251, 191, 36, 0.34),
+      0 20px 44px rgba(4, 12, 32, 0.55);
     animation:
-      iplPortraitSway 4.2s ease-in-out infinite,
-      iplBorderShimmer 4.8s ease-in-out infinite;
+      iplPortraitFloat 4.6s ease-in-out infinite,
+      iplGoldBlueShimmer 5.2s ease-in-out infinite;
     will-change: transform, background-position;
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .ipl-portrait-animated-frame {
+    .ipl-circle-frame {
       animation: none;
     }
   }
 
-  .ipl-portrait-ring {
-    border: 1px solid rgba(186, 230, 253, 0.35);
-    box-shadow: inset 0 0 22px rgba(56, 189, 248, 0.16);
-  }
-
-  .ipl-detail-tile {
-    background: rgba(13, 30, 66, 0.66);
-    border: 1px solid rgba(96, 165, 250, 0.16);
-  }
-
-  .ipl-team-dock {
-    background: linear-gradient(180deg, rgba(6, 15, 36, 0.9) 0%, rgba(4, 10, 24, 0.96) 100%);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
-    border-top: 1px solid rgba(56, 189, 248, 0.22);
+  /* Single Clean Professional Footer */
+  .ipl-single-footer {
+    background: linear-gradient(180deg, rgba(11, 27, 64, 0.78) 0%, rgba(8, 20, 48, 0.92) 100%);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-top: 1px solid rgba(251, 191, 36, 0.28);
   }
 
   .ipl-scrollbar::-webkit-scrollbar {
@@ -192,14 +199,14 @@
     width: 5px;
   }
   .ipl-scrollbar::-webkit-scrollbar-track {
-    background: rgba(10, 22, 48, 0.6);
+    background: rgba(15, 36, 80, 0.45);
   }
   .ipl-scrollbar::-webkit-scrollbar-thumb {
-    background: rgba(56, 189, 248, 0.35);
+    background: rgba(147, 197, 253, 0.4);
     border-radius: 999px;
   }
   .ipl-scrollbar::-webkit-scrollbar-thumb:hover {
-    background: rgba(56, 189, 248, 0.6);
+    background: rgba(251, 191, 36, 0.65);
   }
 }
 
@@ -208,12 +215,12 @@
   height: 7px;
 }
 ::-webkit-scrollbar-track {
-  background: #eae4d6;
+  background: #e9eff7;
 }
 ::-webkit-scrollbar-thumb {
-  background: #c1b7a4;
+  background: #b6c5dc;
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #9f947f;
+  background: #8aa2c6;
 }

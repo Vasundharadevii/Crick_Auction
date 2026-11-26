@@ -59,10 +59,10 @@ export const DashboardPage: React.FC = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-7">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="font-display text-3xl font-extrabold text-[#1c2421]">
+            <h1 className="font-display text-3xl font-extrabold text-slate-900">
               {data?.is_platform_admin ? "Admin Dashboard" : "Organizer Dashboard"}
             </h1>
-            <p className="text-sm text-[#5e574b] mt-1">
+            <p className="text-sm text-slate-600 mt-1">
               Manage your tournaments, configure pricing rules, and conduct live auctions.
             </p>
           </div>
@@ -87,8 +87,8 @@ export const DashboardPage: React.FC = () => {
             {/* Platform Admin Approval Queue (Admin Only) */}
             {data.is_platform_admin && data.pending_approval_tournaments.length > 0 && (
               <div className="surface-gold rounded-2xl p-5 space-y-3">
-                <div className="flex items-center gap-2 text-[#6b4c14]">
-                  <ShieldAlert className="w-5 h-5 text-[#9a6f1f]" />
+                <div className="flex items-center gap-2 text-amber-900">
+                  <ShieldAlert className="w-5 h-5 text-amber-700" />
                   <h2 className="font-display text-lg font-bold">
                     Pending Tournament Approvals ({data.pending_approval_tournaments.length})
                   </h2>
@@ -97,13 +97,13 @@ export const DashboardPage: React.FC = () => {
                   {data.pending_approval_tournaments.map((t) => (
                     <div
                       key={t.id}
-                      className="p-4 rounded-xl bg-[#fdfcf9] border border-[#e1d0ab] flex flex-wrap items-center justify-between gap-3"
+                      className="p-4 rounded-xl bg-white border border-amber-200 flex flex-wrap items-center justify-between gap-3"
                     >
                       <div>
-                        <div className="font-display text-lg font-bold text-[#1c2421]">
+                        <div className="font-display text-lg font-bold text-slate-900">
                           {t.name}
                         </div>
-                        <div className="text-xs text-[#615a4d]">
+                        <div className="text-xs text-slate-500">
                           {t.season} • Organizer: {t.organizer_name || "Organizer"} (
                           {t.organizer_email || t.organizer_phone || "—"})
                         </div>
@@ -131,13 +131,13 @@ export const DashboardPage: React.FC = () => {
             {/* Simple, Relevant Tournaments List (No unnecessary combined player totals) */}
             <div>
               <div className="flex items-center justify-between mb-4">
-                <h2 className="font-display text-xl font-bold text-[#1c2421]">
+                <h2 className="font-display text-xl font-bold text-slate-900">
                   Your Tournaments ({data.recent_tournaments.length})
                 </h2>
               </div>
 
               {data.recent_tournaments.length === 0 ? (
-                <div className="surface-card rounded-2xl p-10 text-center text-[#5c564b]">
+                <div className="surface-card rounded-2xl p-10 text-center text-slate-600">
                   No tournaments created yet. Click <strong>Create Tournament</strong> to begin.
                 </div>
               ) : (
@@ -147,26 +147,26 @@ export const DashboardPage: React.FC = () => {
                     return (
                       <div
                         key={t.id}
-                        className="surface-card rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:border-[#b7c9be] transition"
+                        className="surface-card rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:border-blue-300 transition"
                       >
                         <div className="flex items-center gap-4">
                           <div className="w-14 h-14 rounded-xl surface-muted flex items-center justify-center overflow-hidden shrink-0">
                             {logo ? (
                               <img src={logo} alt={t.name} className="w-full h-full object-cover" />
                             ) : (
-                              <Trophy className="w-6 h-6 text-[#1f4d3a]" />
+                              <Trophy className="w-6 h-6 text-blue-700" />
                             )}
                           </div>
                           <div>
                             <div className="flex flex-wrap items-center gap-2">
-                              <h3 className="font-display text-xl font-bold text-[#1c2421]">
+                              <h3 className="font-display text-xl font-bold text-slate-900">
                                 {t.name}
                               </h3>
-                              <span className="px-2.5 py-0.5 rounded-full bg-[#eee8db] text-[#4c453a] border border-[#d8cebc] text-xs font-semibold">
+                              <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-xs font-semibold">
                                 {t.status.replace("_", " ")}
                               </span>
                               {t.approval_status === "PENDING_APPROVAL" && (
-                                <span className="px-2.5 py-0.5 rounded-full surface-gold text-[#735116] text-xs font-semibold">
+                                <span className="px-2.5 py-0.5 rounded-full surface-gold text-amber-800 text-xs font-semibold">
                                   Pending Admin Approval
                                 </span>
                               )}
@@ -176,33 +176,33 @@ export const DashboardPage: React.FC = () => {
                                 </span>
                               )}
                             </div>
-                            <div className="text-sm text-[#5a5347] mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <div className="text-sm text-slate-600 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                               <span>{t.season}</span>
-                              <span className="text-[#c8beaa]">•</span>
+                              <span className="text-slate-300">•</span>
                               <span>
                                 Teams:{" "}
-                                <strong className="text-[#1c2421]">
+                                <strong className="text-slate-900">
                                   {t.stats?.approved_teams ?? 0}
                                 </strong>
                               </span>
-                              <span className="text-[#c8beaa]">•</span>
+                              <span className="text-slate-300">•</span>
                               <span>
                                 Base Price:{" "}
-                                <strong className="text-[#1f4d3a]">
+                                <strong className="text-blue-700">
                                   {formatCurrency(t.settings?.default_base_price, t.currency_symbol)}
                                 </strong>
                               </span>
-                              <span className="text-[#c8beaa]">•</span>
+                              <span className="text-slate-300">•</span>
                               <span>
                                 Bid Increment:{" "}
-                                <strong className="text-[#8c6520]">
+                                <strong className="text-amber-700">
                                   {formatCurrency(t.settings?.min_bid_increment, t.currency_symbol)}
                                 </strong>
                               </span>
-                              <span className="text-[#c8beaa]">•</span>
+                              <span className="text-slate-300">•</span>
                               <span>
                                 Purse:{" "}
-                                <strong className="text-[#1c2421]">
+                                <strong className="text-slate-900">
                                   {formatCurrency(t.settings?.team_purse, t.currency_symbol)}
                                 </strong>
                               </span>
@@ -215,7 +215,7 @@ export const DashboardPage: React.FC = () => {
                             to={`/dashboard/tournaments/${t.id}`}
                             className="px-4 py-2 rounded-lg btn-secondary text-sm inline-flex items-center gap-1.5"
                           >
-                            <Settings className="w-4 h-4 text-[#1f4d3a]" /> Manage
+                            <Settings className="w-4 h-4 text-blue-700" /> Manage
                           </Link>
                           <Link
                             to={`/auction/${t.id}`}

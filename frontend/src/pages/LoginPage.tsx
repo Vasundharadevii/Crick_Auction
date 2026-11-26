@@ -49,18 +49,18 @@ export const LoginPage: React.FC = () => {
       <div className="max-w-md mx-auto px-4 py-12">
         <div className="surface-elevated rounded-2xl p-7">
           <div className="text-center mb-6">
-            <div className="w-12 h-12 rounded-xl bg-[#1f4d3a] flex items-center justify-center mx-auto shadow-sm ring-1 ring-[#c89a45]/40">
-              <Trophy className="w-6 h-6 text-[#e6c276]" />
+            <div className="w-12 h-12 rounded-xl bg-blue-700 flex items-center justify-center mx-auto shadow-sm ring-1 ring-amber-400/50">
+              <Trophy className="w-6 h-6 text-amber-300" />
             </div>
-            <h1 className="font-display text-2xl font-bold text-[#1c2421] mt-3">
+            <h1 className="font-display text-2xl font-bold text-slate-900 mt-3">
               {mode === "login" ? "Sign In to CricBid" : "Create Organizer Account"}
             </h1>
-            <p className="text-sm text-[#615a4d] mt-1">
+            <p className="text-sm text-slate-500 mt-1">
               Manage tournaments, approve registrations, and conduct live auctions.
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-1 bg-[#eae4d6] p-1 rounded-xl mb-5 border border-[#dbd2c0]">
+          <div className="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl mb-5 border border-slate-200">
             <button
               type="button"
               onClick={() => {
@@ -69,8 +69,8 @@ export const LoginPage: React.FC = () => {
               }}
               className={`py-2 rounded-lg text-sm font-semibold transition ${
                 mode === "login"
-                  ? "bg-[#fdfcf9] text-[#173c2d] shadow-xs"
-                  : "text-[#5a5346] hover:text-[#1c2421]"
+                  ? "bg-white text-blue-800 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
               }`}
             >
               Sign In
@@ -83,8 +83,8 @@ export const LoginPage: React.FC = () => {
               }}
               className={`py-2 rounded-lg text-sm font-semibold transition ${
                 mode === "register"
-                  ? "bg-[#fdfcf9] text-[#173c2d] shadow-xs"
-                  : "text-[#5a5346] hover:text-[#1c2421]"
+                  ? "bg-white text-blue-800 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
               }`}
             >
               Register
@@ -147,7 +147,7 @@ export const LoginPage: React.FC = () => {
                   onChange={(e) => setEmail(e.target.value)}
                   className="field-input"
                 />
-                <p className="text-xs text-[#615a4d] mt-1.5">
+                <p className="text-xs text-slate-500 mt-1.5">
                   One Tournament Organizer account lets you create tournaments, manage teams &
                   players, and operate the live auction.
                 </p>

@@ -61,11 +61,11 @@ export const TournamentPublicPage: React.FC = () => {
               {logo ? (
                 <img src={logo} alt={tournament.name} className="w-full h-full object-cover" />
               ) : (
-                <Trophy className="w-8 h-8 text-teal-700" />
+                <Trophy className="w-8 h-8 text-blue-700" />
               )}
             </div>
             <div>
-              <span className="px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 text-xs font-semibold">
+              <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200 text-xs font-semibold">
                 {tournament.season}
               </span>
               <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">
@@ -80,7 +80,7 @@ export const TournamentPublicPage: React.FC = () => {
           <div className="flex flex-wrap gap-2.5">
             <Link
               to={`/auction/${tournament.id}`}
-              className="px-4 py-2.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-semibold text-sm inline-flex items-center gap-1.5"
+              className="px-4 py-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-semibold text-sm inline-flex items-center gap-1.5"
             >
               <Gavel className="w-4 h-4" /> Open Live Auction
             </Link>
@@ -88,7 +88,7 @@ export const TournamentPublicPage: React.FC = () => {
               to={`/register/team/${tournament.team_registration_token}`}
               className="px-4 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold inline-flex items-center gap-1.5"
             >
-              <Shield className="w-4 h-4 text-teal-700" /> Register Team
+              <Shield className="w-4 h-4 text-blue-700" /> Register Team
             </Link>
             <Link
               to={`/register/player/${tournament.player_registration_token}`}
@@ -113,7 +113,7 @@ export const TournamentPublicPage: React.FC = () => {
               onClick={() => setTab(key)}
               className={`px-4 py-2 rounded-lg text-sm font-semibold inline-flex items-center gap-2 transition ${
                 tab === key
-                  ? "bg-teal-700 text-white"
+                  ? "bg-blue-700 text-white"
                   : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
               }`}
             >
@@ -135,7 +135,7 @@ export const TournamentPublicPage: React.FC = () => {
                   <Link
                     key={t.id}
                     to={`/teams/${t.id}`}
-                    className="surface-card rounded-2xl p-5 hover:border-teal-300 transition group"
+                    className="surface-card rounded-2xl p-5 hover:border-blue-300 transition group"
                   >
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-3">
@@ -143,15 +143,15 @@ export const TournamentPublicPage: React.FC = () => {
                           {tLogo ? (
                             <img src={tLogo} alt={t.short_name} className="w-full h-full object-cover" />
                           ) : (
-                            <span className="font-display font-bold text-teal-800">
+                            <span className="font-display font-bold text-blue-800">
                               {t.short_name}
                             </span>
                           )}
                         </div>
                         <div>
-                          <h3 className="font-display text-lg font-bold text-slate-900 group-hover:text-teal-700 transition">
+                          <h3 className="font-display text-lg font-bold text-slate-900 group-hover:text-blue-700 transition">
                             {t.name}{" "}
-                            <span className="text-xs font-semibold text-teal-700">
+                            <span className="text-xs font-semibold text-blue-700">
                               ({t.short_name})
                             </span>
                           </h3>
@@ -160,7 +160,7 @@ export const TournamentPublicPage: React.FC = () => {
                           </p>
                         </div>
                       </div>
-                      <ExternalLink className="w-4 h-4 text-slate-400 group-hover:text-teal-700" />
+                      <ExternalLink className="w-4 h-4 text-slate-400 group-hover:text-blue-700" />
                     </div>
 
                     <div className="mt-4 grid grid-cols-3 gap-2 text-center bg-slate-50 border border-slate-200/80 rounded-xl p-2.5 text-xs">
@@ -210,13 +210,13 @@ export const TournamentPublicPage: React.FC = () => {
                             className="w-full h-full object-cover object-top"
                           />
                         ) : (
-                          <div className="w-full h-full flex items-center justify-center font-display font-bold text-teal-800">
+                          <div className="w-full h-full flex items-center justify-center font-display font-bold text-blue-800">
                             {p.full_name[0]}
                           </div>
                         )}
                       </div>
                       <div className="min-w-0">
-                        <div className="text-xs font-mono text-teal-700">{p.player_code}</div>
+                        <div className="text-xs font-mono text-blue-700">{p.player_code}</div>
                         <h4 className="font-display font-bold text-slate-900 truncate">
                           {p.full_name}
                         </h4>
@@ -271,7 +271,7 @@ export const TournamentPublicPage: React.FC = () => {
                     soldPlayers.map((p) => (
                       <tr key={p.id} className="hover:bg-slate-50/70">
                         <td className="px-4 py-3 font-semibold text-slate-900">
-                          <span className="text-teal-700 font-mono text-xs mr-2">
+                          <span className="text-blue-700 font-mono text-xs mr-2">
                             {p.player_code}
                           </span>
                           {p.full_name}

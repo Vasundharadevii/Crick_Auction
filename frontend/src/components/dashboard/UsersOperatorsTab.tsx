@@ -104,7 +104,7 @@ export const UsersOperatorsTab: React.FC<Props> = ({ tournament }) => {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <div className="surface-card rounded-2xl p-6 space-y-4">
-        <div className="flex items-center gap-2 text-teal-700">
+        <div className="flex items-center gap-2 text-blue-700">
           <ShieldCheck className="w-5 h-5" />
           <h3 className="font-display text-lg font-bold text-slate-900">
             Assigned Tournament Organizers
@@ -122,7 +122,7 @@ export const UsersOperatorsTab: React.FC<Props> = ({ tournament }) => {
               <div>
                 <div className="font-semibold text-slate-900 text-sm">
                   {p.user_full_name}{" "}
-                  <span className="text-xs text-teal-700 font-mono">@{p.username}</span>
+                  <span className="text-xs text-blue-700 font-mono">@{p.username}</span>
                 </div>
                 <div className="text-xs text-slate-500">{p.user_email}</div>
               </div>
@@ -154,7 +154,7 @@ export const UsersOperatorsTab: React.FC<Props> = ({ tournament }) => {
           </select>
           <button
             type="submit"
-            className="px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-semibold text-sm"
+            className="px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-semibold text-sm"
           >
             Assign
           </button>
@@ -162,7 +162,7 @@ export const UsersOperatorsTab: React.FC<Props> = ({ tournament }) => {
       </div>
 
       <form onSubmit={handleCreateUser} className="surface-card rounded-2xl p-6 space-y-3.5">
-        <div className="flex items-center gap-2 text-teal-700">
+        <div className="flex items-center gap-2 text-blue-700">
           <UserPlus className="w-5 h-5" />
           <h3 className="font-display text-lg font-bold text-slate-900">
             Add Co-Organizer Account
@@ -204,13 +204,13 @@ export const UsersOperatorsTab: React.FC<Props> = ({ tournament }) => {
             value={newUser.password}
             onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
           />
-          <div className="px-3.5 py-2.5 rounded-lg surface-muted text-sm font-semibold text-[#1f4d3a] flex items-center">
+          <div className="px-3.5 py-2.5 rounded-lg surface-muted text-sm font-semibold text-blue-700 flex items-center">
             Tournament Organizer (Full Auction Access)
           </div>
         </div>
         <button
           type="submit"
-          className="w-full py-2.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-semibold text-sm"
+          className="w-full py-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-semibold text-sm"
         >
           Create & Assign to Tournament
         </button>

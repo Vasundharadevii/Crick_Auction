@@ -23,36 +23,42 @@ export const ConfirmModal: React.FC<Props> = ({
   if (!open) return null;
 
   const btnColors = {
-    danger: "bg-red-600 hover:bg-red-700 text-white",
-    gold: "bg-[#b3822c] hover:bg-[#976c21] text-white",
-    primary: "bg-[#1f4d3a] hover:bg-[#173c2d] text-[#fdfcf9]",
+    danger: "bg-rose-600 hover:bg-rose-700 text-white",
+    gold: "bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold",
+    primary: "bg-blue-700 hover:bg-blue-800 text-white",
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0e1a16]/55 backdrop-blur-sm p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
       <div className="surface-elevated rounded-2xl max-w-md w-full p-6">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl surface-gold flex items-center justify-center shrink-0">
-              <AlertTriangle className="w-5 h-5 text-[#9a6f1f]" />
+              <AlertTriangle className="w-5 h-5 text-amber-700" />
             </div>
-            <h3 className="font-display text-lg font-bold text-[#1c2421]">{title}</h3>
+            <h3 className="font-display text-lg font-bold text-slate-900">{title}</h3>
           </div>
           <button
             type="button"
             onClick={onCancel}
-            className="text-[#787062] hover:text-[#1c2421] transition p-1 rounded-lg hover:bg-[#ebe5d8]"
+            className="text-slate-400 hover:text-slate-700 transition p-1 rounded-lg hover:bg-slate-100"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <p className="mt-4 text-sm text-[#4f5853] leading-relaxed">{message}</p>
+        <p className="mt-4 text-sm text-slate-600 leading-relaxed">{message}</p>
 
         <div className="mt-6 flex items-center justify-between gap-3">
-          <span className="text-[11px] text-[#7a7366]">
-            Press <kbd className="px-1 py-0.5 rounded bg-[#eee8db] border border-[#d6ccb8] font-mono">Enter</kbd> or{" "}
-            <kbd className="px-1 py-0.5 rounded bg-[#eee8db] border border-[#d6ccb8] font-mono">Esc</kbd>
+          <span className="text-[11px] text-slate-500">
+            Press{" "}
+            <kbd className="px-1 py-0.5 rounded bg-slate-100 border border-slate-300 font-mono">
+              Enter
+            </kbd>{" "}
+            or{" "}
+            <kbd className="px-1 py-0.5 rounded bg-slate-100 border border-slate-300 font-mono">
+              Esc
+            </kbd>
           </span>
           <div className="flex items-center gap-2.5">
             <button

@@ -314,7 +314,7 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
           >
             <Download className="w-3.5 h-3.5" /> CSV Template
           </a>
-          <label className="px-3 py-2 rounded-lg surface-sage hover:bg-[#d8e6de] text-xs font-semibold text-[#173c2d] inline-flex items-center gap-1.5 cursor-pointer">
+          <label className="px-3 py-2 rounded-lg surface-blue hover:bg-blue-100 text-xs font-semibold text-blue-800 inline-flex items-center gap-1.5 cursor-pointer">
             <FileSpreadsheet className="w-3.5 h-3.5" /> Bulk Import
             <input
               type="file"
@@ -333,7 +333,7 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
       </div>
 
       {importMsg && (
-        <div className="p-3 rounded-xl surface-sage text-sm text-[#173c2d]">{importMsg}</div>
+        <div className="p-3 rounded-xl surface-blue text-sm text-blue-800">{importMsg}</div>
       )}
 
       {/* Add / Edit Player Modal (Crop Enabled during Editing + Star/Gold/Silver Category) */}
@@ -343,14 +343,14 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
             onSubmit={handleSave}
             className="surface-elevated rounded-2xl max-w-2xl w-full p-6 space-y-4 my-auto"
           >
-            <div className="flex items-center justify-between pb-3 border-b border-[#dfd7c7]">
-              <h3 className="font-display text-xl font-bold text-[#1c2421]">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+              <h3 className="font-display text-xl font-bold text-slate-900">
                 {editingPlayer ? `Edit Player — ${editingPlayer.full_name}` : "Add Player Manually"}
               </h3>
               <button
                 type="button"
                 onClick={closeModal}
-                className="p-1.5 rounded-lg hover:bg-[#eee8db] text-[#5d564b]"
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -364,7 +364,7 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
 
             {/* Player Photo + Crop during Editing */}
             <div className="flex flex-wrap items-center gap-4">
-              <div className="w-20 aspect-[3/4] rounded-xl surface-muted border border-[#cfc6b5] flex items-center justify-center overflow-hidden shrink-0">
+              <div className="w-20 aspect-[3/4] rounded-xl surface-muted border border-slate-300 flex items-center justify-center overflow-hidden shrink-0">
                 {photoPreview ? (
                   <img
                     src={photoPreview}
@@ -372,11 +372,11 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
                     className="w-full h-full object-cover object-top"
                   />
                 ) : (
-                  <span className="text-xs font-semibold text-[#857d6e]">Photo *</span>
+                  <span className="text-xs font-semibold text-slate-400">Photo *</span>
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg surface-sage hover:bg-[#d8e6de] text-sm font-semibold text-[#173c2d] cursor-pointer">
+                <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg surface-blue hover:bg-blue-100 text-sm font-semibold text-blue-800 cursor-pointer">
                   {editingPlayer ? <Crop className="w-4 h-4" /> : <Upload className="w-4 h-4" />}
                   {editingPlayer
                     ? "Upload & Crop New Photo"
@@ -562,17 +562,17 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
                   }
                   className="field-input disabled:opacity-60"
                 />
-                <p className="text-[11px] text-[#615a4d] mt-0.5">
+                <p className="text-[11px] text-slate-500 mt-0.5">
                   Auto-filled from category (editable by organizer).
                 </p>
               </div>
               <div className="flex items-end pb-2">
-                <label className="inline-flex items-center gap-2 text-sm text-[#2d3a35] cursor-pointer">
+                <label className="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={form.is_overseas}
                     onChange={(e) => setForm({ ...form, is_overseas: e.target.checked })}
-                    className="rounded accent-[#1f4d3a]"
+                    className="rounded accent-blue-700"
                   />
                   Overseas Player
                 </label>
@@ -603,7 +603,7 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
       <div className="surface-card rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
-            <thead className="bg-[#eee8db] border-b border-[#dfd7c7] text-xs uppercase text-[#4d463a] font-semibold">
+            <thead className="bg-slate-100 border-b border-slate-200 text-xs uppercase text-slate-600 font-semibold">
               <tr>
                 <th className="px-4 py-3.5">Player</th>
                 <th className="px-4 py-3.5">Category & Role</th>
@@ -613,10 +613,10 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
                 <th className="px-4 py-3.5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#e3dbcc]">
+            <tbody className="divide-y divide-slate-200">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-[#615a4d]">
+                  <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
                     No players found.
                   </td>
                 </tr>
@@ -626,7 +626,7 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
                   const ssUrl = resolveMediaUrl(p.payment_screenshot);
                   const tierInfo = TIER_BADGE[p.category_tier || "SILVER"] || TIER_BADGE.SILVER;
                   return (
-                    <tr key={p.id} className="hover:bg-[#f4efe4]/70">
+                    <tr key={p.id} className="hover:bg-slate-50">
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-3">
                           <div className="w-10 h-12 rounded-lg surface-muted overflow-hidden shrink-0">
@@ -637,19 +637,19 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
                                 className="w-full h-full object-cover object-top"
                               />
                             ) : (
-                              <div className="w-full h-full flex items-center justify-center text-xs font-bold text-[#1f4d3a]">
+                              <div className="w-full h-full flex items-center justify-center text-xs font-bold text-blue-700">
                                 {p.full_name[0]}
                               </div>
                             )}
                           </div>
                           <div>
-                            <div className="font-bold text-[#1c2421]">
-                              <span className="font-mono text-xs text-[#1f4d3a] mr-1.5">
+                            <div className="font-bold text-slate-900">
+                              <span className="font-mono text-xs text-blue-700 mr-1.5">
                                 {p.player_code}
                               </span>
                               {p.full_name}
                             </div>
-                            <div className="text-xs text-[#615a4d]">
+                            <div className="text-xs text-slate-500">
                               Age {p.age} • {p.city || "—"} • {p.phone}
                             </div>
                           </div>
@@ -661,10 +661,10 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
                         >
                           {tierInfo.label}
                         </span>
-                        <div className="font-semibold text-[#1c2421]">{p.role_display}</div>
-                        <div className="text-xs text-[#615a4d]">{p.batting_style_display}</div>
+                        <div className="font-semibold text-slate-900">{p.role_display}</div>
+                        <div className="text-xs text-slate-500">{p.batting_style_display}</div>
                       </td>
-                      <td className="px-4 py-3 font-bold text-[#1c2421]">
+                      <td className="px-4 py-3 font-bold text-slate-900">
                         {formatCurrency(p.base_price, sym)}
                       </td>
                       <td className="px-4 py-3 space-y-1.5">
@@ -684,8 +684,8 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
                             className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
                               p.payment_status === "PAID" ||
                               p.payment_status === "MANUALLY_VERIFIED"
-                                ? "surface-sage text-[#173c2d]"
-                                : "surface-gold text-[#735116]"
+                                ? "surface-blue text-blue-800"
+                                : "surface-gold text-amber-800"
                             }`}
                           >
                             Pay: {p.payment_status}
@@ -693,11 +693,11 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
                           {p.payment_transaction_id ? (
-                            <span className="text-xs font-mono text-[#1c2421] bg-[#eee8db] px-2 py-0.5 rounded border border-[#d8cebc]">
+                            <span className="text-xs font-mono text-slate-900 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
                               Txn: {p.payment_transaction_id}
                             </span>
                           ) : (
-                            <span className="text-xs text-[#857d6e]">No Txn ID</span>
+                            <span className="text-xs text-slate-400">No Txn ID</span>
                           )}
                           {ssUrl && (
                             <button
@@ -708,7 +708,7 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
                                   title: `${p.full_name} — Payment Proof (${p.payment_transaction_id || "N/A"})`,
                                 })
                               }
-                              className="inline-flex items-center gap-1 text-xs font-semibold text-[#1f4d3a] hover:underline"
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline"
                             >
                               <ImageIcon className="w-3.5 h-3.5" /> Screenshot
                             </button>
@@ -722,13 +722,13 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
                               ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                               : p.auction_status === "UNSOLD"
                               ? "bg-red-50 text-red-700 border border-red-200"
-                              : "bg-[#eee8db] text-[#4d463a] border border-[#d8cebc]"
+                              : "bg-slate-100 text-slate-600 border border-slate-200"
                           }`}
                         >
                           {p.auction_status}
                         </span>
                         {p.sold_to_team_name && (
-                          <div className="text-xs text-[#1f4d3a] font-semibold mt-1">
+                          <div className="text-xs text-blue-700 font-semibold mt-1">
                             {p.sold_to_team_name} ({formatCurrency(p.sold_price, sym)})
                           </div>
                         )}
@@ -795,19 +795,19 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
             className="surface-elevated rounded-2xl max-w-2xl w-full p-4 space-y-3"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-[#dfd7c7] pb-2">
-              <h4 className="font-display text-base font-bold text-[#1c2421]">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+              <h4 className="font-display text-base font-bold text-slate-900">
                 {screenshotModal.title}
               </h4>
               <button
                 type="button"
                 onClick={() => setScreenshotModal(null)}
-                className="p-1.5 rounded-lg hover:bg-[#eee8db] text-[#5d564b]"
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="max-h-[75vh] overflow-auto flex justify-center bg-[#f2eee5] rounded-xl p-2">
+            <div className="max-h-[75vh] overflow-auto flex justify-center bg-[#f4f7fb] rounded-xl p-2">
               <img
                 src={screenshotModal.url}
                 alt="Payment proof"

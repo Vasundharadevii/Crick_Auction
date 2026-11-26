@@ -46,7 +46,7 @@ export const TeamProfilePage: React.FC = () => {
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-6">
         <Link
           to={`/tournaments/${team.tournament}`}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-teal-700 hover:text-teal-800"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-blue-700 hover:text-blue-800"
         >
           <ArrowLeft className="w-4 h-4" /> Back to {team.tournament_name || "Tournament"}
         </Link>
@@ -57,7 +57,7 @@ export const TeamProfilePage: React.FC = () => {
               {logo ? (
                 <img src={logo} alt={team.short_name} className="w-full h-full object-cover rounded-full" />
               ) : (
-                <span className="font-display text-2xl font-bold text-teal-800">
+                <span className="font-display text-2xl font-bold text-blue-800">
                   {team.short_name}
                 </span>
               )}
@@ -65,17 +65,17 @@ export const TeamProfilePage: React.FC = () => {
             <div>
               <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900">
                 {team.name}{" "}
-                <span className="text-lg text-teal-700">({team.short_name})</span>
+                <span className="text-lg text-blue-700">({team.short_name})</span>
               </h1>
               <div className="flex flex-wrap gap-4 text-sm text-slate-500 mt-1.5">
                 {team.owner_name && (
                   <span className="inline-flex items-center gap-1">
-                    <User className="w-4 h-4 text-teal-700" /> Owner: {team.owner_name}
+                    <User className="w-4 h-4 text-blue-700" /> Owner: {team.owner_name}
                   </span>
                 )}
                 {team.city && (
                   <span className="inline-flex items-center gap-1">
-                    <MapPin className="w-4 h-4 text-teal-700" /> {team.city}
+                    <MapPin className="w-4 h-4 text-blue-700" /> {team.city}
                   </span>
                 )}
               </div>
@@ -85,7 +85,7 @@ export const TeamProfilePage: React.FC = () => {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 w-full md:w-auto">
             <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-center">
               <div className="text-xs text-slate-500 flex items-center justify-center gap-1">
-                <Wallet className="w-3.5 h-3.5 text-teal-700" /> Purse
+                <Wallet className="w-3.5 h-3.5 text-blue-700" /> Purse
               </div>
               <div className="font-display text-base font-bold text-slate-900 mt-0.5">
                 {formatCurrency(team.total_purse, sym)}
@@ -105,9 +105,9 @@ export const TeamProfilePage: React.FC = () => {
             </div>
             <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-center">
               <div className="text-xs text-slate-500 flex items-center justify-center gap-1">
-                <Users className="w-3.5 h-3.5 text-teal-700" /> Squad
+                <Users className="w-3.5 h-3.5 text-blue-700" /> Squad
               </div>
-              <div className="font-display text-base font-bold text-teal-800 mt-0.5">
+              <div className="font-display text-base font-bold text-blue-800 mt-0.5">
                 {team.players_purchased}/{team.squad_size_target}
               </div>
             </div>
@@ -141,7 +141,7 @@ export const TeamProfilePage: React.FC = () => {
                   team.squad.map((p) => (
                     <tr key={p.id} className="hover:bg-slate-50/70">
                       <td className="px-4 py-3 font-semibold text-slate-900">
-                        <span className="font-mono text-xs text-teal-700 mr-2">
+                        <span className="font-mono text-xs text-blue-700 mr-2">
                           {p.player_code}
                         </span>
                         {p.full_name}

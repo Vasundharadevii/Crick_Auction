@@ -43,7 +43,7 @@ export const ReportsTab: React.FC<Props> = ({ tournament }) => {
             rel="noreferrer"
             className="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5"
           >
-            <Download className="w-3.5 h-3.5 text-teal-700" /> Export CSV
+            <Download className="w-3.5 h-3.5 text-blue-700" /> Export CSV
           </a>
           <a
             href={resolveApiUrl(`/tournaments/${tournament.id}/report/excel/`)}
@@ -112,7 +112,7 @@ export const ReportsTab: React.FC<Props> = ({ tournament }) => {
 
         <div className="surface-card rounded-2xl p-4">
           <div className="text-xs font-semibold uppercase text-slate-500 flex items-center gap-1">
-            <TrendingUp className="w-3.5 h-3.5 text-teal-700" /> Role Breakdown
+            <TrendingUp className="w-3.5 h-3.5 text-blue-700" /> Role Breakdown
           </div>
           <div className="mt-1 space-y-0.5 text-xs">
             {role_summary.length === 0 ? (
@@ -139,7 +139,7 @@ export const ReportsTab: React.FC<Props> = ({ tournament }) => {
               <div>
                 <h4 className="font-display text-lg font-bold text-slate-900">
                   {t.team_name}{" "}
-                  <span className="text-sm text-teal-700">({t.short_name})</span>
+                  <span className="text-sm text-blue-700">({t.short_name})</span>
                 </h4>
                 <div className="text-xs text-slate-500">
                   Bought: <strong className="text-slate-900">{t.players_purchased}</strong> /{" "}

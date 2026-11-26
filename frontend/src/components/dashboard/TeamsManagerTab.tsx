@@ -171,7 +171,7 @@ export const TeamsManagerTab: React.FC<Props> = ({ tournament, teams, onRefresh 
 
         <button
           onClick={openAddForm}
-          className="px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-semibold text-sm inline-flex items-center gap-1.5 transition"
+          className="px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-semibold text-sm inline-flex items-center gap-1.5 transition"
         >
           <Plus className="w-4 h-4" /> Add Team
         </button>
@@ -209,12 +209,12 @@ export const TeamsManagerTab: React.FC<Props> = ({ tournament, teams, onRefresh 
                 {logoPreview ? (
                   <img src={logoPreview} alt="Logo" className="w-full h-full object-cover" />
                 ) : (
-                  <span className="font-display font-bold text-teal-800 text-sm">
+                  <span className="font-display font-bold text-blue-800 text-sm">
                     {form.short_name || "LOGO"}
                   </span>
                 )}
               </div>
-              <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-teal-50 hover:bg-teal-100 border border-teal-200 text-sm font-semibold text-teal-800 cursor-pointer">
+              <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-sm font-semibold text-blue-800 cursor-pointer">
                 {logoPreview ? <Crop className="w-4 h-4" /> : <Upload className="w-4 h-4" />}
                 {logoPreview ? "Change & Crop Logo" : "Upload & Crop Logo *"}
                 <input
@@ -327,7 +327,7 @@ export const TeamsManagerTab: React.FC<Props> = ({ tournament, teams, onRefresh 
               <button
                 type="submit"
                 disabled={saving}
-                className="px-5 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-semibold text-sm disabled:opacity-50"
+                className="px-5 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-semibold text-sm disabled:opacity-50"
               >
                 {saving ? "Saving..." : editingTeam ? "Save Changes" : "Add Team"}
               </button>
@@ -372,7 +372,7 @@ export const TeamsManagerTab: React.FC<Props> = ({ tournament, teams, onRefresh 
                                 className="w-full h-full object-cover"
                               />
                             ) : (
-                              <span className="text-xs font-bold text-teal-800">
+                              <span className="text-xs font-bold text-blue-800">
                                 {t.short_name}
                               </span>
                             )}
@@ -380,10 +380,10 @@ export const TeamsManagerTab: React.FC<Props> = ({ tournament, teams, onRefresh 
                           <div>
                             <Link
                               to={`/teams/${t.id}`}
-                              className="font-bold text-slate-900 hover:text-teal-700 inline-flex items-center gap-1"
+                              className="font-bold text-slate-900 hover:text-blue-700 inline-flex items-center gap-1"
                             >
                               {t.name}{" "}
-                              <span className="text-xs font-semibold text-teal-700">
+                              <span className="text-xs font-semibold text-blue-700">
                                 ({t.short_name})
                               </span>
                               <ExternalLink className="w-3 h-3 text-slate-400" />

@@ -51,7 +51,7 @@ export const RegistrationStatusPage: React.FC = () => {
             <button
               type="submit"
               disabled={loading}
-              className="px-6 py-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-semibold text-sm transition"
+              className="px-6 py-3 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-semibold text-sm transition"
             >
               {loading ? "Checking..." : "Search"}
             </button>
@@ -69,7 +69,7 @@ export const RegistrationStatusPage: React.FC = () => {
 
               {results.players.length > 0 && (
                 <div className="space-y-3">
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-teal-800 flex items-center gap-1.5">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-blue-800 flex items-center gap-1.5">
                     <User className="w-4 h-4" /> Player Registrations
                   </h2>
                   {results.players.map((p) => (
@@ -80,7 +80,7 @@ export const RegistrationStatusPage: React.FC = () => {
                       <div>
                         <div className="font-display text-lg font-bold text-slate-900">
                           {p.full_name}{" "}
-                          <span className="text-xs font-mono text-teal-700">({p.player_code})</span>
+                          <span className="text-xs font-mono text-blue-700">({p.player_code})</span>
                         </div>
                         <div className="text-xs text-slate-500">
                           {p.tournament_name} • {p.role} • Reg: {p.registration_code}
@@ -92,7 +92,7 @@ export const RegistrationStatusPage: React.FC = () => {
                         )}
                       </div>
                       <div className="flex items-center gap-2 text-xs font-semibold">
-                        <span className="px-2.5 py-1 rounded-full bg-teal-50 text-teal-800 border border-teal-200">
+                        <span className="px-2.5 py-1 rounded-full bg-blue-50 text-blue-800 border border-blue-200">
                           Reg: {p.registration_status}
                         </span>
                         <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
@@ -106,7 +106,7 @@ export const RegistrationStatusPage: React.FC = () => {
 
               {results.teams.length > 0 && (
                 <div className="space-y-3">
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-teal-800 flex items-center gap-1.5">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-blue-800 flex items-center gap-1.5">
                     <Shield className="w-4 h-4" /> Team Registrations
                   </h2>
                   {results.teams.map((t) => (
@@ -122,7 +122,7 @@ export const RegistrationStatusPage: React.FC = () => {
                           {t.tournament_name} • Owner: {t.owner_name} • Code: {t.registration_code}
                         </div>
                       </div>
-                      <span className="px-3 py-1 rounded-full bg-teal-50 text-teal-800 border border-teal-200 text-xs font-semibold">
+                      <span className="px-3 py-1 rounded-full bg-blue-50 text-blue-800 border border-blue-200 text-xs font-semibold">
                         {t.registration_status}
                       </span>
                     </div>

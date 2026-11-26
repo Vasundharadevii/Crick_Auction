@@ -211,7 +211,7 @@ export const ImageCropModal: React.FC<Props> = ({
             step={0.05}
             value={zoom}
             onChange={(e) => handleZoomChange(Number(e.target.value))}
-            className="flex-1 accent-teal-700 cursor-pointer"
+            className="flex-1 accent-blue-700 cursor-pointer"
           />
           <button
             type="button"
@@ -245,7 +245,7 @@ export const ImageCropModal: React.FC<Props> = ({
           <button
             type="button"
             onClick={handleSaveCrop}
-            className="px-5 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-sm font-semibold inline-flex items-center gap-1.5 transition"
+            className="px-5 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold inline-flex items-center gap-1.5 transition"
           >
             <Check className="w-4 h-4" /> Apply Crop
           </button>

@@ -203,7 +203,7 @@ export const AuctionSettingsTab: React.FC<Props> = ({ tournament, onRefresh }) =
               onChange={(e) => setNum("min_bid_increment", e.target.value)}
               className="field-input"
             />
-            <p className="text-[11px] text-[#5c564b] mt-1">
+            <p className="text-[11px] text-slate-600 mt-1">
               Used for Up/Down Arrow & quick bids.
             </p>
           </div>
@@ -295,7 +295,7 @@ export const AuctionSettingsTab: React.FC<Props> = ({ tournament, onRefresh }) =
               type="checkbox"
               checked={form.allow_reauction}
               onChange={(e) => setForm({ ...form, allow_reauction: e.target.checked })}
-              className="accent-teal-700"
+              className="accent-blue-700"
             />
             Allow re-auction of unsold players
           </label>
@@ -306,7 +306,7 @@ export const AuctionSettingsTab: React.FC<Props> = ({ tournament, onRefresh }) =
               onChange={(e) =>
                 setForm({ ...form, payment_required_for_approval: e.target.checked })
               }
-              className="accent-teal-700"
+              className="accent-blue-700"
             />
             Require verified payment before player approval
           </label>
@@ -315,7 +315,7 @@ export const AuctionSettingsTab: React.FC<Props> = ({ tournament, onRefresh }) =
               type="checkbox"
               checked={form.sync_team_purses}
               onChange={(e) => setForm({ ...form, sync_team_purses: e.target.checked })}
-              className="accent-teal-700"
+              className="accent-blue-700"
             />
             Sync purse to teams with ₹0 spent
           </label>
@@ -334,7 +334,7 @@ export const AuctionSettingsTab: React.FC<Props> = ({ tournament, onRefresh }) =
         <button
           type="submit"
           disabled={saving}
-          className="px-6 py-2.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-semibold text-sm inline-flex items-center gap-2"
+          className="px-6 py-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-semibold text-sm inline-flex items-center gap-2"
         >
           <Save className="w-4 h-4" /> {saving ? "Saving..." : "Save Auction Settings"}
         </button>
@@ -351,7 +351,7 @@ export const AuctionSettingsTab: React.FC<Props> = ({ tournament, onRefresh }) =
             >
               <div>
                 <div className="font-semibold text-slate-900 text-sm">{c.name}</div>
-                <div className="text-xs text-teal-700 mt-0.5 font-medium">
+                <div className="text-xs text-blue-700 mt-0.5 font-medium">
                   Base: {formatCurrency(c.base_price, tournament.currency_symbol)}
                 </div>
               </div>
@@ -375,7 +375,7 @@ export const AuctionSettingsTab: React.FC<Props> = ({ tournament, onRefresh }) =
           />
           <button
             type="submit"
-            className="px-4 py-2 rounded-lg surface-sage hover:bg-[#d8e6de] text-[#173c2d] text-sm font-semibold inline-flex items-center gap-1"
+            className="px-4 py-2 rounded-lg surface-blue hover:bg-blue-100 text-blue-800 text-sm font-semibold inline-flex items-center gap-1"
           >
             <Plus className="w-4 h-4" /> Add Category
           </button>

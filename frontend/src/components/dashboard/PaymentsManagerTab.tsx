@@ -34,7 +34,7 @@ export const PaymentsManagerTab: React.FC<Props> = ({ tournament, payments, onRe
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-[#5d564b]">
+        <p className="text-sm text-slate-600">
           Verify player registration fee payments using their submitted Transaction IDs and payment
           screenshots.
         </p>
@@ -55,7 +55,7 @@ export const PaymentsManagerTab: React.FC<Props> = ({ tournament, payments, onRe
       <div className="surface-card rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
-            <thead className="bg-[#eee8db] border-b border-[#dfd7c7] text-xs uppercase text-[#4d463a] font-semibold">
+            <thead className="bg-slate-100 border-b border-slate-200 text-xs uppercase text-slate-600 font-semibold">
               <tr>
                 <th className="px-4 py-3.5">Reg ID</th>
                 <th className="px-4 py-3.5">Player</th>
@@ -66,24 +66,24 @@ export const PaymentsManagerTab: React.FC<Props> = ({ tournament, payments, onRe
                 <th className="px-4 py-3.5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#e3dbcc]">
+            <tbody className="divide-y divide-slate-200">
               {filtered.map((p) => {
                 const ssUrl = resolveMediaUrl(p.screenshot);
                 return (
-                  <tr key={p.id} className="hover:bg-[#f4efe4]/70">
-                    <td className="px-4 py-3 font-mono text-xs text-[#1f4d3a]">
+                  <tr key={p.id} className="hover:bg-slate-50">
+                    <td className="px-4 py-3 font-mono text-xs text-blue-700">
                       {p.registration_id}
                     </td>
                     <td className="px-4 py-3">
-                      <div className="font-semibold text-[#1c2421]">{p.player_name}</div>
-                      <div className="text-xs text-[#615a4d]">
+                      <div className="font-semibold text-slate-900">{p.player_name}</div>
+                      <div className="text-xs text-slate-500">
                         {p.player_code} • {p.player_phone}
                       </div>
                     </td>
-                    <td className="px-4 py-3 font-display font-bold text-[#1c2421]">
+                    <td className="px-4 py-3 font-display font-bold text-slate-900">
                       {formatCurrency(p.amount, sym)}
                     </td>
-                    <td className="px-4 py-3 text-xs font-mono text-[#2d3a35]">
+                    <td className="px-4 py-3 text-xs font-mono text-slate-700">
                       {p.transaction_id || "—"}
                     </td>
                     <td className="px-4 py-3">
@@ -96,17 +96,17 @@ export const PaymentsManagerTab: React.FC<Props> = ({ tournament, payments, onRe
                               title: `${p.player_name} — Txn: ${p.transaction_id || "N/A"}`,
                             })
                           }
-                          className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg surface-sage hover:bg-[#d8e6de] text-xs font-semibold text-[#173c2d] transition"
+                          className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg surface-blue hover:bg-blue-100 text-xs font-semibold text-blue-800 transition"
                         >
                           <img
                             src={ssUrl}
                             alt="Payment proof"
-                            className="w-7 h-7 rounded object-cover border border-[#c5d6cc]"
+                            className="w-7 h-7 rounded object-cover border border-blue-200"
                           />
                           View Proof
                         </button>
                       ) : (
-                        <span className="inline-flex items-center gap-1 text-xs text-[#7c7467]">
+                        <span className="inline-flex items-center gap-1 text-xs text-slate-400">
                           <ImageIcon className="w-3.5 h-3.5" /> None
                         </span>
                       )}
@@ -147,8 +147,8 @@ export const PaymentsManagerTab: React.FC<Props> = ({ tournament, payments, onRe
               })}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-[#615a4d] text-sm">
-                    <CreditCard className="w-8 h-8 mx-auto mb-2 text-[#bfb5a2]" />
+                  <td colSpan={7} className="px-4 py-10 text-center text-slate-500 text-sm">
+                    <CreditCard className="w-8 h-8 mx-auto mb-2 text-slate-300" />
                     No payment records found.
                   </td>
                 </tr>
@@ -168,19 +168,19 @@ export const PaymentsManagerTab: React.FC<Props> = ({ tournament, payments, onRe
             className="surface-elevated rounded-2xl max-w-2xl w-full p-4 space-y-3"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-[#dfd7c7] pb-2.5">
-              <h4 className="font-display text-base font-bold text-[#1c2421]">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
+              <h4 className="font-display text-base font-bold text-slate-900">
                 {previewImg.title}
               </h4>
               <button
                 type="button"
                 onClick={() => setPreviewImg(null)}
-                className="p-1.5 rounded-lg hover:bg-[#eee8db] text-[#5d564b]"
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="max-h-[75vh] overflow-auto flex justify-center bg-[#f2eee5] rounded-xl p-2">
+            <div className="max-h-[75vh] overflow-auto flex justify-center bg-[#f4f7fb] rounded-xl p-2">
               <img
                 src={previewImg.url}
                 alt="Payment screenshot"

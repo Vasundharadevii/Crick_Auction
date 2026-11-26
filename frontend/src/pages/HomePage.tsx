@@ -28,20 +28,20 @@ export const HomePage: React.FC = () => {
 
   return (
     <MainLayout>
-      {/* Subtle Cricket Pavilion Header Banner (Warm Ivory, Sage & Muted Gold) */}
-      <section className="bg-gradient-to-br from-[#e4ece7] via-[#f0eadc] to-[#e9dec8] border-b border-[#d8cebc]">
+      {/* Clean Blue + Gold Accent Banner (60% Light Neutral, 30% Royal Blue, 10% Gold) */}
+      <section className="bg-gradient-to-br from-white via-[#f1f6fd] to-[#e7effb] border-b border-slate-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 md:py-16">
           <div className="max-w-3xl">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#f6eedc] border border-[#dbc495] text-[#785418] text-xs font-bold uppercase tracking-wider">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full surface-gold text-amber-800 text-xs font-bold uppercase tracking-wider">
               Championship Cricket Auction Suite
             </span>
-            <h1 className="mt-4 font-display text-3xl sm:text-5xl font-extrabold text-[#1a2621] leading-tight">
-              Simple, Reliable Live Cricket Auctions
+            <h1 className="mt-4 font-display text-3xl sm:text-5xl font-extrabold text-slate-900 leading-tight">
+              Professional, Effortless Live Cricket Auctions
             </h1>
-            <p className="mt-3 text-base sm:text-lg text-[#43504a] leading-relaxed">
-              Manage team and player registrations, set tournament-wide base prices and bid
-              increments, run live keyboard-controlled auctions on a shared stadium screen, and
-              export squad reports effortlessly.
+            <p className="mt-3 text-base sm:text-lg text-slate-600 leading-relaxed">
+              Manage team and player registrations, configure Star, Gold &amp; Silver categories,
+              conduct live stadium-grade auctions with real-time synchronization, and export final
+              squad reports.
             </p>
             <div className="mt-6 flex flex-wrap items-center gap-3">
               <Link
@@ -65,14 +65,14 @@ export const HomePage: React.FC = () => {
       <section className="max-w-7xl mx-auto px-4 sm:px-6 py-10">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
           <div>
-            <h2 className="font-display text-2xl font-bold text-[#1c2421]">Tournaments</h2>
-            <p className="text-sm text-[#5c564b] mt-0.5">
+            <h2 className="font-display text-2xl font-bold text-slate-900">Tournaments</h2>
+            <p className="text-sm text-slate-500 mt-0.5">
               Open the live auction screen, view squads, or register as a player.
             </p>
           </div>
           <Link
             to="/dashboard/tournaments/new"
-            className="px-4 py-2 rounded-lg surface-gold hover:bg-[#efe3c6] text-[#6d4d17] text-sm font-semibold transition"
+            className="px-4 py-2 rounded-lg surface-blue hover:bg-blue-100 text-blue-800 text-sm font-semibold transition"
           >
             + Create Tournament
           </Link>
@@ -86,9 +86,9 @@ export const HomePage: React.FC = () => {
           </div>
         ) : tournaments.length === 0 ? (
           <div className="surface-card rounded-2xl p-12 text-center">
-            <Trophy className="w-11 h-11 text-[#b3822c] mx-auto mb-3" />
-            <h3 className="font-display text-xl font-bold text-[#1c2421]">No Tournaments Yet</h3>
-            <p className="text-sm text-[#5c564b] mt-1">
+            <Trophy className="w-11 h-11 text-amber-600 mx-auto mb-3" />
+            <h3 className="font-display text-xl font-bold text-slate-900">No Tournaments Yet</h3>
+            <p className="text-sm text-slate-500 mt-1">
               Sign in as an organizer to create your first cricket auction tournament.
             </p>
           </div>
@@ -100,7 +100,7 @@ export const HomePage: React.FC = () => {
               return (
                 <div
                   key={t.id}
-                  className="surface-card rounded-2xl p-6 flex flex-col justify-between hover:border-[#b7c9be] transition"
+                  className="surface-card rounded-2xl p-6 flex flex-col justify-between hover:border-blue-300 transition"
                 >
                   <div>
                     <div className="flex items-start gap-4">
@@ -108,7 +108,7 @@ export const HomePage: React.FC = () => {
                         {logo ? (
                           <img src={logo} alt={t.name} className="w-full h-full object-cover" />
                         ) : (
-                          <Trophy className="w-6 h-6 text-[#1f4d3a]" />
+                          <Trophy className="w-6 h-6 text-blue-700" />
                         )}
                       </div>
                       <div className="min-w-0 flex-1">
@@ -116,34 +116,34 @@ export const HomePage: React.FC = () => {
                           <span
                             className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
                               isLive
-                                ? "bg-[#e3f1e8] text-[#184d37] border-[#b4d6c2]"
-                                : "bg-[#eee8db] text-[#554e43] border-[#d9d0be]"
+                                ? "bg-blue-50 text-blue-800 border-blue-200"
+                                : "bg-slate-100 text-slate-600 border-slate-200"
                             }`}
                           >
-                            {isLive && <Radio className="w-3 h-3 animate-pulse" />}
+                            {isLive && <Radio className="w-3 h-3 animate-pulse text-blue-600" />}
                             {t.status.replace("_", " ")}
                           </span>
                         </div>
-                        <h3 className="font-display text-xl font-bold text-[#1c2421] mt-1 truncate">
+                        <h3 className="font-display text-xl font-bold text-slate-900 mt-1 truncate">
                           {t.name}
                         </h3>
-                        <p className="text-sm text-[#635c4f]">{t.season}</p>
+                        <p className="text-sm text-slate-500">{t.season}</p>
                       </div>
                     </div>
 
                     {t.description && (
-                      <p className="text-sm text-[#4a5751] mt-3 line-clamp-2">{t.description}</p>
+                      <p className="text-sm text-slate-600 mt-3 line-clamp-2">{t.description}</p>
                     )}
 
-                    <div className="mt-3 flex flex-wrap gap-4 text-xs text-[#5d564b]">
+                    <div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-500">
                       {t.location && (
                         <span className="inline-flex items-center gap-1">
-                          <MapPin className="w-3.5 h-3.5 text-[#1f4d3a]" /> {t.location}
+                          <MapPin className="w-3.5 h-3.5 text-blue-700" /> {t.location}
                         </span>
                       )}
                       {t.auction_date && (
                         <span className="inline-flex items-center gap-1">
-                          <Calendar className="w-3.5 h-3.5 text-[#b3822c]" /> Auction:{" "}
+                          <Calendar className="w-3.5 h-3.5 text-amber-600" /> Auction:{" "}
                           {t.auction_date}
                         </span>
                       )}
@@ -151,33 +151,33 @@ export const HomePage: React.FC = () => {
 
                     <div className="mt-4 grid grid-cols-4 gap-2 text-center surface-muted rounded-xl p-3">
                       <div>
-                        <div className="text-[11px] font-medium text-[#645d51]">Teams</div>
-                        <div className="font-display text-lg font-bold text-[#1c2421]">
+                        <div className="text-[11px] font-medium text-slate-500">Teams</div>
+                        <div className="font-display text-lg font-bold text-slate-900">
                           {t.stats?.approved_teams ?? 0}
                         </div>
                       </div>
                       <div>
-                        <div className="text-[11px] font-medium text-[#645d51]">Base Price</div>
-                        <div className="font-display text-sm font-bold text-[#1f4d3a] mt-1">
-                          {formatCurrency(t.settings?.default_base_price, t.currency_symbol)}
+                        <div className="text-[11px] font-medium text-slate-500">Star Base</div>
+                        <div className="font-display text-sm font-bold text-amber-700 mt-1">
+                          {formatCurrency(t.settings?.star_base_price ?? 50000, t.currency_symbol)}
                         </div>
                       </div>
                       <div>
-                        <div className="text-[11px] font-medium text-[#645d51]">Bid Step</div>
-                        <div className="font-display text-sm font-bold text-[#8c6520] mt-1">
+                        <div className="text-[11px] font-medium text-slate-500">Bid Step</div>
+                        <div className="font-display text-sm font-bold text-blue-700 mt-1">
                           {formatCurrency(t.settings?.min_bid_increment, t.currency_symbol)}
                         </div>
                       </div>
                       <div>
-                        <div className="text-[11px] font-medium text-[#645d51]">Purse</div>
-                        <div className="font-display text-sm font-bold text-[#1c2421] mt-1">
+                        <div className="text-[11px] font-medium text-slate-500">Purse</div>
+                        <div className="font-display text-sm font-bold text-slate-900 mt-1">
                           {formatCurrency(t.settings?.team_purse, t.currency_symbol)}
                         </div>
                       </div>
                     </div>
                   </div>
 
-                  <div className="mt-5 pt-4 border-t border-[#e2dacb] flex flex-wrap items-center gap-2.5">
+                  <div className="mt-5 pt-4 border-t border-slate-200 flex flex-wrap items-center gap-2.5">
                     <Link
                       to={`/auction/${t.id}`}
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg btn-primary text-sm"
@@ -188,11 +188,11 @@ export const HomePage: React.FC = () => {
                       to={`/tournaments/${t.id}`}
                       className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg btn-secondary text-sm"
                     >
-                      <Users className="w-4 h-4" /> Teams & Results
+                      <Users className="w-4 h-4" /> Teams &amp; Results
                     </Link>
                     <Link
                       to={`/register/player/${t.player_registration_token}`}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg surface-gold hover:bg-[#efe3c6] text-[#6d4d17] text-sm font-semibold transition"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg surface-gold hover:bg-amber-100 text-amber-900 text-sm font-semibold transition"
                     >
                       <UserPlus className="w-4 h-4" /> Register Player
                     </Link>

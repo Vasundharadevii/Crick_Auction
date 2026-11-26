@@ -174,11 +174,11 @@ export const PlayerRegisterPage: React.FC = () => {
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Player Serial:</span>
-                <strong className="text-[#1f4d3a] font-mono">{receipt.player.player_code}</strong>
+                <strong className="text-blue-700 font-mono">{receipt.player.player_code}</strong>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Registration ID:</span>
-                <strong className="text-[#1f4d3a] font-mono">
+                <strong className="text-blue-700 font-mono">
                   {receipt.payment.registration_id}
                 </strong>
               </div>
@@ -211,35 +211,35 @@ export const PlayerRegisterPage: React.FC = () => {
           </div>
         ) : (
           <div className="surface-elevated rounded-2xl p-6 sm:p-8">
-            <div className="flex items-center justify-between gap-4 pb-5 border-b border-[#dfd7c7] flex-wrap">
+            <div className="flex items-center justify-between gap-4 pb-5 border-b border-slate-200 flex-wrap">
               <div className="flex items-center gap-3.5">
-                <div className="w-12 h-12 rounded-xl bg-[#1f4d3a] flex items-center justify-center shrink-0">
-                  <Trophy className="w-6 h-6 text-[#e6c276]" />
+                <div className="w-12 h-12 rounded-xl bg-blue-700 flex items-center justify-center shrink-0">
+                  <Trophy className="w-6 h-6 text-amber-300" />
                 </div>
                 <div>
-                  <div className="text-xs font-bold uppercase tracking-wider text-[#1f4d3a]">
+                  <div className="text-xs font-bold uppercase tracking-wider text-blue-700">
                     Player Registration
                   </div>
-                  <h1 className="font-display text-2xl font-bold text-[#1c2421]">
+                  <h1 className="font-display text-2xl font-bold text-slate-900">
                     {tournament.name}
                   </h1>
-                  <p className="text-xs text-[#615a4d]">{tournament.season}</p>
+                  <p className="text-xs text-slate-500">{tournament.season}</p>
                 </div>
               </div>
 
               {tournament.registration_fee > 0 && (
                 <div className="px-4 py-2 rounded-xl surface-gold text-right">
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-[#735116]">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-amber-800">
                     Registration Fee
                   </div>
-                  <div className="font-display text-xl font-extrabold text-[#1c2421]">
+                  <div className="font-display text-xl font-extrabold text-slate-900">
                     {formatCurrency(tournament.registration_fee, tournament.currency_symbol)}
                   </div>
                 </div>
               )}
             </div>
 
-            <p className="mt-4 text-xs text-[#5f584c]">
+            <p className="mt-4 text-xs text-slate-600">
               Fields marked with <span className="text-red-600 font-bold">*</span> are mandatory.
               Player category (Star, Gold, or Silver) will be assigned by the tournament organizer.
             </p>
@@ -257,7 +257,7 @@ export const PlayerRegisterPage: React.FC = () => {
                   Player Photo <RequiredStar />
                 </label>
                 <div className="flex items-center gap-4">
-                  <div className="w-24 aspect-[3/4] rounded-xl surface-muted border-2 border-dashed border-[#c4baa7] flex items-center justify-center overflow-hidden shrink-0">
+                  <div className="w-24 aspect-[3/4] rounded-xl surface-muted border-2 border-dashed border-slate-300 flex items-center justify-center overflow-hidden shrink-0">
                     {photoPreview ? (
                       <img
                         src={photoPreview}
@@ -265,11 +265,11 @@ export const PlayerRegisterPage: React.FC = () => {
                         className="w-full h-full object-cover object-top"
                       />
                     ) : (
-                      <User className="w-8 h-8 text-[#8f8676]" />
+                      <User className="w-8 h-8 text-slate-400" />
                     )}
                   </div>
                   <div>
-                    <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg surface-sage hover:bg-[#d8e6de] text-sm font-semibold text-[#173c2d] cursor-pointer transition">
+                    <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg surface-blue hover:bg-blue-100 text-sm font-semibold text-blue-800 cursor-pointer transition">
                       <Upload className="w-4 h-4" />
                       {photoPreview ? "Change Player Photo" : "Upload Player Photo"}
                       <input
@@ -279,7 +279,7 @@ export const PlayerRegisterPage: React.FC = () => {
                         className="hidden"
                       />
                     </label>
-                    <p className="text-xs text-[#615a4d] mt-1.5">
+                    <p className="text-xs text-slate-500 mt-1.5">
                       Upload a clear portrait photo (JPG or PNG). Preview appears immediately.
                     </p>
                     {fieldErrors.photo && (
@@ -479,14 +479,14 @@ export const PlayerRegisterPage: React.FC = () => {
 
               {/* Mandatory Payment Details: Transaction ID + Payment Screenshot */}
               <div className="p-5 rounded-xl surface-gold space-y-4">
-                <div className="flex items-center gap-2 text-sm font-bold text-[#6b4c14]">
-                  <CreditCard className="w-4 h-4 text-[#9a6f1f]" /> Registration Fee Payment
+                <div className="flex items-center gap-2 text-sm font-bold text-amber-900">
+                  <CreditCard className="w-4 h-4 text-amber-700" /> Registration Fee Payment
                   (Mandatory)
                 </div>
 
                 <div className="flex flex-col sm:flex-row items-center gap-5">
                   {tournament.payment_qr_code && (
-                    <div className="w-40 h-40 rounded-xl bg-white p-2 border border-[#d6b772] shrink-0 shadow-xs">
+                    <div className="w-40 h-40 rounded-xl bg-white p-2 border border-amber-300 shrink-0 shadow-xs">
                       <img
                         src={resolveMediaUrl(tournament.payment_qr_code) || ""}
                         alt="Scan QR to Pay"
@@ -494,30 +494,30 @@ export const PlayerRegisterPage: React.FC = () => {
                       />
                     </div>
                   )}
-                  <div className="space-y-1.5 text-sm text-[#4a4337] flex-1">
+                  <div className="space-y-1.5 text-sm text-slate-700 flex-1">
                     {tournament.registration_fee > 0 && (
                       <p>
                         Registration Fee:{" "}
-                        <strong className="text-[#1c2421]">
+                        <strong className="text-slate-900">
                           {formatCurrency(tournament.registration_fee, tournament.currency_symbol)}
                         </strong>
                       </p>
                     )}
                     <p>
                       GPay / PhonePe / Paytm Number:{" "}
-                      <strong className="text-[#1c2421] font-mono text-base">
+                      <strong className="text-slate-900 font-mono text-base">
                         {tournament.payment_phone || "8919910279"}
                       </strong>
                     </p>
                     {tournament.payment_upi_id && (
                       <p>
                         UPI ID:{" "}
-                        <strong className="text-[#1f4d3a] font-mono">
+                        <strong className="text-blue-700 font-mono">
                           {tournament.payment_upi_id}
                         </strong>
                       </p>
                     )}
-                    <p className="text-xs text-[#615a4d] pt-1">
+                    <p className="text-xs text-slate-500 pt-1">
                       {tournament.payment_instructions ||
                         "Complete payment via GPay / PhonePe / Paytm to the number or QR code above, then enter your Transaction ID and upload the payment screenshot below."}
                     </p>
@@ -552,7 +552,7 @@ export const PlayerRegisterPage: React.FC = () => {
                     Payment Screenshot / Proof Photo <RequiredStar />
                   </label>
                   <div className="flex items-center gap-4">
-                    <div className="w-24 h-24 rounded-xl bg-white border-2 border-dashed border-[#d6b772] flex items-center justify-center overflow-hidden shrink-0">
+                    <div className="w-24 h-24 rounded-xl bg-white border-2 border-dashed border-amber-300 flex items-center justify-center overflow-hidden shrink-0">
                       {paymentScreenshotPreview ? (
                         <img
                           src={paymentScreenshotPreview}
@@ -560,11 +560,11 @@ export const PlayerRegisterPage: React.FC = () => {
                           className="w-full h-full object-cover"
                         />
                       ) : (
-                        <ImageIcon className="w-7 h-7 text-[#b3822c]" />
+                        <ImageIcon className="w-7 h-7 text-amber-600" />
                       )}
                     </div>
                     <div>
-                      <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white hover:bg-[#faf8f3] border border-[#d6b772] text-sm font-semibold text-[#6b4c14] cursor-pointer transition">
+                      <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white hover:bg-white border border-amber-300 text-sm font-semibold text-amber-900 cursor-pointer transition">
                         <Upload className="w-4 h-4" />
                         {paymentScreenshotPreview
                           ? "Change Payment Screenshot"
@@ -576,7 +576,7 @@ export const PlayerRegisterPage: React.FC = () => {
                           className="hidden"
                         />
                       </label>
-                      <p className="text-xs text-[#615a4d] mt-1">
+                      <p className="text-xs text-slate-500 mt-1">
                         Upload the GPay / PhonePe / UPI payment confirmation screenshot.
                       </p>
                       {fieldErrors.payment_screenshot && (
