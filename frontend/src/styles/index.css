@@ -70,77 +70,147 @@
   }
 
   /* ========================================================================= */
-  /* LIVE AUCTION BROADCAST STYLES — Clearly Visible Blue + Gold Night Stadium */
+  /* LIVE AUCTION BROADCAST STYLES — Royal Blue + Metallic Gold Stadium Arena  */
   /* ========================================================================= */
   .ipl-arena-root {
-    background-color: #0b1b3d;
+    background-color: #061436;
     background-size: cover;
     background-position: center center;
     background-repeat: no-repeat;
   }
 
-  /* Lighter, balanced overlay so stadium architecture, floodlights & pitch remain clearly visible */
+  /* Vivid stadium atmosphere with golden-blue floodlights & illuminated arena floor */
   .ipl-arena-overlay {
     background:
-      radial-gradient(ellipse 60% 38% at 20% 0%, rgba(251, 191, 36, 0.16), transparent 65%),
-      radial-gradient(ellipse 60% 38% at 80% 0%, rgba(56, 189, 248, 0.18), transparent 65%),
-      radial-gradient(ellipse 42% 46% at 50% 48%, rgba(59, 130, 246, 0.18), transparent 72%),
+      radial-gradient(ellipse 55% 42% at 15% 4%, rgba(56, 189, 248, 0.24), transparent 65%),
+      radial-gradient(ellipse 55% 42% at 85% 4%, rgba(56, 189, 248, 0.24), transparent 65%),
+      radial-gradient(ellipse 46% 32% at 50% 82%, rgba(251, 191, 36, 0.34), transparent 68%),
+      radial-gradient(ellipse 64% 48% at 50% 45%, rgba(37, 99, 235, 0.22), transparent 72%),
       linear-gradient(
         180deg,
-        rgba(8, 20, 48, 0.66) 0%,
-        rgba(12, 30, 68, 0.24) 36%,
-        rgba(12, 30, 68, 0.26) 68%,
-        rgba(7, 17, 42, 0.78) 100%
+        rgba(4, 14, 42, 0.78) 0%,
+        rgba(7, 22, 62, 0.32) 32%,
+        rgba(7, 22, 62, 0.36) 66%,
+        rgba(4, 12, 34, 0.88) 100%
       );
   }
 
-  /* Clean borderless floating header that blends naturally into the stadium sky */
+  /* Clean regal header blending seamlessly into stadium sky */
   .ipl-header-clean {
-    background: linear-gradient(180deg, rgba(7, 18, 44, 0.72) 0%, rgba(7, 18, 44, 0) 100%);
+    background: linear-gradient(180deg, rgba(4, 13, 38, 0.84) 0%, rgba(4, 13, 38, 0) 100%);
   }
 
-  /* Translucent royal-navy frosted glass side panels (readable without blocking stadium) */
+  /* Luxury Beveled Royal-Blue & Metallic-Gold Broadcast Card (Left & Right) */
+  .ipl-luxury-card {
+    position: relative;
+    background:
+      radial-gradient(ellipse 95% 55% at 15% 15%, rgba(37, 99, 235, 0.42), transparent 62%),
+      radial-gradient(ellipse 85% 55% at 88% 85%, rgba(29, 78, 216, 0.38), transparent 60%),
+      linear-gradient(155deg, rgba(9, 27, 74, 0.88) 0%, rgba(5, 16, 48, 0.94) 55%, rgba(8, 24, 68, 0.9) 100%);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 2px solid rgba(234, 185, 68, 0.82);
+    box-shadow:
+      0 0 0 1px rgba(255, 247, 205, 0.22) inset,
+      0 0 34px rgba(29, 78, 216, 0.38),
+      0 0 18px rgba(245, 185, 42, 0.22),
+      0 22px 48px rgba(2, 8, 24, 0.68);
+  }
+
+  .ipl-luxury-card::before {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    border-radius: inherit;
+    border: 1px solid rgba(254, 240, 138, 0.28);
+    pointer-events: none;
+  }
+
+  /* Angled Metallic Gold Championship Ribbon Banner (Top & Bottom) */
+  .ipl-gold-ribbon {
+    background: linear-gradient(
+      90deg,
+      #a87512 0%,
+      #e6b333 22%,
+      #fff0a6 50%,
+      #e6b333 78%,
+      #a87512 100%
+    );
+    color: #0b1633;
+    clip-path: polygon(12px 0%, calc(100% - 12px) 0%, 100% 50%, calc(100% - 12px) 100%, 12px 100%, 0% 50%);
+    box-shadow: 0 4px 18px rgba(245, 185, 42, 0.42);
+  }
+
+  .ipl-gold-ribbon-bottom {
+    background: linear-gradient(
+      90deg,
+      #9c6a0e 0%,
+      #e2ad2b 20%,
+      #fff0a6 50%,
+      #e2ad2b 80%,
+      #9c6a0e 100%
+    );
+    color: #0b1633;
+    clip-path: polygon(14px 0%, calc(100% - 14px) 0%, 100% 50%, calc(100% - 14px) 100%, 14px 100%, 0% 50%);
+    box-shadow: 0 6px 22px rgba(245, 185, 42, 0.45);
+  }
+
+  /* Metallic Gold Button (NEW PLAYER / LOT plaque) */
+  .ipl-gold-btn {
+    background: linear-gradient(180deg, #fce28b 0%, #e4ac28 52%, #b57e10 100%);
+    color: #0a1533;
+    border: 1px solid #fff3b8;
+    box-shadow:
+      0 2px 12px rgba(245, 185, 42, 0.35),
+      inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  }
+  .ipl-gold-btn:hover {
+    background: linear-gradient(180deg, #fff0b3 0%, #f0bb38 52%, #c98f16 100%);
+  }
+
+  /* Shimmering Metallic Gold Price Typography */
+  .ipl-gold-text {
+    background: linear-gradient(180deg, #fff8cc 0%, #f6c952 46%, #cc9214 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    filter: drop-shadow(0 3px 12px rgba(245, 185, 42, 0.32));
+  }
+
+  /* Translucent royal-navy frosted glass side panels (used on overlays/modals) */
   .ipl-glass-panel {
-    background: linear-gradient(155deg, rgba(16, 38, 84, 0.74) 0%, rgba(10, 25, 58, 0.82) 100%);
+    background: linear-gradient(155deg, rgba(14, 34, 80, 0.84) 0%, rgba(8, 22, 54, 0.9) 100%);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
-    border: 1px solid rgba(147, 197, 253, 0.28);
+    border: 1px solid rgba(234, 185, 68, 0.45);
     box-shadow:
-      0 16px 38px rgba(4, 12, 32, 0.36),
+      0 18px 42px rgba(4, 12, 32, 0.5),
       inset 0 1px 0 rgba(255, 255, 255, 0.14);
   }
 
-  .ipl-bid-panel {
-    background: linear-gradient(145deg, rgba(24, 58, 128, 0.78) 0%, rgba(14, 35, 82, 0.86) 100%);
-    border: 1px solid rgba(251, 191, 36, 0.42);
-    box-shadow:
-      0 10px 28px rgba(15, 39, 94, 0.35),
-      inset 0 1px 0 rgba(254, 240, 138, 0.22);
-  }
-
   .ipl-detail-tile {
-    background: rgba(15, 36, 80, 0.52);
-    border: 1px solid rgba(147, 197, 253, 0.2);
+    background: rgba(12, 32, 76, 0.56);
+    border: 1px solid rgba(147, 197, 253, 0.22);
   }
 
   /* Soft stadium spotlight behind the central rectangular gold player frame */
   .ipl-spotlight-halo {
     background: radial-gradient(
       ellipse at center,
-      rgba(251, 191, 36, 0.28) 0%,
-      rgba(245, 158, 11, 0.14) 34%,
-      rgba(37, 99, 235, 0.2) 58%,
-      transparent 76%
+      rgba(251, 191, 36, 0.32) 0%,
+      rgba(245, 158, 11, 0.16) 34%,
+      rgba(37, 99, 235, 0.24) 60%,
+      transparent 78%
     );
   }
 
   @keyframes iplPortraitFloat {
     0%,
     100% {
-      transform: translateX(-4px) translateY(0px);
+      transform: translateX(-3px) translateY(0px);
     }
     50% {
-      transform: translateX(4px) translateY(-2px);
+      transform: translateX(3px) translateY(-2px);
     }
   }
 
@@ -163,11 +233,11 @@
     }
   }
 
-  /* Broadcast Rectangular Animated Shiny Metallic Gold Frame */
+  /* Broadcast Rectangular Animated Shiny Metallic Gold Frame (3D Bevel) */
   .ipl-gold-rect-frame {
     position: relative;
-    padding: 4.5px;
-    border-radius: 22px;
+    padding: 5.5px;
+    border-radius: 20px;
     overflow: hidden;
     background: linear-gradient(
       135deg,
@@ -178,10 +248,10 @@
       #7c530e 100%
     );
     box-shadow:
-      0 0 36px rgba(245, 185, 42, 0.34),
-      0 0 14px rgba(254, 240, 138, 0.26),
-      0 24px 52px rgba(4, 12, 32, 0.65);
-    animation: iplPortraitFloat 4.8s ease-in-out infinite;
+      0 0 42px rgba(245, 185, 42, 0.42),
+      0 0 18px rgba(254, 240, 138, 0.34),
+      0 26px 56px rgba(4, 12, 32, 0.72);
+    animation: iplPortraitFloat 5s ease-in-out infinite;
     will-change: transform;
   }
 
@@ -191,8 +261,8 @@
     position: absolute;
     top: 50%;
     left: 50%;
-    width: 175%;
-    height: 175%;
+    width: 180%;
+    height: 180%;
     background: conic-gradient(
       from 0deg,
       #7c5410 0deg,
@@ -216,10 +286,10 @@
   .ipl-gold-rect-inner {
     position: relative;
     z-index: 1;
-    border-radius: 17.5px;
+    border-radius: 15px;
     padding: 3px;
     background: linear-gradient(160deg, #0b1c40 0%, #07132c 100%);
-    box-shadow: inset 0 0 0 1px rgba(254, 240, 138, 0.35);
+    box-shadow: inset 0 0 0 1px rgba(254, 240, 138, 0.42);
   }
 
   /* Subtle periodic metallic glass glint across the portrait frame */
@@ -239,6 +309,20 @@
     z-index: 3;
   }
 
+  /* Glowing Tiered Metallic Gold Championship Podium Pedestal */
+  .ipl-gold-pedestal-tier1 {
+    background: linear-gradient(90deg, #09183a 0%, #c68d13 18%, #fef08a 50%, #c68d13 82%, #09183a 100%);
+    box-shadow:
+      0 0 24px rgba(251, 191, 36, 0.48),
+      0 6px 18px rgba(3, 10, 28, 0.85);
+  }
+  .ipl-gold-pedestal-tier2 {
+    background: linear-gradient(90deg, #06122c 0%, #9c6a0e 16%, #f6c952 50%, #9c6a0e 84%, #06122c 100%);
+    box-shadow:
+      0 0 36px rgba(245, 185, 42, 0.36),
+      0 12px 26px rgba(2, 8, 22, 0.9);
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .ipl-gold-rect-frame,
     .ipl-gold-rect-frame::before,
@@ -247,23 +331,13 @@
     }
   }
 
-  /* Compact Floating Organizer Action Dock inside Stage (NOT a second footer) */
-  .ipl-action-dock {
-    background: linear-gradient(155deg, rgba(13, 33, 74, 0.86) 0%, rgba(9, 23, 54, 0.92) 100%);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid rgba(251, 191, 36, 0.34);
-    box-shadow:
-      0 12px 30px rgba(4, 12, 32, 0.45),
-      inset 0 1px 0 rgba(255, 255, 255, 0.14);
-  }
-
-  /* Single Clean Professional Footer */
+  /* Single Unified Championship Footer Command Bar */
   .ipl-single-footer {
-    background: linear-gradient(180deg, rgba(11, 27, 64, 0.8) 0%, rgba(8, 20, 48, 0.94) 100%);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border-top: 1px solid rgba(251, 191, 36, 0.28);
+    background: linear-gradient(180deg, rgba(7, 18, 46, 0.94) 0%, rgba(4, 11, 30, 0.98) 100%);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border-top: 1px solid rgba(234, 185, 68, 0.42);
+    box-shadow: 0 -8px 28px rgba(2, 8, 24, 0.55);
   }
 
   .ipl-scrollbar::-webkit-scrollbar {

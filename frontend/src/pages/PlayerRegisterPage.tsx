@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
-import { User, Upload, CheckCircle2, Trophy, CreditCard, Image as ImageIcon } from "lucide-react";
+import { User, Upload, CheckCircle2, Trophy, CreditCard, Image as ImageIcon, Crop } from "lucide-react";
 import { api, extractErrorMessage, formatCurrency, resolveMediaUrl } from "../services/api";
 import { Tournament } from "../types";
 import { MainLayout } from "../layouts/MainLayout";
+import { ImageCropModal } from "../components/ImageCropModal";
 
 const RequiredStar = () => (
   <span className="text-red-600 font-bold ml-0.5" aria-hidden="true">
@@ -34,9 +35,10 @@ export const PlayerRegisterPage: React.FC = () => {
     transaction_id: "",
   });
 
-  // Direct photo upload (NO crop modal during initial registration!)
+  // Player photo upload with optional interactive portrait crop
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [rawCropFile, setRawCropFile] = useState<File | null>(null);
 
   // Mandatory Payment Screenshot upload
   const [paymentScreenshot, setPaymentScreenshot] = useState<File | null>(null);
@@ -269,18 +271,30 @@ export const PlayerRegisterPage: React.FC = () => {
                     )}
                   </div>
                   <div>
-                    <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg surface-blue hover:bg-blue-100 text-sm font-semibold text-blue-800 cursor-pointer transition">
-                      <Upload className="w-4 h-4" />
-                      {photoPreview ? "Change Player Photo" : "Upload Player Photo"}
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handleDirectPhotoSelect}
-                        className="hidden"
-                      />
-                    </label>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg surface-blue hover:bg-blue-100 text-sm font-semibold text-blue-800 cursor-pointer transition">
+                        <Upload className="w-4 h-4" />
+                        {photoPreview ? "Change Player Photo" : "Upload Player Photo"}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handleDirectPhotoSelect}
+                          className="hidden"
+                        />
+                      </label>
+                      {photoFile && (
+                        <button
+                          type="button"
+                          onClick={() => setRawCropFile(photoFile)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-sm font-semibold text-amber-900 transition"
+                        >
+                          <Crop className="w-4 h-4" />
+                          Crop Photo
+                        </button>
+                      )}
+                    </div>
                     <p className="text-xs text-slate-500 mt-1.5">
-                      Upload a clear portrait photo (JPG or PNG). Preview appears immediately.
+                      Upload a clear portrait photo (JPG or PNG). You can crop & adjust framing before submitting.
                     </p>
                     {fieldErrors.photo && (
                       <p className="text-xs text-red-600 font-medium mt-1">{fieldErrors.photo}</p>
@@ -600,6 +614,23 @@ export const PlayerRegisterPage: React.FC = () => {
           </div>
         )}
       </div>
+
+      <ImageCropModal
+        open={Boolean(rawCropFile)}
+        file={rawCropFile}
+        aspectRatio={3 / 4}
+        outputWidth={600}
+        outputHeight={800}
+        shape="rect"
+        title="Crop Player Portrait Photo"
+        onCancel={() => setRawCropFile(null)}
+        onConfirm={(croppedFile, previewUrl) => {
+          setPhotoFile(croppedFile);
+          setPhotoPreview(previewUrl);
+          setRawCropFile(null);
+          setFieldErrors((prev) => ({ ...prev, photo: "" }));
+        }}
+      />
     </MainLayout>
   );
 };
