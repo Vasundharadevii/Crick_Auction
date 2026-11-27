@@ -20,10 +20,6 @@ export const MEDIA_BASE = RAW_MEDIA_BASE || DERIVED_ORIGIN;
 
 export const api = axios.create({
   baseURL: API_BASE,
-  headers: {
-    "Cache-Control": "no-cache",
-    Pragma: "no-cache",
-  },
 });
 
 api.interceptors.request.use((config) => {

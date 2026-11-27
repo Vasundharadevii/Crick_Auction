@@ -32,6 +32,20 @@ import {
 import { api, formatCurrency, resolveMediaUrl } from "../../services/api";
 import { AuctionState, Player, PlayerDisplaySettings, Team } from "../../types";
 
+const SafeThumb: React.FC<{
+  src: string | null;
+  alt: string;
+  className?: string;
+  fallback: React.ReactNode;
+}> = ({ src, alt, className, fallback }) => {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+  if (!src || failed) return <>{fallback}</>;
+  return <img src={src} alt={alt} className={className} onError={() => setFailed(true)} />;
+};
+
 export const DEFAULT_DISPLAY_SETTINGS: PlayerDisplaySettings = {
   show_category: true,
   show_base_price: true,
@@ -491,17 +505,16 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                           }`}
                         >
                           <div className="w-16 h-16 rounded-full bg-[#0a193a] border-2 border-amber-400/55 p-1 flex items-center justify-center overflow-hidden">
-                            {resolveMediaUrl(t.logo) ? (
-                              <img
-                                src={resolveMediaUrl(t.logo) || ""}
-                                alt={t.short_name}
-                                className="w-full h-full object-cover rounded-full"
-                              />
-                            ) : (
-                              <span className="font-display text-lg font-extrabold text-amber-300">
-                                {t.short_name}
-                              </span>
-                            )}
+                            <SafeThumb
+                              src={resolveMediaUrl(t.logo)}
+                              alt={t.short_name}
+                              className="w-full h-full object-cover rounded-full"
+                              fallback={
+                                <span className="font-display text-lg font-extrabold text-amber-300">
+                                  {t.short_name}
+                                </span>
+                              }
+                            />
                           </div>
 
                           <div>
@@ -748,17 +761,16 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                             {/* Photo + Name + Role + Base Price */}
                             <div className="flex items-center gap-3">
                               <div className="w-14 h-14 rounded-full bg-[#09183a] border-2 border-amber-400/45 overflow-hidden shrink-0">
-                                {pPhoto ? (
-                                  <img
-                                    src={pPhoto}
-                                    alt={p.full_name}
-                                    className="w-full h-full object-cover object-top"
-                                  />
-                                ) : (
-                                  <div className="w-full h-full flex items-center justify-center font-display text-base font-extrabold text-blue-100">
-                                    {p.full_name[0]}
-                                  </div>
-                                )}
+                                <SafeThumb
+                                  src={pPhoto}
+                                  alt={p.full_name}
+                                  className="w-full h-full object-cover object-top"
+                                  fallback={
+                                    <div className="w-full h-full flex items-center justify-center font-display text-base font-extrabold text-blue-100">
+                                      {p.full_name[0]}
+                                    </div>
+                                  }
+                                />
                               </div>
                               <div className="min-w-0">
                                 <div className="font-display text-sm font-extrabold text-white truncate">
