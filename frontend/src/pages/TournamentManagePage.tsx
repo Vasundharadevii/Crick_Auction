@@ -257,34 +257,38 @@ export const TournamentManagePage: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={tournament.status}
-              onChange={(e) => handleStatusChange(e.target.value)}
-              className="field-input py-2 text-xs font-semibold w-auto"
-              title="Tournament Status"
-            >
-              <option value="DRAFT">Draft</option>
-              <option value="REGISTRATION_OPEN">Registration Open</option>
-              <option value="AUCTION_READY">Auction Ready</option>
-              <option value="LIVE">Live Auction</option>
-              <option value="COMPLETED">Completed</option>
-            </select>
+            {tournament.approval_status === "APPROVED" && (
+              <>
+                <select
+                  value={tournament.status}
+                  onChange={(e) => handleStatusChange(e.target.value)}
+                  className="field-input py-2 text-xs font-semibold w-auto"
+                  title="Tournament Status"
+                >
+                  <option value="DRAFT">Draft</option>
+                  <option value="REGISTRATION_OPEN">Registration Open</option>
+                  <option value="AUCTION_READY">Auction Ready</option>
+                  <option value="LIVE">Live Auction</option>
+                  <option value="COMPLETED">Completed</option>
+                </select>
 
-            <Link
-              to={`/auction/${tournament.id}`}
-              className="px-4 py-2 rounded-lg btn-primary text-sm inline-flex items-center gap-1.5"
-            >
-              <Gavel className="w-4 h-4" /> Open Live Auction
-            </Link>
+                <Link
+                  to={`/auction/${tournament.id}`}
+                  className="px-4 py-2 rounded-lg btn-primary text-sm inline-flex items-center gap-1.5"
+                >
+                  <Gavel className="w-4 h-4" /> Open Live Auction
+                </Link>
 
-            <a
-              href={`/auction/${tournament.id}/display?view=public`}
-              target="_blank"
-              rel="noreferrer"
-              className="px-3.5 py-2 rounded-lg btn-secondary text-sm inline-flex items-center gap-1.5"
-            >
-              <Eye className="w-4 h-4 text-blue-700" /> Public Screen
-            </a>
+                <a
+                  href={`/auction/${tournament.id}/display?view=public`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-3.5 py-2 rounded-lg btn-secondary text-sm inline-flex items-center gap-1.5"
+                >
+                  <Eye className="w-4 h-4 text-blue-700" /> Public Screen
+                </a>
+              </>
+            )}
 
             <button
               onClick={handleDeleteTournament}
@@ -296,28 +300,40 @@ export const TournamentManagePage: React.FC = () => {
           </div>
         </div>
 
-        {/* Admin Approval Pending Banner */}
-        {tournament.approval_status !== "APPROVED" && (
-          <div className="p-4 rounded-xl surface-gold flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 text-sm text-amber-900">
-              <ShieldAlert className="w-5 h-5 text-amber-700 shrink-0" />
-              <span>
-                <strong>Approval Status: {tournament.approval_status.replace("_", " ")}</strong> —
-                Website Admin approval is required before running the live auction.
-              </span>
+        {/* Mandatory Tournament Approval Gate — Locks Registration & Auction Until Approved */}
+        {tournament.approval_status !== "APPROVED" ? (
+          <div className="surface-gold rounded-2xl p-6 sm:p-8 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className="w-11 h-11 rounded-xl bg-amber-100 border border-amber-300 flex items-center justify-center shrink-0">
+                  <ShieldAlert className="w-6 h-6 text-amber-800" />
+                </div>
+                <div>
+                  <h2 className="font-display text-xl font-bold text-[#0f2147]">
+                    {tournament.approval_status === "REJECTED"
+                      ? "Tournament Rejected"
+                      : "Pending Administrator Approval"}
+                  </h2>
+                  <p className="text-sm font-medium text-[#5c430c] mt-1 max-w-2xl leading-relaxed">
+                    {tournament.approval_status === "REJECTED"
+                      ? "This tournament was rejected by the platform administrator and cannot open registrations or live auctions."
+                      : "Your tournament is awaiting administrator approval. Player registration and auction features will become available after approval."}
+                  </p>
+                </div>
+              </div>
+              {user?.role === "ADMIN" && (
+                <button
+                  onClick={handleAdminApprove}
+                  className="px-5 py-2.5 rounded-xl btn-primary text-sm font-bold shrink-0"
+                >
+                  Approve Tournament Now
+                </button>
+              )}
             </div>
-            {user?.role === "ADMIN" && (
-              <button
-                onClick={handleAdminApprove}
-                className="px-4 py-2 rounded-lg btn-primary text-xs font-bold uppercase"
-              >
-                Approve Tournament
-              </button>
-            )}
           </div>
-        )}
-
-        {/* Tab Strip */}
+        ) : (
+          <>
+            {/* Tab Strip */}
         <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
           {tabs.map((t) => {
             const Icon = t.icon;
@@ -670,6 +686,8 @@ export const TournamentManagePage: React.FC = () => {
         )}
         {tab === "REPORTS" && <ReportsTab tournament={tournament} />}
         {tab === "USERS" && <UsersOperatorsTab tournament={tournament} />}
+          </>
+        )}
       </div>
     </MainLayout>
   );

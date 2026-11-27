@@ -20,6 +20,10 @@ export const MEDIA_BASE = RAW_MEDIA_BASE || DERIVED_ORIGIN;
 
 export const api = axios.create({
   baseURL: API_BASE,
+  headers: {
+    "Cache-Control": "no-cache",
+    Pragma: "no-cache",
+  },
 });
 
 api.interceptors.request.use((config) => {
@@ -61,6 +65,24 @@ export function formatCurrency(amount: number | string | null | undefined, symbo
   if (Number.isNaN(num)) return `${symbol}0`;
   const locale = symbol === "₹" ? "en-IN" : "en-US";
   return `${symbol}${Math.round(num).toLocaleString(locale)}`;
+}
+
+export async function downloadApiFile(path: string, fallbackFilename: string): Promise<void> {
+  const res = await api.get(path, { responseType: "blob" });
+  const disposition = (res.headers?.["content-disposition"] || "") as string;
+  const match = disposition.match(/filename="?([^";]+)"?/i);
+  const filename = match?.[1] || fallbackFilename;
+  const blob = new Blob([res.data], {
+    type: String(res.headers?.["content-type"] || "application/pdf"),
+  });
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
 }
 
 export function extractErrorMessage(error: any, fallback = "Something went wrong."): string {

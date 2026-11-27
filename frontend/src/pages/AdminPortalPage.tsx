@@ -1,0 +1,399 @@
+import React, { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import {
+  ShieldCheck,
+  Building2,
+  Trophy,
+  Check,
+  X,
+  LogIn,
+  Settings,
+  Gavel,
+  RefreshCw,
+} from "lucide-react";
+import { api, extractErrorMessage, formatCurrency } from "../services/api";
+import { useAuth } from "../hooks/useAuth";
+import { Tournament, User } from "../types";
+import { MainLayout } from "../layouts/MainLayout";
+import { PasswordInput } from "../components/PasswordInput";
+
+interface AdminOverview {
+  is_platform_admin: boolean;
+  pending_organizer_count: number;
+  pending_approval_count: number;
+  total_tournaments: number;
+  pending_organizers: User[];
+  pending_approval_tournaments: Tournament[];
+  recent_tournaments: Tournament[];
+}
+
+export const AdminPortalPage: React.FC = () => {
+  const { user, loading: authLoading, adminLogin } = useAuth();
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [loginError, setLoginError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const [data, setData] = useState<AdminOverview | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [actionBusy, setActionBusy] = useState<string>("");
+  const [notice, setNotice] = useState("");
+
+  const isAdmin = Boolean(user && user.role === "ADMIN");
+
+  const loadOverview = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await api.get<AdminOverview>("/dashboard/overview/");
+      setData(res.data);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!authLoading && isAdmin) {
+      loadOverview();
+    }
+  }, [authLoading, isAdmin, loadOverview]);
+
+  const handleAdminSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginError("");
+    setSubmitting(true);
+    try {
+      await adminLogin(username.trim(), password);
+      setUsername("");
+      setPassword("");
+    } catch (err: any) {
+      setLoginError(extractErrorMessage(err, "Administrator sign in failed."));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleOrganizerDecision = async (
+    userId: number,
+    decision: "approve-organizer" | "reject-organizer"
+  ) => {
+    setActionBusy(`org-${userId}`);
+    setNotice("");
+    try {
+      const res = await api.post(`/auth/users/${userId}/${decision}/`);
+      setNotice(res.data?.detail || "Organizer status updated.");
+      await loadOverview();
+    } catch (err: any) {
+      setNotice(extractErrorMessage(err, "Could not update organizer status."));
+    } finally {
+      setActionBusy("");
+    }
+  };
+
+  const handleTournamentDecision = async (
+    tournamentId: number,
+    decision: "approve-tournament" | "reject-tournament"
+  ) => {
+    setActionBusy(`trn-${tournamentId}`);
+    setNotice("");
+    try {
+      await api.post(`/tournaments/${tournamentId}/${decision}/`);
+      setNotice(
+        decision === "approve-tournament"
+          ? "Tournament approved! Registration and live auction features are now active."
+          : "Tournament rejected."
+      );
+      await loadOverview();
+    } catch (err: any) {
+      setNotice(extractErrorMessage(err, "Could not update tournament status."));
+    } finally {
+      setActionBusy("");
+    }
+  };
+
+  if (authLoading) {
+    return (
+      <MainLayout>
+        <div className="max-w-md mx-auto px-4 py-16 text-center text-[#354c73]">
+          Loading administrator portal...
+        </div>
+      </MainLayout>
+    );
+  }
+
+  if (!isAdmin) {
+    return (
+      <MainLayout>
+        <div className="max-w-md mx-auto px-4 py-12">
+          <div className="surface-elevated rounded-2xl p-7">
+            <div className="text-center mb-6">
+              <div className="w-12 h-12 rounded-xl bg-[#0f2147] flex items-center justify-center mx-auto shadow-sm ring-1 ring-amber-400/60">
+                <ShieldCheck className="w-6 h-6 text-amber-300" />
+              </div>
+              <h1 className="font-display text-2xl font-bold text-[#0f2147] mt-3">
+                Platform Administrator
+              </h1>
+              <p className="text-sm text-[#354c73] mt-1">
+                Sign in with your administrator credentials to review organizer and tournament approvals.
+              </p>
+            </div>
+
+            {loginError && (
+              <div className="mb-4 p-3.5 rounded-xl bg-red-50 border border-red-200 text-sm font-medium text-red-800">
+                {loginError}
+              </div>
+            )}
+
+            <form onSubmit={handleAdminSignIn} className="space-y-4">
+              <div>
+                <label className="field-label">
+                  Admin Username or Email <span className="text-red-600">*</span>
+                </label>
+                <input
+                  required
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="Enter administrator username"
+                  className="field-input"
+                />
+              </div>
+
+              <div>
+                <label className="field-label">
+                  Password <span className="text-red-600">*</span>
+                </label>
+                <PasswordInput
+                  required
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full py-3 rounded-xl btn-primary text-sm flex items-center justify-center gap-2"
+              >
+                <LogIn className="w-4 h-4" />
+                {submitting ? "Signing in..." : "Sign In to Admin Portal"}
+              </button>
+            </form>
+          </div>
+        </div>
+      </MainLayout>
+    );
+  }
+
+  return (
+    <MainLayout>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-7">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-800 mb-1">
+              <ShieldCheck className="w-4 h-4" /> Platform Administration
+            </div>
+            <h1 className="font-display text-3xl font-extrabold text-[#0f2147]">
+              Approvals & Platform Oversight
+            </h1>
+            <p className="text-sm text-[#354c73] mt-1">
+              Approve or reject organizer accounts and tournament requests before they go live.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={loadOverview}
+            disabled={loading}
+            className="px-4 py-2.5 rounded-xl btn-secondary text-sm inline-flex items-center gap-2"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} /> Refresh
+          </button>
+        </div>
+
+        {notice && (
+          <div className="p-3.5 rounded-xl surface-blue text-sm font-semibold text-[#0f2147]">
+            {notice}
+          </div>
+        )}
+
+        {/* Queue 1: Pending Organizer Registrations */}
+        <section className="surface-card rounded-2xl p-6 space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-amber-100 border border-amber-300 flex items-center justify-center">
+                <Building2 className="w-5 h-5 text-amber-800" />
+              </div>
+              <div>
+                <h2 className="font-display text-xl font-bold text-[#0f2147]">
+                  Pending Organizer Approvals ({data?.pending_organizers.length ?? 0})
+                </h2>
+                <p className="text-xs text-[#4a5d80]">
+                  Approved organizers can sign in anytime and submit tournaments for review.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {!data || data.pending_organizers.length === 0 ? (
+            <div className="p-6 rounded-xl surface-muted text-center text-sm text-[#354c73]">
+              No pending organizer registrations right now.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {data.pending_organizers.map((org) => (
+                <div
+                  key={org.id}
+                  className="p-4 rounded-xl bg-[#fffdf8] border border-[#d8cfbe] flex flex-wrap items-center justify-between gap-4"
+                >
+                  <div>
+                    <div className="font-display text-lg font-bold text-[#0f2147]">
+                      {org.organization_name || org.full_name}
+                    </div>
+                    <div className="text-sm text-[#354c73] mt-0.5">
+                      Contact: <strong>{org.full_name}</strong> • Email:{" "}
+                      <strong>{org.email || "—"}</strong>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={actionBusy === `org-${org.id}`}
+                      onClick={() => handleOrganizerDecision(org.id, "approve-organizer")}
+                      className="px-4 py-2 rounded-lg btn-primary text-xs inline-flex items-center gap-1.5"
+                    >
+                      <Check className="w-4 h-4" /> Approve Organization
+                    </button>
+                    <button
+                      type="button"
+                      disabled={actionBusy === `org-${org.id}`}
+                      onClick={() => handleOrganizerDecision(org.id, "reject-organizer")}
+                      className="px-3.5 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white font-semibold text-xs inline-flex items-center gap-1"
+                    >
+                      <X className="w-4 h-4" /> Reject
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Queue 2: Pending Tournament Approvals */}
+        <section className="surface-card rounded-2xl p-6 space-y-4">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-blue-100 border border-blue-200 flex items-center justify-center">
+              <Trophy className="w-5 h-5 text-blue-800" />
+            </div>
+            <div>
+              <h2 className="font-display text-xl font-bold text-[#0f2147]">
+                Pending Tournament Approvals ({data?.pending_approval_tournaments.length ?? 0})
+              </h2>
+              <p className="text-xs text-[#4a5d80]">
+                Player registration, team registration, and live auctions stay locked until approved.
+              </p>
+            </div>
+          </div>
+
+          {!data || data.pending_approval_tournaments.length === 0 ? (
+            <div className="p-6 rounded-xl surface-muted text-center text-sm text-[#354c73]">
+              No pending tournament requests right now.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {data.pending_approval_tournaments.map((t) => (
+                <div
+                  key={t.id}
+                  className="p-4 rounded-xl bg-[#fffdf8] border border-[#d8cfbe] flex flex-wrap items-center justify-between gap-4"
+                >
+                  <div>
+                    <div className="font-display text-lg font-bold text-[#0f2147]">{t.name}</div>
+                    <div className="text-sm text-[#354c73] mt-0.5">
+                      {t.season} • Organizer: <strong>{t.organizer_name || "Organizer"}</strong> (
+                      {t.organizer_email || t.organizer_phone || "—"}) • Purse:{" "}
+                      <strong>{formatCurrency(t.settings?.team_purse, t.currency_symbol)}</strong>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={actionBusy === `trn-${t.id}`}
+                      onClick={() => handleTournamentDecision(t.id, "approve-tournament")}
+                      className="px-4 py-2 rounded-lg btn-primary text-xs inline-flex items-center gap-1.5"
+                    >
+                      <Check className="w-4 h-4" /> Approve Tournament
+                    </button>
+                    <button
+                      type="button"
+                      disabled={actionBusy === `trn-${t.id}`}
+                      onClick={() => handleTournamentDecision(t.id, "reject-tournament")}
+                      className="px-3.5 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white font-semibold text-xs inline-flex items-center gap-1"
+                    >
+                      <X className="w-4 h-4" /> Reject
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* All Platform Tournaments Overview */}
+        <section className="surface-card rounded-2xl p-6 space-y-4">
+          <h2 className="font-display text-xl font-bold text-[#0f2147]">
+            All Tournaments ({data?.recent_tournaments.length ?? 0})
+          </h2>
+          {!data || data.recent_tournaments.length === 0 ? (
+            <div className="p-6 rounded-xl surface-muted text-center text-sm text-[#354c73]">
+              No tournaments on the platform yet.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {data.recent_tournaments.map((t) => (
+                <div
+                  key={t.id}
+                  className="p-4 rounded-xl bg-[#fffdf8] border border-[#d8cfbe] flex flex-wrap items-center justify-between gap-3"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-display text-lg font-bold text-[#0f2147]">{t.name}</span>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                          t.approval_status === "APPROVED"
+                            ? "bg-emerald-50 border border-emerald-200 text-emerald-800"
+                            : t.approval_status === "REJECTED"
+                            ? "bg-red-50 border border-red-200 text-red-800"
+                            : "surface-gold text-amber-900"
+                        }`}
+                      >
+                        {t.approval_status.replace("_", " ")}
+                      </span>
+                    </div>
+                    <div className="text-xs text-[#4a5d80] mt-0.5">
+                      {t.season} • Teams: {t.stats?.approved_teams ?? 0} • Increment:{" "}
+                      {formatCurrency(t.settings?.min_bid_increment, t.currency_symbol)}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Link
+                      to={`/dashboard/tournaments/${t.id}`}
+                      className="px-3.5 py-2 rounded-lg btn-secondary text-xs inline-flex items-center gap-1.5"
+                    >
+                      <Settings className="w-3.5 h-3.5 text-blue-800" /> Manage
+                    </Link>
+                    {t.approval_status === "APPROVED" && (
+                      <Link
+                        to={`/auction/${t.id}`}
+                        className="px-3.5 py-2 rounded-lg btn-primary text-xs inline-flex items-center gap-1.5"
+                      >
+                        <Gavel className="w-3.5 h-3.5" /> Live Auction
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+    </MainLayout>
+  );
+};

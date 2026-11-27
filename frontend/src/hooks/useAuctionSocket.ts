@@ -7,6 +7,7 @@ export function useAuctionSocket(tournamentId: string | number | undefined) {
   const [connected, setConnected] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [remoteSelectedTeamId, setRemoteSelectedTeamId] = useState<number | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
@@ -15,7 +16,9 @@ export function useAuctionSocket(tournamentId: string | number | undefined) {
   const fetchStateSnapshot = useCallback(async () => {
     if (!tournamentId) return;
     try {
-      const res = await api.get<AuctionState>(`/auction/${tournamentId}/state/`);
+      const res = await api.get<AuctionState>(`/auction/${tournamentId}/state/`, {
+        params: { _t: Date.now() },
+      });
       setState(res.data);
       setError(null);
     } catch (err: any) {
@@ -24,6 +27,17 @@ export function useAuctionSocket(tournamentId: string | number | undefined) {
       setLoading(false);
     }
   }, [tournamentId]);
+
+  const broadcastSelectedTeam = useCallback((teamId: number | null) => {
+    if (teamId == null) return;
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      try {
+        wsRef.current.send(JSON.stringify({ type: "select_team", team_id: teamId }));
+      } catch {
+        // non-fatal
+      }
+    }
+  }, []);
 
   useEffect(() => {
     if (!tournamentId) return;
@@ -51,6 +65,8 @@ export function useAuctionSocket(tournamentId: string | number | undefined) {
             setState(msg.state);
             setLoading(false);
             setError(null);
+          } else if (msg.type === "selected_team" && msg.team_id != null) {
+            setRemoteSelectedTeamId(Number(msg.team_id));
           }
         } catch {
           // ignore malformed messages
@@ -60,7 +76,7 @@ export function useAuctionSocket(tournamentId: string | number | undefined) {
       ws.onclose = () => {
         if (isUnmounted) return;
         setConnected(false);
-        const delay = Math.min(10000, 1000 * Math.pow(1.6, retryCountRef.current));
+        const delay = Math.min(8000, 1000 * Math.pow(1.5, retryCountRef.current));
         retryCountRef.current += 1;
         reconnectTimerRef.current = window.setTimeout(() => {
           fetchStateSnapshot();
@@ -75,20 +91,38 @@ export function useAuctionSocket(tournamentId: string | number | undefined) {
 
     connect();
 
-    // Keep-alive heartbeat every 25s
+    // Keep-alive heartbeat every 20s
     const pingInterval = window.setInterval(() => {
       if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
         wsRef.current.send(JSON.stringify({ type: "ping" }));
       }
-    }, 25000);
+    }, 20000);
+
+    // Refresh snapshot when browser tab returns to foreground
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        fetchStateSnapshot();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       isUnmounted = true;
       window.clearInterval(pingInterval);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       if (reconnectTimerRef.current) window.clearTimeout(reconnectTimerRef.current);
       if (wsRef.current) wsRef.current.close();
     };
   }, [tournamentId, fetchStateSnapshot]);
+
+  // Resilient fallback polling ONLY while WebSocket is disconnected
+  useEffect(() => {
+    if (!tournamentId || connected) return;
+    const pollId = window.setInterval(() => {
+      fetchStateSnapshot();
+    }, 3000);
+    return () => window.clearInterval(pollId);
+  }, [tournamentId, connected, fetchStateSnapshot]);
 
   return {
     state,
@@ -96,6 +130,8 @@ export function useAuctionSocket(tournamentId: string | number | undefined) {
     connected,
     loading,
     error,
+    remoteSelectedTeamId,
+    broadcastSelectedTeam,
     refreshState: fetchStateSnapshot,
   };
 }

@@ -5,7 +5,9 @@ export interface User {
   first_name: string;
   last_name: string;
   full_name: string;
+  organization_name?: string;
   role: "ADMIN" | "ORGANIZER" | "OPERATOR" | "TEAM_REP" | "VIEWER";
+  approval_status?: "PENDING" | "APPROVED" | "REJECTED";
   phone: string;
   avatar: string | null;
   is_active: boolean;
@@ -307,6 +309,7 @@ export interface AuctionState {
     currency: string;
     currency_symbol: string;
     status: string;
+    approval_status?: "PENDING_APPROVAL" | "APPROVED" | "REJECTED";
     is_demo: boolean;
   };
   settings: TournamentSettings;

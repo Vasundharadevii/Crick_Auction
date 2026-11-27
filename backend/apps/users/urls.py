@@ -3,6 +3,7 @@ from rest_framework.routers import DefaultRouter
 from .views import (
     RegisterView,
     LoginView,
+    AdminLoginView,
     LogoutView,
     MeView,
     UserViewSet,
@@ -16,6 +17,7 @@ router.register(r"organizations", OrganizationViewSet, basename="organization")
 urlpatterns = [
     path("register/", RegisterView.as_view(), name="auth-register"),
     path("login/", LoginView.as_view(), name="auth-login"),
+    path("admin-login/", AdminLoginView.as_view(), name="auth-admin-login"),
     path("logout/", LogoutView.as_view(), name="auth-logout"),
     path("me/", MeView.as_view(), name="auth-me"),
     path("", include(router.urls)),

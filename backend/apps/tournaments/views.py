@@ -5,7 +5,9 @@ from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.users.models import User
 from apps.users.permissions import IsOrganizerOrAdmin
+from apps.users.serializers import UserSerializer
 from apps.teams.models import Team
 from apps.players.models import Player
 from apps.payments.models import Payment
@@ -21,6 +23,7 @@ from .reports import (
     export_report_csv,
     export_report_excel,
     export_report_pdf,
+    export_registered_players_pdf,
 )
 
 
@@ -32,9 +35,8 @@ class DashboardOverviewView(APIView):
         if is_platform_admin:
             tournaments = Tournament.objects.all()
         else:
+            # Show strictly the organizer's own tournaments (never expose other organizers' tournaments)
             tournaments = Tournament.objects.filter(created_by=request.user)
-            if not tournaments.exists():
-                tournaments = Tournament.objects.filter(approval_status="APPROVED")
 
         teams = Team.objects.filter(tournament__in=tournaments)
         players = Player.objects.filter(tournament__in=tournaments)
@@ -43,6 +45,14 @@ class DashboardOverviewView(APIView):
             Tournament.objects.filter(approval_status=Tournament.ApprovalStatus.PENDING_APPROVAL)
             if is_platform_admin
             else Tournament.objects.none()
+        )
+        pending_organizers = (
+            User.objects.filter(
+                role=User.Role.ORGANIZER,
+                approval_status=User.ApprovalStatus.PENDING,
+            ).order_by("-created_at")
+            if is_platform_admin
+            else User.objects.none()
         )
 
         return Response(
@@ -56,6 +66,7 @@ class DashboardOverviewView(APIView):
                     approval_status=Tournament.ApprovalStatus.APPROVED, status="LIVE"
                 ).count(),
                 "pending_approval_count": pending_approvals.count(),
+                "pending_organizer_count": pending_organizers.count(),
                 "total_tournaments": tournaments.count(),
                 "total_teams": teams.count(),
                 "approved_teams": teams.filter(registration_status="APPROVED").count(),
@@ -67,11 +78,14 @@ class DashboardOverviewView(APIView):
                     status__in=["PAID", "MANUALLY_VERIFIED"]
                 ).count(),
                 "pending_payments": payments.filter(status="PENDING").count(),
+                "pending_organizers": UserSerializer(
+                    pending_organizers, many=True, context={"request": request}
+                ).data,
                 "pending_approval_tournaments": TournamentSerializer(
                     pending_approvals, many=True, context={"request": request}
                 ).data,
                 "recent_tournaments": TournamentSerializer(
-                    tournaments[:12], many=True, context={"request": request}
+                    tournaments[:25], many=True, context={"request": request}
                 ).data,
             }
         )
@@ -100,7 +114,15 @@ class TournamentViewSet(viewsets.ModelViewSet):
         return qs
 
     def get_permissions(self):
-        if self.action in ("list", "retrieve", "report", "export_csv", "export_excel", "export_pdf"):
+        if self.action in (
+            "list",
+            "retrieve",
+            "report",
+            "export_csv",
+            "export_excel",
+            "export_pdf",
+            "export_players_pdf",
+        ):
             return [permissions.AllowAny()]
         return [IsOrganizerOrAdmin()]
 
@@ -229,6 +251,15 @@ class TournamentViewSet(viewsets.ModelViewSet):
         tournament = self.get_object()
         return export_report_pdf(tournament)
 
+    @action(detail=True, methods=["get"], url_path="players/pdf")
+    def export_players_pdf(self, request, pk=None):
+        tournament = self.get_object()
+        include_contact = bool(
+            request.user.is_authenticated
+            and (request.user.is_superuser or request.user.role in ("ADMIN", "ORGANIZER", "OPERATOR"))
+        )
+        return export_registered_players_pdf(tournament, include_contact=include_contact)
+
 
 class PlayerCategoryViewSet(viewsets.ModelViewSet):
     serializer_class = PlayerCategorySerializer
@@ -268,4 +299,11 @@ class PublicTournamentTokenView(APIView):
             tournament = get_object_or_404(Tournament, player_registration_token=token)
         else:
             return Response({"detail": "Invalid registration type."}, status=status.HTTP_400_BAD_REQUEST)
+        if tournament.approval_status != Tournament.ApprovalStatus.APPROVED:
+            return Response(
+                {
+                    "detail": "This tournament is awaiting administrator approval. Registration will open once approved."
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
         return Response(TournamentSerializer(tournament, context={"request": request}).data)

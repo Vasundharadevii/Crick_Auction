@@ -244,6 +244,7 @@ def get_full_auction_state(tournament_id: int) -> Dict[str, Any]:
             "currency": tournament.currency,
             "currency_symbol": tournament.currency_symbol,
             "status": tournament.status,
+            "approval_status": tournament.approval_status,
             "is_demo": tournament.is_demo,
         },
         "settings": {
@@ -470,6 +471,7 @@ def next_player(
     operator=None,
 ) -> Dict[str, Any]:
     session = _get_locked_session(tournament_id)
+    _ensure_tournament_approved(session)
     settings_obj = session.tournament.settings
     effective_mode = mode or settings_obj.auction_mode
 
@@ -855,9 +857,13 @@ def skip_player(tournament_id: int, operator=None) -> Dict[str, Any]:
 
 @transaction.atomic
 def reauction_unsold(
-    tournament_id: int, player_id: Optional[int] = None, operator=None
+    tournament_id: int,
+    player_id: Optional[int] = None,
+    operator=None,
+    auto_load: bool = False,
 ) -> Dict[str, Any]:
     session = _get_locked_session(tournament_id)
+    _ensure_tournament_approved(session)
     settings_obj = session.tournament.settings
     if not settings_obj.allow_reauction or settings_obj.unsold_rule == "NO_REAUCTION":
         raise ValueError("Re-auction of unsold players is disabled in tournament settings.")
@@ -866,7 +872,7 @@ def reauction_unsold(
         tournament_id=tournament_id,
         registration_status=Player.RegistrationStatus.APPROVED,
         auction_status=Player.AuctionStatus.UNSOLD,
-    )
+    ).order_by("id")
     if player_id:
         qs = qs.filter(pk=player_id)
 
@@ -882,15 +888,40 @@ def reauction_unsold(
 
     if not player_id:
         session.current_round += 1
+
+    # Re-open completed/not-started auction automatically when launching a re-auction round
+    if session.status in (AuctionSession.Status.COMPLETED, AuctionSession.Status.NOT_STARTED):
+        session.status = AuctionSession.Status.LIVE
+        if session.tournament.status != Tournament.Status.LIVE:
+            session.tournament.status = Tournament.Status.LIVE
+            session.tournament.save(update_fields=["status"])
+
+    loaded_player = None
+    if auto_load and session.current_player is None and players:
+        loaded_player = players[0]
+        loaded_player.auction_status = Player.AuctionStatus.ON_BLOCK
+        loaded_player.save(update_fields=["auction_status"])
+        session.current_player = loaded_player
+        session.highest_bidder = None
+        session.current_bid = Decimal("0.00")
+        session.current_bid_increment = Decimal("0.00")
+        session.timer_seconds_remaining = settings_obj.countdown_seconds
+        session.timer_running = False
+        session.timer_started_at = None
+
     session.last_action_type = "REAUCTION"
-    session.last_action_payload = {"count": len(players), "round": session.current_round}
+    session.last_action_payload = {
+        "count": len(players),
+        "round": session.current_round,
+        "loaded_player": loaded_player.full_name if loaded_player else None,
+    }
     session.save()
 
     AuctionEvent.objects.create(
         session=session,
         event_type=AuctionEvent.EventType.PLAYER_REAUCTIONED,
         operator=operator,
-        player=players[0] if len(players) == 1 else None,
+        player=loaded_player or (players[0] if len(players) == 1 else None),
         new_value={"reauctioned_count": len(players), "round": session.current_round},
         note=f"Moved {len(players)} unsold player(s) back to queue (Round {session.current_round}).",
     )
@@ -1264,4 +1295,26 @@ def update_display_settings(
                 current[key] = bool(updates[key])
     settings_obj.display_settings = current
     settings_obj.save(update_fields=["display_settings", "updated_at"])
+    return broadcast_auction_state(tournament_id)
+
+
+@transaction.atomic
+def update_bid_increment(
+    tournament_id: int,
+    amount: Decimal,
+    operator=None,
+) -> Dict[str, Any]:
+    """
+    Updates the tournament's single configured bid increment (used uniformly by
+    keyboard UP/DOWN arrows, footer arrows, team clicks, and Manage controls)
+    and broadcasts immediately to all live auction viewers.
+    """
+    session = _get_locked_session(tournament_id)
+    inc = Decimal(str(amount))
+    if inc <= 0:
+        raise ValueError("Bid increment must be greater than zero.")
+    settings_obj = session.tournament.settings
+    settings_obj.min_bid_increment = inc
+    settings_obj.bid_increment_slabs = []
+    settings_obj.save(update_fields=["min_bid_increment", "bid_increment_slabs", "updated_at"])
     return broadcast_auction_state(tournament_id)

@@ -76,6 +76,12 @@ class PlayerViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         tournament = serializer.validated_data["tournament"]
+        if tournament.approval_status != Tournament.ApprovalStatus.APPROVED:
+            raise drf_serializers.ValidationError(
+                {
+                    "detail": "Your tournament is awaiting administrator approval. Player registration and auction features will become available after approval."
+                }
+            )
         if not self.request.FILES.get("photo") and not serializer.validated_data.get("photo"):
             raise drf_serializers.ValidationError({"photo": ["Player photo is required."]})
 
@@ -326,6 +332,13 @@ class PublicPlayerRegistrationView(APIView):
 
     def post(self, request, token):
         tournament = get_object_or_404(Tournament, player_registration_token=token)
+        if tournament.approval_status != Tournament.ApprovalStatus.APPROVED:
+            return Response(
+                {
+                    "detail": "This tournament is awaiting administrator approval. Player registration will become available after approval."
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
 
         # Strict backend validation for mandatory player registration fields
         errors = {}

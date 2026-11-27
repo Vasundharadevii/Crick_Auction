@@ -254,77 +254,320 @@ def export_report_excel(tournament):
     return response
 
 
+def _pdf_currency_prefix(symbol: str) -> str:
+    """ReportLab's built-in Helvetica font does not contain the Unicode Rupee glyph (₹)."""
+    if not symbol or symbol.strip() == "₹":
+        return "Rs. "
+    return symbol
+
+
+def _format_indian_number(amount) -> str:
+    val = int(round(float(amount or 0)))
+    sign = "-" if val < 0 else ""
+    s = str(abs(val))
+    if len(s) <= 3:
+        return f"{sign}{s}"
+    last3 = s[-3:]
+    rest = s[:-3]
+    parts = []
+    while len(rest) > 2:
+        parts.append(rest[-2:])
+        rest = rest[:-2]
+    if rest:
+        parts.append(rest)
+    parts.reverse()
+    return f"{sign}{','.join(parts)},{last3}"
+
+
+def _pdf_money(amount, symbol: str = "₹") -> str:
+    prefix = _pdf_currency_prefix(symbol)
+    formatted = _format_indian_number(amount) if prefix == "Rs. " else f"{int(round(float(amount or 0))):,}"
+    return f"{prefix}{formatted}"
+
+
+def _xml_escape(text) -> str:
+    return (
+        str(text or "")
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+    )
+
+
 def export_report_pdf(tournament):
     report = build_auction_report_data(tournament)
     buf = io.BytesIO()
-    doc = SimpleDocTemplate(buf, pagesize=landscape(A4), rightMargin=28, leftMargin=28, topMargin=28, bottomMargin=28)
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=landscape(A4),
+        rightMargin=24,
+        leftMargin=24,
+        topMargin=24,
+        bottomMargin=24,
+    )
     styles = getSampleStyleSheet()
     elements = []
     sym = tournament.currency_symbol
 
-    elements.append(Paragraph(f"<b>{tournament.name} ({tournament.season}) — Official Auction Report</b>", styles["Title"]))
-    summary = report["summary"]
     elements.append(
         Paragraph(
-            f"Total Players: {summary['total_players']} | Sold: {summary['players_sold']} | "
-            f"Unsold: {summary['players_unsold']} | Total Expenditure: {sym}{summary['total_expenditure']:,.0f}",
+            f"<b>{_xml_escape(tournament.name)} ({_xml_escape(tournament.season)}) — Official Auction Results Report</b>",
+            styles["Title"],
+        )
+    )
+    summary = report["summary"]
+    highest_str = ""
+    if summary.get("highest_purchase"):
+        hp = summary["highest_purchase"]
+        highest_str = (
+            f" | Highest Buy: <b>{_xml_escape(hp['player_name'])}</b> "
+            f"({_xml_escape(hp['team_name'])}, {_pdf_money(hp['price'], sym)})"
+        )
+    elements.append(
+        Paragraph(
+            f"Total Approved Players: <b>{summary['total_players']}</b> | "
+            f"Sold: <b>{summary['players_sold']}</b> | "
+            f"Unsold: <b>{summary['players_unsold']}</b> | "
+            f"Total Expenditure: <b>{_pdf_money(summary['total_expenditure'], sym)}</b>{highest_str}",
             styles["Normal"],
         )
     )
     elements.append(Spacer(1, 14))
 
-    team_rows = [["Team", "Total Purse", "Spent", "Remaining", "Bought", "Open Slots"]]
+    elements.append(Paragraph("<b>1. Team Financial & Squad Summary</b>", styles["Heading2"]))
+    elements.append(Spacer(1, 6))
+    team_rows = [["Team", "Code", "Owner", "Total Purse", "Total Spent", "Remaining Purse", "Bought", "Open Slots"]]
     for t in report["team_reports"]:
         team_rows.append([
             t["team_name"],
-            f"{sym}{t['total_purse']:,.0f}",
-            f"{sym}{t['total_spent']:,.0f}",
-            f"{sym}{t['remaining_purse']:,.0f}",
+            t["short_name"],
+            t["owner_name"] or "-",
+            _pdf_money(t["total_purse"], sym),
+            _pdf_money(t["total_spent"], sym),
+            _pdf_money(t["remaining_purse"], sym),
             str(t["players_purchased"]),
             str(t["remaining_slots"]),
         ])
 
-    table = Table(team_rows, repeatRows=1)
+    table = Table(team_rows, repeatRows=1, colWidths=[165, 52, 115, 92, 92, 98, 52, 62])
     table.setStyle(
         TableStyle(
             [
                 ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0f294a")),
                 ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
                 ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                ("FONTSIZE", (0, 0), (-1, -1), 9),
                 ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cbd5e1")),
-                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f1f5f9")]),
-                ("PADDING", (0, 0), (-1, -1), 6),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f8fafc")]),
+                ("ALIGN", (3, 0), (-1, -1), "RIGHT"),
+                ("PADDING", (0, 0), (-1, -1), 5),
             ]
         )
     )
     elements.append(table)
     elements.append(Spacer(1, 16))
 
-    elements.append(Paragraph("<b>Team Squads & Purchases</b>", styles["Heading2"]))
+    elements.append(Paragraph("<b>2. Team-by-Team Purchased Players & Prices</b>", styles["Heading2"]))
     for t in report["team_reports"]:
-        elements.append(Spacer(1, 8))
-        elements.append(Paragraph(f"<b>{t['team_name']}</b> — Spent: {sym}{t['total_spent']:,.0f} | Remaining: {sym}{t['remaining_purse']:,.0f}", styles["Heading3"]))
+        elements.append(Spacer(1, 10))
+        elements.append(
+            Paragraph(
+                f"<b>{_xml_escape(t['team_name'])} ({_xml_escape(t['short_name'])})</b> — "
+                f"Players Bought: {t['players_purchased']} | "
+                f"Spent: {_pdf_money(t['total_spent'], sym)} | "
+                f"Remaining: {_pdf_money(t['remaining_purse'], sym)}",
+                styles["Heading3"],
+            )
+        )
         if not t["players"]:
-            elements.append(Paragraph("No players purchased.", styles["Normal"]))
+            elements.append(Paragraph("No players purchased yet.", styles["Normal"]))
             continue
-        p_rows = [["Code", "Player", "Role", "Category", "Base Price", "Sold Price"]]
-        for p in t["players"]:
+        p_rows = [["#", "Lot / Code", "Player Name", "Role", "Category", "Base Price", "Sold Price"]]
+        for idx, p in enumerate(t["players"], start=1):
             p_rows.append([
+                str(idx),
                 p["player_code"],
                 p["full_name"],
                 p["role_display"],
-                p["category"],
-                f"{sym}{p['base_price']:,.0f}",
-                f"{sym}{p['sold_price']:,.0f}",
+                p["category"] or "-",
+                _pdf_money(p["base_price"], sym),
+                _pdf_money(p["sold_price"], sym),
             ])
-        ptable = Table(p_rows, repeatRows=1)
+        ptable = Table(p_rows, repeatRows=1, colWidths=[30, 82, 200, 115, 100, 100, 101])
         ptable.setStyle(
             TableStyle(
                 [
                     ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1e3a8a")),
                     ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
                     ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                    ("FONTSIZE", (0, 0), (-1, -1), 9),
                     ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#cbd5e1")),
+                    ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f8fafc")]),
+                    ("ALIGN", (5, 0), (-1, -1), "RIGHT"),
+                    ("PADDING", (0, 0), (-1, -1), 4.5),
+                ]
+            )
+        )
+        elements.append(ptable)
+
+    if report["unsold_players"]:
+        elements.append(Spacer(1, 16))
+        elements.append(Paragraph(f"<b>3. Unsold Players ({len(report['unsold_players'])})</b>", styles["Heading2"]))
+        elements.append(Spacer(1, 6))
+        u_rows = [["#", "Lot / Code", "Player Name", "Role", "Base Price"]]
+        for idx, p in enumerate(report["unsold_players"], start=1):
+            u_rows.append([
+                str(idx),
+                p["player_code"],
+                p["full_name"],
+                p["role"],
+                _pdf_money(p["base_price"], sym),
+            ])
+        utable = Table(u_rows, repeatRows=1, colWidths=[34, 96, 260, 180, 158])
+        utable.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#9f1239")),
+                    ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                    ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                    ("FONTSIZE", (0, 0), (-1, -1), 9),
+                    ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#cbd5e1")),
+                    ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#fff1f2")]),
+                    ("ALIGN", (4, 0), (4, -1), "RIGHT"),
+                    ("PADDING", (0, 0), (-1, -1), 4.5),
+                ]
+            )
+        )
+        elements.append(utable)
+
+    doc.build(elements)
+    buf.seek(0)
+    response = HttpResponse(buf.read(), content_type="application/pdf")
+    response["Content-Disposition"] = f'attachment; filename="{tournament.slug}-auction-results.pdf"'
+    return response
+
+
+def export_registered_players_pdf(tournament, include_contact: bool = False):
+    """Exports all registered tournament players and their details into a clean landscape PDF."""
+    players = list(
+        tournament.players.select_related("category", "sold_to_team").order_by("id")
+    )
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=landscape(A4),
+        rightMargin=20,
+        leftMargin=20,
+        topMargin=22,
+        bottomMargin=22,
+    )
+    styles = getSampleStyleSheet()
+    cell_style = styles["BodyText"]
+    cell_style.fontSize = 8
+    cell_style.leading = 10
+
+    elements = []
+    sym = tournament.currency_symbol
+
+    total = len(players)
+    approved = sum(1 for p in players if p.registration_status == "APPROVED")
+    pending = sum(1 for p in players if p.registration_status == "PENDING")
+    sold = sum(1 for p in players if p.auction_status == "SOLD")
+    unsold = sum(1 for p in players if p.auction_status == "UNSOLD")
+
+    elements.append(
+        Paragraph(
+            f"<b>{_xml_escape(tournament.name)} ({_xml_escape(tournament.season)}) — Registered Players Directory</b>",
+            styles["Title"],
+        )
+    )
+    elements.append(
+        Paragraph(
+            f"Total Registered: <b>{total}</b> | Approved: <b>{approved}</b> | "
+            f"Pending: <b>{pending}</b> | Sold: <b>{sold}</b> | Unsold: <b>{unsold}</b>",
+            styles["Normal"],
+        )
+    )
+    elements.append(Spacer(1, 12))
+
+    if include_contact:
+        headers = [
+            "#",
+            "Code",
+            "Player Name",
+            "Role",
+            "Category",
+            "Base Price",
+            "Age",
+            "City",
+            "Bat / Bowl",
+            "Stats (M/R/W)",
+            "Phone",
+            "Reg.",
+            "Auction Status",
+        ]
+        col_widths = [22, 54, 108, 66, 54, 62, 26, 58, 102, 56, 62, 48, 72]
+    else:
+        headers = [
+            "#",
+            "Code",
+            "Player Name",
+            "Role",
+            "Category",
+            "Base Price",
+            "Age",
+            "City",
+            "Bat / Bowl",
+            "Stats (M/R/W)",
+            "Reg.",
+            "Auction Status",
+        ]
+        col_widths = [24, 58, 124, 72, 60, 68, 28, 66, 114, 62, 50, 74]
+
+    rows = [headers]
+    for idx, p in enumerate(players, start=1):
+        cat_label = p.get_category_tier_display() if hasattr(p, "get_category_tier_display") else (p.category.name if p.category else "Silver")
+        bat_short = (p.get_batting_style_display() or "-").replace("-Hand Bat", "H")
+        bowl_short = p.get_bowling_style_display() or "-"
+        bat_bowl = f"{bat_short} / {bowl_short}"
+        stats_str = f"{p.matches}M / {p.runs}R / {p.wickets}W" if (p.matches or p.runs or p.wickets) else "-"
+        if p.auction_status == "SOLD" and p.sold_to_team:
+            auc_str = f"SOLD ({p.sold_to_team.short_name})"
+        else:
+            auc_str = p.get_auction_status_display() if hasattr(p, "get_auction_status_display") else p.auction_status
+
+        row = [
+            str(idx),
+            p.player_code or "-",
+            Paragraph(f"<b>{_xml_escape(p.full_name)}</b>", cell_style),
+            Paragraph(_xml_escape(p.get_role_display()), cell_style),
+            Paragraph(_xml_escape(cat_label), cell_style),
+            _pdf_money(p.base_price, sym),
+            str(p.age or "-"),
+            Paragraph(_xml_escape(p.city or "-"), cell_style),
+            Paragraph(_xml_escape(bat_bowl), cell_style),
+            stats_str,
+        ]
+        if include_contact:
+            row.append(p.phone or "-")
+        row.extend([p.registration_status, Paragraph(_xml_escape(auc_str), cell_style)])
+        rows.append(row)
+
+    if len(rows) == 1:
+        elements.append(Paragraph("No players registered in this tournament yet.", styles["Normal"]))
+    else:
+        ptable = Table(rows, repeatRows=1, colWidths=col_widths)
+        ptable.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0f294a")),
+                    ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                    ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                    ("FONTSIZE", (0, 0), (-1, -1), 8),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#cbd5e1")),
+                    ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f8fafc")]),
+                    ("ALIGN", (5, 0), (6, -1), "RIGHT"),
                     ("PADDING", (0, 0), (-1, -1), 4),
                 ]
             )
@@ -334,5 +577,5 @@ def export_report_pdf(tournament):
     doc.build(elements)
     buf.seek(0)
     response = HttpResponse(buf.read(), content_type="application/pdf")
-    response["Content-Disposition"] = f'attachment; filename="{tournament.slug}-auction-report.pdf"'
+    response["Content-Disposition"] = f'attachment; filename="{tournament.slug}-registered-players.pdf"'
     return response

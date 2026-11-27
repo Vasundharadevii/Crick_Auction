@@ -27,9 +27,18 @@ import {
   ChevronUp,
   ChevronDown,
   Activity,
+  Download,
+  FileText,
+  RefreshCw,
 } from "lucide-react";
 import stadiumBg from "../assets/stadium-arena-bg.jpg";
-import { api, extractErrorMessage, formatCurrency, resolveMediaUrl } from "../services/api";
+import {
+  api,
+  downloadApiFile,
+  extractErrorMessage,
+  formatCurrency,
+  resolveMediaUrl,
+} from "../services/api";
 import { useAuth } from "../hooks/useAuth";
 import { useAuctionSocket } from "../hooks/useAuctionSocket";
 import { Player, PlayerDisplaySettings } from "../types";
@@ -68,8 +77,16 @@ export const LiveAuctionPage: React.FC = () => {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const { user } = useAuth();
-  const { state, setState, connected, loading, error, refreshState } =
-    useAuctionSocket(tournamentId);
+  const {
+    state,
+    setState,
+    connected,
+    loading,
+    error,
+    remoteSelectedTeamId,
+    broadcastSelectedTeam,
+    refreshState,
+  } = useAuctionSocket(tournamentId);
 
   const isAuthorizedOperator = Boolean(
     user && ["ADMIN", "ORGANIZER", "OPERATOR"].includes(user.role)
@@ -81,7 +98,9 @@ export const LiveAuctionPage: React.FC = () => {
   const canOperate = isAuthorizedOperator && !forcedPublic;
 
   const [selectedTeamIndex, setSelectedTeamIndex] = useState<number>(0);
+  const [manualStepInput, setManualStepInput] = useState<string>("");
   const [exactBidInput, setExactBidInput] = useState<string>("");
+  const [downloadingPdf, setDownloadingPdf] = useState<"" | "results" | "players">("");
   const [pnoInput, setPnoInput] = useState<string>("");
   const [footerPopover, setFooterPopover] = useState<"PNO" | "POINTS" | null>(null);
   const [rtmModalOpen, setRtmModalOpen] = useState<boolean>(false);
@@ -178,6 +197,27 @@ export const LiveAuctionPage: React.FC = () => {
     }
   }, [teams.length, selectedTeamIndex]);
 
+  // Sync remote operator team highlight to viewers & other connected tabs in real time
+  useEffect(() => {
+    if (remoteSelectedTeamId == null || teams.length === 0) return;
+    const matchedIdx = teams.findIndex((t) => t.team_id === remoteSelectedTeamId);
+    if (matchedIdx !== -1) {
+      setSelectedTeamIndex(matchedIdx);
+    }
+  }, [remoteSelectedTeamId, teams]);
+
+  // Broadcast selected team whenever organizer changes team via keyboard/UI
+  const selectTeamAndSync = useCallback(
+    (idx: number) => {
+      setSelectedTeamIndex(idx);
+      const t = teams[idx];
+      if (canOperate && t) {
+        broadcastSelectedTeam(t.team_id);
+      }
+    },
+    [canOperate, teams, broadcastSelectedTeam]
+  );
+
   useEffect(() => {
     const el = teamButtonRefs.current[selectedTeamIndex];
     if (el) {
@@ -239,31 +279,42 @@ export const LiveAuctionPage: React.FC = () => {
   const settings = state?.settings || null;
   const sym = state?.tournament?.currency_symbol || "₹";
   const tournamentIncrement = Math.max(1, Math.round(Number(settings?.min_bid_increment || 1000)));
+  const parsedManualStep = Number(manualStepInput);
+  const hasManualStep =
+    manualStepInput.trim() !== "" && !Number.isNaN(parsedManualStep) && parsedManualStep > 0;
+  const activeIncrement = hasManualStep ? Math.round(parsedManualStep) : tournamentIncrement;
   const selectedTeam = teams[selectedTeamIndex] || null;
   const isLive = session?.status === "LIVE";
 
-  const openConfirmSold = useCallback(() => {
-    if (!currentPlayer || !highestBidder || !session) return;
-    setConfirmState({
-      open: true,
-      title: "Confirm SOLD",
-      message: `Sell ${currentPlayer.full_name} to ${highestBidder.short_name} (${highestBidder.team_name}) for ${formatCurrency(
+  // Instant SOLD — NO confirmation popup! Strictly prevents duplicate/invalid sales.
+  const handleInstantSold = useCallback(() => {
+    if (!canOperate || busyRef.current || !session) return;
+    if (session.status !== "LIVE") {
+      showToast(
+        "err",
+        `Cannot mark SOLD while auction is ${session.status.replace("_", " ")}. Start or resume first.`
+      );
+      return;
+    }
+    if (!currentPlayer || currentPlayer.auction_status !== "ON_BLOCK") {
+      showToast("err", "No active player on stage to sell.");
+      return;
+    }
+    if (!highestBidder || session.current_bid <= 0) {
+      showToast("err", "Place a valid bid before marking the player SOLD.");
+      return;
+    }
+    runAction(
+      "sold",
+      {},
+      `SOLD! ${currentPlayer.full_name} → ${highestBidder.short_name} (${formatCurrency(
         session.current_bid,
         sym
-      )}?`,
-      confirmLabel: "Confirm SOLD",
-      variant: "primary",
-      action: async () => {
-        setConfirmState(null);
-        await runAction(
-          "sold",
-          {},
-          `SOLD! ${currentPlayer.full_name} → ${highestBidder.short_name}`
-        );
-      },
-    });
-  }, [currentPlayer, highestBidder, session, sym, runAction]);
+      )})`
+    );
+  }, [canOperate, session, currentPlayer, highestBidder, sym, runAction, showToast]);
 
+  // Unified Bid Increment (Keyboard UP Arrow, Footer ▲, M Drawer +) — uses single tournamentIncrement
   const handleBidUpAction = useCallback(() => {
     if (!canOperate || busyRef.current || !session) return;
     if (session.status !== "LIVE") {
@@ -273,7 +324,7 @@ export const LiveAuctionPage: React.FC = () => {
       );
       return;
     }
-    if (!currentPlayer) {
+    if (!currentPlayer || currentPlayer.auction_status !== "ON_BLOCK") {
       showToast("err", "No player on stage. Click NEW PLAYER or press Enter for Next Player.");
       return;
     }
@@ -283,16 +334,48 @@ export const LiveAuctionPage: React.FC = () => {
         showToast("err", "Select a team first using Left/Right arrows or short name.");
         return;
       }
+      if (selectedTeam.players_purchased >= selectedTeam.max_squad_size) {
+        showToast("err", `${selectedTeam.short_name} has reached maximum squad size.`);
+        return;
+      }
+      const openingAmt = hasManualStep
+        ? currentPlayer.base_price + activeIncrement
+        : currentPlayer.base_price;
+      if (openingAmt > selectedTeam.max_bid_allowed) {
+        showToast(
+          "err",
+          `${selectedTeam.short_name} cannot bid ${formatCurrency(
+            openingAmt,
+            sym
+          )} — Max allowed bid is ${formatCurrency(selectedTeam.max_bid_allowed, sym)}.`
+        );
+        return;
+      }
       runAction(
         "bid",
-        { team_id: selectedTeam.team_id, amount: currentPlayer.base_price },
-        `${selectedTeam.short_name} opens at ${formatCurrency(currentPlayer.base_price, sym)}`
+        { team_id: selectedTeam.team_id, amount: openingAmt },
+        `${selectedTeam.short_name} opens at ${formatCurrency(openingAmt, sym)}`
       );
       return;
     }
 
+    const nextAmt = session.current_bid + activeIncrement;
+
     if (selectedTeam && selectedTeam.team_id !== highestBidder.team_id) {
-      const nextAmt = session.current_bid + tournamentIncrement;
+      if (selectedTeam.players_purchased >= selectedTeam.max_squad_size) {
+        showToast("err", `${selectedTeam.short_name} has reached maximum squad size.`);
+        return;
+      }
+      if (nextAmt > selectedTeam.max_bid_allowed) {
+        showToast(
+          "err",
+          `${selectedTeam.short_name} cannot bid ${formatCurrency(
+            nextAmt,
+            sym
+          )} — Max allowed bid is ${formatCurrency(selectedTeam.max_bid_allowed, sym)}.`
+        );
+        return;
+      }
       runAction(
         "bid",
         { team_id: selectedTeam.team_id, amount: nextAmt },
@@ -301,10 +384,21 @@ export const LiveAuctionPage: React.FC = () => {
       return;
     }
 
+    if (nextAmt > highestBidder.max_bid_allowed) {
+      showToast(
+        "err",
+        `${highestBidder.short_name} cannot raise to ${formatCurrency(
+          nextAmt,
+          sym
+        )} — Max allowed bid is ${formatCurrency(highestBidder.max_bid_allowed, sym)}.`
+      );
+      return;
+    }
+
     runAction(
       "adjust-bid",
-      { direction: "UP" },
-      `Bid raised to ${formatCurrency(session.current_bid + tournamentIncrement, sym)}`
+      { direction: "UP", step: activeIncrement },
+      `Bid raised to ${formatCurrency(nextAmt, sym)}`
     );
   }, [
     canOperate,
@@ -312,12 +406,14 @@ export const LiveAuctionPage: React.FC = () => {
     currentPlayer,
     highestBidder,
     selectedTeam,
-    tournamentIncrement,
+    hasManualStep,
+    activeIncrement,
     sym,
     runAction,
     showToast,
   ]);
 
+  // Unified Bid Decrement (Keyboard DOWN Arrow, Footer ▼, M Drawer -)
   const handleBidDownAction = useCallback(() => {
     if (!canOperate || busyRef.current || !session) return;
     if (session.status !== "LIVE") {
@@ -338,12 +434,13 @@ export const LiveAuctionPage: React.FC = () => {
       );
       return;
     }
+    const nextAmt = Math.max(currentPlayer.base_price, session.current_bid - activeIncrement);
     runAction(
       "adjust-bid",
-      { direction: "DOWN" },
-      `Bid lowered by ${formatCurrency(tournamentIncrement, sym)}`
+      { direction: "DOWN", step: activeIncrement },
+      `Bid lowered to ${formatCurrency(nextAmt, sym)}`
     );
-  }, [canOperate, session, currentPlayer, highestBidder, tournamentIncrement, sym, runAction, showToast]);
+  }, [canOperate, session, currentPlayer, highestBidder, activeIncrement, sym, runAction, showToast]);
 
   // Full Organizer Keyboard Controller
   useEffect(() => {
@@ -408,7 +505,7 @@ export const LiveAuctionPage: React.FC = () => {
         if (teams.length > 0) {
           setTeamSearchBuffer("");
           setTeamSearchMatchedName("");
-          setSelectedTeamIndex((prev) => (prev - 1 + teams.length) % teams.length);
+          selectTeamAndSync((selectedTeamIndex - 1 + teams.length) % teams.length);
         }
         return;
       }
@@ -418,7 +515,7 @@ export const LiveAuctionPage: React.FC = () => {
         if (teams.length > 0) {
           setTeamSearchBuffer("");
           setTeamSearchMatchedName("");
-          setSelectedTeamIndex((prev) => (prev + 1) % teams.length);
+          selectTeamAndSync((selectedTeamIndex + 1) % teams.length);
         }
         return;
       }
@@ -450,7 +547,7 @@ export const LiveAuctionPage: React.FC = () => {
           handleBidUpAction();
           return;
         }
-        openConfirmSold();
+        handleInstantSold();
         return;
       }
 
@@ -461,7 +558,7 @@ export const LiveAuctionPage: React.FC = () => {
         if (nextBuf) {
           const idx = findTeamIndexByQuery(nextBuf);
           if (idx !== -1) {
-            setSelectedTeamIndex(idx);
+            selectTeamAndSync(idx);
             setTeamSearchMatchedName(teams[idx].team_name);
           } else {
             setTeamSearchMatchedName("");
@@ -490,7 +587,7 @@ export const LiveAuctionPage: React.FC = () => {
 
         setTeamSearchBuffer(effectiveQuery);
         if (matchIdx !== -1) {
-          setSelectedTeamIndex(matchIdx);
+          selectTeamAndSync(matchIdx);
           setTeamSearchMatchedName(teams[matchIdx].team_name);
         } else {
           setTeamSearchMatchedName("");
@@ -508,15 +605,17 @@ export const LiveAuctionPage: React.FC = () => {
     confirmState,
     activeDrawer,
     teams,
+    selectedTeamIndex,
     teamSearchBuffer,
     currentPlayer,
     highestBidder,
     selectedTeam,
     session,
     isLive,
+    selectTeamAndSync,
     handleBidUpAction,
     handleBidDownAction,
-    openConfirmSold,
+    handleInstantSold,
     runAction,
     findTeamIndexByQuery,
     resetSearchBufferSoon,
@@ -577,13 +676,44 @@ export const LiveAuctionPage: React.FC = () => {
   }
 
   const { tournament, counts } = state;
+
+  // Enforce mandatory tournament approval before accessing live auction
+  if (tournament.approval_status && tournament.approval_status !== "APPROVED") {
+    return (
+      <div
+        className="min-h-screen ipl-arena-root relative flex flex-col items-center justify-center p-6 text-center text-white"
+        style={{ backgroundImage: `url(${stadiumBg})` }}
+      >
+        <div className="absolute inset-0 ipl-arena-overlay" />
+        <div className="relative z-10 ipl-glass-panel rounded-2xl p-8 max-w-lg w-full space-y-4">
+          <AlertCircle className="w-12 h-12 text-amber-300 mx-auto" />
+          <h1 className="font-display text-2xl font-bold text-white">{tournament.name}</h1>
+          <p className="text-sm text-blue-100 leading-relaxed">
+            Your tournament is awaiting administrator approval. Player registration and auction
+            features will become available after approval.
+          </p>
+          <Link
+            to="/dashboard"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl ipl-gold-btn font-display text-xs font-black uppercase tracking-wider"
+          >
+            <ArrowLeft className="w-4 h-4" /> Back to Dashboard
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   const tournamentLogo = resolveMediaUrl(tournament.logo);
   const playerPhoto = resolveMediaUrl(currentPlayer?.photo);
 
   const showSoldOverlay = session.last_action_type === "SOLD" && !currentPlayer;
   const showUnsoldOverlay = session.last_action_type === "UNSOLD" && !currentPlayer;
 
-  const featuredTeam = highestBidder || (canOperate ? selectedTeam : null);
+  const remoteSelectedTeam =
+    remoteSelectedTeamId != null
+      ? teams.find((t) => t.team_id === remoteSelectedTeamId) || null
+      : null;
+  const featuredTeam = highestBidder || (canOperate ? selectedTeam : remoteSelectedTeam);
   const bidsPlacedCount = state.current_player_bids?.length || 0;
   const lotLabel = currentPlayer
     ? (() => {
@@ -615,9 +745,9 @@ export const LiveAuctionPage: React.FC = () => {
       return parsedExact;
     }
     if (!highestBidder || session.current_bid <= 0) {
-      return currentPlayer.base_price;
+      return hasManualStep ? currentPlayer.base_price + activeIncrement : currentPlayer.base_price;
     }
-    return session.current_bid + tournamentIncrement;
+    return session.current_bid + activeIncrement;
   })();
 
   const selectedTeamCanBid = Boolean(
@@ -648,14 +778,14 @@ export const LiveAuctionPage: React.FC = () => {
     );
   };
 
-  // Team Click = Bid Action (selects team + places ONE valid bid increment with full validation)
+  // Team Click = Bid Action (respects activeIncrement entered in POINTS or saved tournament step!)
   const handleTeamClickBid = (idx: number) => {
     if (!canOperate) return;
     const clickedTeam = teams[idx];
     if (!clickedTeam) return;
 
-    // Immediately highlight the clicked team as the selected bidding team
-    setSelectedTeamIndex(idx);
+    // Immediately highlight & broadcast the clicked team as the selected bidding team
+    selectTeamAndSync(idx);
 
     // Prevent multiple bid increments from rapid double-clicks
     if (busyRef.current) return;
@@ -677,8 +807,10 @@ export const LiveAuctionPage: React.FC = () => {
 
     const isOpeningBid = !highestBidder || session.current_bid <= 0;
     const nextAmount = isOpeningBid
-      ? currentPlayer.base_price
-      : session.current_bid + tournamentIncrement;
+      ? hasManualStep
+        ? currentPlayer.base_price + activeIncrement
+        : currentPlayer.base_price
+      : session.current_bid + activeIncrement;
 
     // Respect squad limit & max bid allowed (purse minus future squad base-price reserve)
     if (clickedTeam.players_purchased >= clickedTeam.max_squad_size) {
@@ -700,8 +832,11 @@ export const LiveAuctionPage: React.FC = () => {
     if (!isOpeningBid && highestBidder?.team_id === clickedTeam.team_id) {
       runAction(
         "adjust-bid",
-        { direction: "UP" },
-        `${clickedTeam.short_name} raised bid to ${formatCurrency(nextAmount, sym)}`
+        { direction: "UP", step: activeIncrement },
+        `${clickedTeam.short_name} raised bid by ${formatCurrency(activeIncrement, sym)} to ${formatCurrency(
+          nextAmount,
+          sym
+        )}`
       );
       return;
     }
@@ -720,6 +855,72 @@ export const LiveAuctionPage: React.FC = () => {
       { display_settings: updates },
       "Player display settings updated"
     );
+  };
+
+  const handleUpdateBidIncrement = async (amount: number) => {
+    if (!amount || amount <= 0) {
+      showToast("err", "Bid increment must be greater than zero.");
+      return;
+    }
+    setManualStepInput("");
+    await runAction(
+      "bid-increment",
+      { min_bid_increment: amount },
+      `Bid increment updated to ${formatCurrency(amount, sym)}`
+    );
+  };
+
+  const handleDownloadPdf = async (kind: "results" | "players") => {
+    if (downloadingPdf) return;
+    setDownloadingPdf(kind);
+    try {
+      const path =
+        kind === "results"
+          ? `/tournaments/${tournament.id}/report/pdf/`
+          : `/tournaments/${tournament.id}/players/pdf/`;
+      const safeName = (tournament.name || "tournament")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "");
+      const fallback =
+        kind === "results"
+          ? `${safeName}-auction-results.pdf`
+          : `${safeName}-registered-players.pdf`;
+      await downloadApiFile(path, fallback);
+      showToast(
+        "ok",
+        kind === "results" ? "Auction Results PDF downloaded" : "Registered Players PDF downloaded"
+      );
+    } catch (err: any) {
+      showToast("err", extractErrorMessage(err, "Failed to download PDF."));
+    } finally {
+      setDownloadingPdf("");
+    }
+  };
+
+  const openConfirmReauction = () => {
+    if (counts.unsold_count <= 0) {
+      showToast("err", "No unsold players available for re-auction.");
+      return;
+    }
+    setConfirmState({
+      open: true,
+      title: "Re-Auction Unsold Players",
+      message: `Move all ${counts.unsold_count} unsold player(s) back into Round ${
+        session.current_round + 1
+      } and bring the first unsold player onto the stage?`,
+      confirmLabel: "Start Re-Auction",
+      variant: "gold",
+      action: async () => {
+        setConfirmState(null);
+        setActiveDrawer(null);
+        await runAction(
+          "reauction",
+          { auto_load: true },
+          `Round ${session.current_round + 1} re-auction started for ${counts.unsold_count} unsold player(s)`
+        );
+      },
+    });
   };
 
   const handleLoadByPno = (e: React.FormEvent) => {
@@ -921,6 +1122,16 @@ export const LiveAuctionPage: React.FC = () => {
               <span className="hidden md:inline">{soundEnabled ? "Sound On" : "Sound Off"}</span>
             </button>
 
+            {!user && !forcedPublic && (
+              <Link
+                to={`/login?next=${encodeURIComponent(location.pathname)}`}
+                title="Sign in as Organizer / Operator to unlock live auction controls"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/60 text-xs font-bold text-amber-200 backdrop-blur-md transition"
+              >
+                Operator Sign In
+              </Link>
+            )}
+
             {canOperate && (
               <button
                 type="button"
@@ -992,150 +1203,144 @@ export const LiveAuctionPage: React.FC = () => {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -10 }}
                 transition={{ duration: 0.25, ease: "easeOut" }}
-                className="w-full grid grid-cols-1 lg:grid-cols-[335px_auto_335px] xl:grid-cols-[365px_auto_365px] justify-center gap-5 xl:gap-8 items-center"
+                className="w-full grid grid-cols-1 lg:grid-cols-[260px_260px_260px] xl:grid-cols-[285px_285px_285px] justify-center gap-5 xl:gap-8 items-center"
               >
                 {/* --------------------------------------------------------- */}
-                {/* LEFT CARD — BASE PRICE / CURRENT BID LUXURY GOLD CARD     */}
-                {/* (Matched Exact Width & Height with Right Card)            */}
+                {/* RIGHT CARD — BIDDING DETAILS (Exact Same Compact Size)    */}
+                {/* Top 65%: Current Bid + Bidding Team | Bottom 35%: Purse   */}
                 {/* --------------------------------------------------------- */}
-                <section className="order-2 lg:order-1 w-full lg:h-[445px] xl:h-[470px] ipl-luxury-card rounded-2xl px-5 xl:px-6 py-5 flex flex-col justify-between text-center">
-                  {/* Top Angled Metallic Gold Ribbon */}
-                  <div className="flex justify-center">
-                    <div className="ipl-gold-ribbon px-7 py-1.5 font-display text-xs xl:text-sm font-black uppercase tracking-[0.2em]">
+                <section className="order-3 lg:order-3 w-full lg:h-[365px] xl:h-[385px] ipl-luxury-card rounded-2xl px-3.5 xl:px-4 py-3 xl:py-3.5 flex flex-col text-center">
+                  {/* TOP 65% — Current Bid Ribbon + Big Gold Bid + Prominent Bidding Team */}
+                  <div className="relative z-10 flex-[65] min-h-0 flex flex-col items-center justify-evenly pb-1">
+                    {/* Top Angled Metallic Gold Ribbon */}
+                    <div className="flex justify-center shrink-0">
+                      <div className="ipl-gold-ribbon px-6 py-1 font-display text-[10px] xl:text-[11px] font-black uppercase tracking-[0.2em]">
+                        {highestBidder
+                          ? "CURRENT BID"
+                          : displaySettings.show_base_price
+                          ? "BASE PRICE"
+                          : "OPENING BID"}
+                      </div>
+                    </div>
+
+                    {/* Hero Metallic Gold Price */}
+                    <motion.div
+                      key={highestBidder ? session.current_bid : currentPlayer.base_price}
+                      initial={{ scale: 1.07 }}
+                      animate={{ scale: 1 }}
+                      transition={{ duration: 0.22 }}
+                      className="font-display text-4xl xl:text-[3.35rem] font-extrabold tracking-tight leading-none tabular-nums ipl-gold-text"
+                    >
                       {highestBidder
-                        ? "CURRENT BID"
+                        ? formatCurrency(session.current_bid, sym)
                         : displaySettings.show_base_price
-                        ? "BASE PRICE"
-                        : "OPENING BID"}
-                    </div>
-                  </div>
+                        ? formatCurrency(currentPlayer.base_price, sym)
+                        : "OPEN"}
+                    </motion.div>
 
-                  {/* Hero Shimmering Metallic Gold Price */}
-                  <motion.div
-                    key={highestBidder ? session.current_bid : currentPlayer.base_price}
-                    initial={{ scale: 1.08 }}
-                    animate={{ scale: 1 }}
-                    transition={{ duration: 0.22 }}
-                    className="font-display text-5xl xl:text-[3.5rem] font-extrabold tracking-tight leading-none tabular-nums ipl-gold-text py-1"
-                  >
-                    {highestBidder
-                      ? formatCurrency(session.current_bid, sym)
-                      : displaySettings.show_base_price
-                      ? formatCurrency(currentPlayer.base_price, sym)
-                      : "OPEN"}
-                  </motion.div>
+                    {/* Prominent Highlighted Bidding Team Block */}
+                    <div className="w-full pt-1.5 border-t border-yellow-300/30 space-y-1">
+                      <div className="text-[9px] font-bold uppercase tracking-[0.22em] text-yellow-200/90">
+                        BIDDING TEAM
+                      </div>
 
-                  {/* Bidding Team Block */}
-                  <div className="space-y-2 py-2 border-y border-blue-300/20">
-                    <div className="text-[11px] font-bold uppercase tracking-[0.22em] text-blue-200/85">
-                      BIDDING TEAM
-                    </div>
-
-                    {highestBidder ? (
-                      <div className="flex items-center justify-center gap-3 py-1">
-                        <div className="w-11 h-11 rounded-full bg-[#08173b] border-2 border-amber-400/80 p-0.5 flex items-center justify-center overflow-hidden shrink-0 shadow-md">
-                          <SafeImage
-                            src={resolveMediaUrl(highestBidder.logo)}
-                            alt={highestBidder.short_name}
-                            className="w-full h-full object-cover rounded-full"
-                            fallback={
-                              <span className="font-display text-xs font-extrabold text-amber-300">
-                                {highestBidder.short_name}
-                              </span>
-                            }
-                          />
-                        </div>
-                        <div className="text-left min-w-0">
-                          <div className="font-display text-lg xl:text-xl font-extrabold text-white leading-tight truncate">
-                            {highestBidder.team_name}
+                      {highestBidder ? (
+                        <div className="flex items-center justify-center gap-2.5 px-1">
+                          <div className="w-9 h-9 xl:w-10 xl:h-10 rounded-full bg-[#08173b] border-2 border-[#e8bc35] p-0.5 flex items-center justify-center overflow-hidden shrink-0 shadow-md">
+                            <SafeImage
+                              src={resolveMediaUrl(highestBidder.logo)}
+                              alt={highestBidder.short_name}
+                              className="w-full h-full object-cover rounded-full"
+                              fallback={
+                                <span className="font-display text-[11px] font-black text-[#f4ca44]">
+                                  {highestBidder.short_name}
+                                </span>
+                              }
+                            />
                           </div>
-                          <div className="text-xs font-bold uppercase tracking-wider text-amber-300">
-                            {highestBidder.short_name} • {highestBidder.players_purchased}/{highestBidder.squad_size} Squad
+                          <div className="text-left min-w-0">
+                            <div className="font-display text-base xl:text-[1.28rem] font-extrabold leading-tight line-clamp-2 ipl-team-name-glow">
+                              {highestBidder.team_name}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    ) : (
-                      <div className="py-2">
-                        <div className="font-display text-sm xl:text-base font-bold uppercase tracking-[0.18em] text-blue-100/90">
-                          NO BIDS YET
-                        </div>
-                        {canOperate && selectedTeam && (
-                          <div className="text-[11px] text-amber-200/85 mt-1">
-                            Selected: <strong className="text-amber-300">{selectedTeam.short_name}</strong> ({selectedTeam.team_name})
+                      ) : (
+                        <div className="py-0.5">
+                          <div className="font-display text-sm font-bold uppercase tracking-[0.18em] text-blue-100/95">
+                            NO BIDS YET
                           </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* MAX BID | TEAM BALANCE Split */}
-                  <div className="grid grid-cols-2 divide-x divide-amber-300/25 py-1">
-                    <div className="px-2">
-                      <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-blue-200/80">
-                        MAX BID
-                      </div>
-                      <div className="font-display text-base xl:text-lg font-extrabold text-white mt-1 tabular-nums">
-                        {featuredTeam ? formatCurrency(featuredTeam.max_bid_allowed, sym) : "—"}
-                      </div>
-                    </div>
-                    <div className="px-2">
-                      <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-blue-200/80">
-                        TEAM BALANCE
-                      </div>
-                      <div className="font-display text-base xl:text-lg font-extrabold text-amber-300 mt-1 tabular-nums">
-                        {featuredTeam ? formatCurrency(featuredTeam.remaining_purse, sym) : "—"}
-                      </div>
+                          {(canOperate ? selectedTeam : remoteSelectedTeam) && (
+                            <div className="text-[10px] text-amber-200/90 mt-0.5">
+                              Selected:{" "}
+                              <strong className="text-[#f4ca44]">
+                                {(canOperate ? selectedTeam : remoteSelectedTeam)?.short_name}
+                              </strong>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
 
-                  {/* Bids Placed Counter */}
-                  <div className="flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-blue-100/90">
-                    <Users className="w-3.5 h-3.5 text-amber-300" />
-                    <span>{String(bidsPlacedCount).padStart(2, "0")} BIDS PLACED</span>
-                  </div>
+                  {/* BOTTOM 35% — Compact Max Bid | Team Balance + Bids Placed + Bottom Gold Ribbon */}
+                  <div className="relative z-10 flex-[35] min-h-0 flex flex-col justify-between pt-1.5 border-t border-amber-300/25">
+                    {/* MAX BID | TEAM BALANCE Split */}
+                    <div className="grid grid-cols-2 divide-x divide-amber-300/25">
+                      <div className="px-1">
+                        <div className="text-[9px] font-bold uppercase tracking-[0.14em] text-blue-200/85">
+                          MAX BID
+                        </div>
+                        <div className="font-display text-xs xl:text-sm font-extrabold text-white mt-0.5 tabular-nums">
+                          {featuredTeam ? formatCurrency(featuredTeam.max_bid_allowed, sym) : "—"}
+                        </div>
+                      </div>
+                      <div className="px-1">
+                        <div className="text-[9px] font-bold uppercase tracking-[0.14em] text-blue-200/85">
+                          TEAM BALANCE
+                        </div>
+                        <div className="font-display text-xs xl:text-sm font-extrabold text-[#f4ca44] mt-0.5 tabular-nums">
+                          {featuredTeam ? formatCurrency(featuredTeam.remaining_purse, sym) : "—"}
+                        </div>
+                      </div>
+                    </div>
 
-                  {/* Bottom Angled Metallic Gold Ribbon */}
-                  <div className="flex justify-center pt-1">
-                    <div className="ipl-gold-ribbon-bottom w-full max-w-[270px] py-2 font-display text-xs xl:text-sm font-black uppercase tracking-[0.2em]">
-                      {highestBidder
-                        ? `LEADING • ${highestBidder.short_name}`
-                        : "OPEN FOR BIDS"}
+                    {/* Bids Placed Counter */}
+                    <div className="flex items-center justify-center gap-1.5 text-[9px] xl:text-[10px] font-bold uppercase tracking-[0.16em] text-blue-100/90">
+                      <Users className="w-3 h-3 text-[#f4ca44]" />
+                      <span>{String(bidsPlacedCount).padStart(2, "0")} BIDS PLACED</span>
+                    </div>
+
+                    {/* Bottom Angled Metallic Gold Ribbon */}
+                    <div className="flex justify-center shrink-0">
+                      <div className="ipl-gold-ribbon-bottom w-full max-w-[215px] py-1 font-display text-[10px] xl:text-[11px] font-black uppercase tracking-[0.18em]">
+                        {highestBidder
+                          ? `LEADING • ${highestBidder.short_name}`
+                          : "OPEN FOR BIDS"}
+                      </div>
                     </div>
                   </div>
                 </section>
 
                 {/* --------------------------------------------------------- */}
-                {/* CENTER — TALL SHINY GOLD RECTANGLE ON GLOWING PODIUM      */}
-                {/* (Slightly Bigger & Taller Than Side Cards)                */}
+                {/* CENTER — PLAYER PORTRAIT (Exact Same Size as Left & Right)*/}
                 {/* --------------------------------------------------------- */}
-                <section className="order-1 lg:order-2 flex flex-col items-center justify-center relative">
-                  {/* Soft Warm Gold + Royal Blue Stadium Halo */}
-                  <div className="pointer-events-none absolute w-[390px] h-[490px] xl:w-[440px] xl:h-[530px] rounded-[44px] ipl-spotlight-halo blur-2xl" />
+                <section className="order-1 lg:order-2 w-full flex flex-col items-center justify-center relative">
+                  {/* Subtle Stadium Vignette Behind Portrait */}
+                  <div className="pointer-events-none absolute w-[260px] h-[340px] xl:w-[300px] xl:h-[395px] rounded-[36px] ipl-spotlight-halo blur-2xl" />
 
-                  {/* Animated Shiny Metallic Gold Portrait Frame */}
+                  {/* Animated Shiny Metallic Gold Portrait Frame (Matched Exact Width & Height) */}
                   <motion.div
                     initial={{ opacity: 0, scale: 0.95 }}
                     animate={{ opacity: 1, scale: 1 }}
                     transition={{ duration: 0.3, ease: "easeOut" }}
-                    className="relative z-10 ipl-gold-rect-frame"
+                    className="relative z-10 ipl-gold-rect-frame w-[250px] h-[340px] sm:w-[260px] sm:h-[365px] lg:w-full lg:h-[365px] xl:h-[385px]"
                   >
-                    <div className="ipl-gold-rect-inner">
-                      <div className="ipl-gold-rect-glint w-[280px] h-[355px] sm:w-[305px] sm:h-[385px] lg:w-[335px] lg:h-[425px] xl:w-[360px] xl:h-[460px] rounded-[13px] overflow-hidden bg-gradient-to-b from-[#1a3f8a] via-[#102964] to-[#08163a] relative">
-                        {/* Top-Left Metallic Gold LOT / P.No Plaque (Controlled by Display Settings) */}
+                    <div className="ipl-gold-rect-inner w-full h-full">
+                      <div className="ipl-gold-rect-glint w-full h-full rounded-[13px] overflow-hidden bg-gradient-to-b from-[#1a3f8a] via-[#102964] to-[#08163a] relative">
+                        {/* Top-Left Gold LOT Plaque Only */}
                         {displaySettings.show_serial_number && (
-                          <div className="absolute top-3 left-3 z-20 px-3 py-1 rounded-md ipl-gold-btn font-display text-xs font-black uppercase tracking-[0.14em]">
+                          <div className="absolute top-2.5 left-2.5 z-20 px-2.5 py-0.5 rounded-md ipl-gold-btn font-display text-[11px] font-black uppercase tracking-[0.14em]">
                             {lotLabel}
-                          </div>
-                        )}
-
-                        {/* Top-Right Subtle Category Badge (Controlled by Display Settings) */}
-                        {displaySettings.show_category && (
-                          <div className="absolute top-3 right-3 z-20">
-                            <span
-                              className={`px-2.5 py-1 rounded-md text-[10px] font-extrabold uppercase tracking-[0.14em] border backdrop-blur-md ${tierInfo.cls}`}
-                            >
-                              {currentPlayer.category_tier || "SILVER"}
-                            </span>
                           </div>
                         )}
 
@@ -1145,7 +1350,7 @@ export const LiveAuctionPage: React.FC = () => {
                           className="w-full h-full object-cover object-top"
                           fallback={
                             <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-b from-[#1a408c] via-[#102964] to-[#08173c]">
-                              <span className="font-display text-7xl xl:text-[6.2rem] font-extrabold tracking-tight text-blue-200/55 drop-shadow-[0_6px_22px_rgba(4,12,32,0.7)]">
+                              <span className="font-display text-6xl xl:text-7xl font-extrabold tracking-tight text-blue-200/55 drop-shadow-[0_6px_22px_rgba(4,12,32,0.7)]">
                                 {currentPlayer.full_name
                                   .split(" ")
                                   .map((n) => n[0])
@@ -1155,147 +1360,140 @@ export const LiveAuctionPage: React.FC = () => {
                             </div>
                           }
                         />
-                        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#06122e]/65 to-transparent" />
+                        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#06122e]/65 to-transparent" />
                       </div>
                     </div>
                   </motion.div>
 
-                  {/* Glowing Tiered Metallic Gold Championship Podium Pedestal */}
-                  <div className="relative z-0 -mt-1.5 flex flex-col items-center pointer-events-none">
-                    <div className="w-[290px] sm:w-[320px] xl:w-[350px] h-3.5 rounded-t-md ipl-gold-pedestal-tier1 border-t border-amber-100/80" />
-                    <div className="w-[330px] sm:w-[365px] xl:w-[400px] h-4 rounded-b-lg ipl-gold-pedestal-tier2 border-t border-amber-200/70" />
-                    <div className="w-[380px] sm:w-[430px] xl:w-[470px] h-3 rounded-full bg-amber-400/25 blur-md -mt-1" />
+                  {/* Compact Tiered Metallic Gold Championship Podium Pedestal */}
+                  <div className="relative z-0 -mt-1 flex flex-col items-center pointer-events-none">
+                    <div className="w-[215px] xl:w-[245px] h-2.5 rounded-t-md ipl-gold-pedestal-tier1 border-t border-yellow-100/95" />
+                    <div className="w-[245px] xl:w-[278px] h-3 rounded-b-lg ipl-gold-pedestal-tier2 border-t border-yellow-200/85" />
+                    <div className="w-[275px] xl:w-[310px] h-2.5 rounded-full bg-yellow-300/20 blur-md -mt-0.5" />
                   </div>
                 </section>
 
                 {/* --------------------------------------------------------- */}
-                {/* RIGHT CARD — PLAYER PROFILE LUXURY GOLD CARD              */}
-                {/* (Matched Exact Width & Height with Left Card)             */}
+                {/* LEFT CARD — PLAYER DETAILS (Exact Same Compact Size)      */}
                 {/* --------------------------------------------------------- */}
-                <section className="order-3 w-full lg:h-[445px] xl:h-[470px] ipl-luxury-card rounded-2xl px-5 xl:px-6 py-5 flex flex-col justify-between">
+                <section className="order-2 lg:order-1 w-full lg:h-[365px] xl:h-[385px] ipl-luxury-card rounded-2xl px-3.5 xl:px-4 py-3 xl:py-3.5 flex flex-col justify-between">
                   {/* Top Angled Metallic Gold Ribbon — Playing Role */}
-                  <div className="flex justify-center">
-                    <div className="ipl-gold-ribbon px-7 py-1.5 font-display text-xs xl:text-sm font-black uppercase tracking-[0.2em]">
+                  <div className="relative z-10 flex justify-center shrink-0">
+                    <div className="ipl-gold-ribbon px-6 py-1 font-display text-[10px] xl:text-[11px] font-black uppercase tracking-[0.2em]">
                       {displaySettings.show_role
                         ? currentPlayer.role_display || "CRICKETER"
                         : "PLAYER PROFILE"}
                     </div>
                   </div>
 
-                  {/* Regal Centered Player Name */}
-                  <div className="text-center py-2 border-b border-amber-300/25">
-                    <h2 className="font-display text-2xl xl:text-[1.85rem] font-extrabold uppercase tracking-[0.08em] text-white leading-tight drop-shadow-[0_2px_12px_rgba(4,12,32,0.85)]">
-                      {currentPlayer.full_name}
-                    </h2>
-                    {displaySettings.show_serial_number && (
-                      <div className="mt-1 text-[11px] font-mono font-bold uppercase tracking-[0.2em] text-amber-300/90">
-                        P.No {currentPlayer.player_code}
-                      </div>
-                    )}
+                  {/* Highlighted Regal Centered Player Name (Adaptive Size for Long Names, Zero Overflow) */}
+                  <div className="relative z-10 text-center px-2 py-2 my-1 rounded-xl bg-[#0e265c]/75 border border-amber-300/35 shrink-0">
+                    {(() => {
+                      const longestWord = (currentPlayer.full_name || "")
+                        .split(/\s+/)
+                        .reduce((max, w) => Math.max(max, w.length), 0);
+                      const nameSizeCls =
+                        longestWord >= 12
+                          ? "text-base xl:text-[1.28rem] tracking-[0.03em]"
+                          : longestWord >= 10
+                          ? "text-lg xl:text-[1.5rem] tracking-[0.04em]"
+                          : "text-xl xl:text-[1.72rem] tracking-[0.05em]";
+                      return (
+                        <h2
+                          className={`font-display ${nameSizeCls} font-extrabold uppercase leading-tight break-words ipl-player-name-glow`}
+                        >
+                          {currentPlayer.full_name}
+                        </h2>
+                      );
+                    })()}
                   </div>
 
-                  {/* Clean Icon-Led Horizontal Info Rows (Controlled by Player Display Settings) */}
-                  <div className="flex-1 flex flex-col justify-evenly divide-y divide-blue-300/20 py-1">
+                  {/* Clean Compact Icon-Led Rows */}
+                  <div className="relative z-10 flex-1 flex flex-col justify-evenly divide-y divide-blue-300/20">
                     {displaySettings.show_age && (
-                      <div className="flex items-center justify-between gap-3 py-2">
-                        <div className="flex items-center gap-3 text-blue-200/90">
-                          <Calendar className="w-4 h-4 text-amber-300 shrink-0" />
-                          <span className="text-[11px] font-bold uppercase tracking-[0.16em]">AGE</span>
+                      <div className="flex items-center justify-between gap-2 py-1">
+                        <div className="flex items-center gap-2 text-blue-200/90">
+                          <Calendar className="w-3.5 h-3.5 text-[#f4ca44] shrink-0" />
+                          <span className="text-[9.5px] font-bold uppercase tracking-[0.12em]">AGE</span>
                         </div>
-                        <span className="font-display text-sm xl:text-base font-extrabold uppercase text-amber-300">
+                        <span className="font-display text-xs xl:text-[13px] font-extrabold uppercase text-[#f4ca44]">
                           {currentPlayer.age ? `${currentPlayer.age} YEARS` : "—"}
                         </span>
                       </div>
                     )}
 
                     {displaySettings.show_city && (
-                      <div className="flex items-center justify-between gap-3 py-2">
-                        <div className="flex items-center gap-3 text-blue-200/90">
-                          <MapPin className="w-4 h-4 text-amber-300 shrink-0" />
-                          <span className="text-[11px] font-bold uppercase tracking-[0.16em]">
+                      <div className="flex items-center justify-between gap-2 py-1">
+                        <div className="flex items-center gap-2 text-blue-200/90">
+                          <MapPin className="w-3.5 h-3.5 text-[#f4ca44] shrink-0" />
+                          <span className="text-[9.5px] font-bold uppercase tracking-[0.12em]">
                             {displaySettings.show_overseas && currentPlayer.is_overseas
                               ? "OVERSEAS • CITY"
                               : "CITY"}
                           </span>
                         </div>
-                        <span className="font-display text-sm xl:text-base font-bold text-white truncate max-w-[175px] text-right">
+                        <span className="font-display text-xs xl:text-[13px] font-bold text-white truncate max-w-[138px] text-right">
                           {currentPlayer.city || "—"}
                         </span>
                       </div>
                     )}
 
                     {displaySettings.show_batting_style && (
-                      <div className="flex items-center justify-between gap-3 py-2">
-                        <div className="flex items-center gap-3 text-blue-200/90">
-                          <Activity className="w-4 h-4 text-amber-300 shrink-0" />
-                          <span className="text-[11px] font-bold uppercase tracking-[0.16em]">
+                      <div className="flex items-center justify-between gap-2 py-1">
+                        <div className="flex items-center gap-2 text-blue-200/90">
+                          <Activity className="w-3.5 h-3.5 text-[#f4ca44] shrink-0" />
+                          <span className="text-[9.5px] font-bold uppercase tracking-[0.12em]">
                             BATTING STYLE
                           </span>
                         </div>
-                        <span className="font-display text-sm font-bold text-white truncate max-w-[175px] text-right">
+                        <span className="font-display text-xs xl:text-[13px] font-bold text-white truncate max-w-[138px] text-right">
                           {currentPlayer.batting_style_display || "—"}
                         </span>
                       </div>
                     )}
 
                     {displaySettings.show_bowling_style && (
-                      <div className="flex items-center justify-between gap-3 py-2">
-                        <div className="flex items-center gap-3 text-blue-200/90">
-                          <Crosshair className="w-4 h-4 text-amber-300 shrink-0" />
-                          <span className="text-[11px] font-bold uppercase tracking-[0.16em]">
+                      <div className="flex items-center justify-between gap-2 py-1">
+                        <div className="flex items-center gap-2 text-blue-200/90">
+                          <Crosshair className="w-3.5 h-3.5 text-[#f4ca44] shrink-0" />
+                          <span className="text-[9.5px] font-bold uppercase tracking-[0.12em]">
                             BOWLING STYLE
                           </span>
                         </div>
-                        <span className="font-display text-sm font-bold text-white truncate max-w-[175px] text-right">
+                        <span className="font-display text-xs xl:text-[13px] font-bold text-white truncate max-w-[138px] text-right">
                           {currentPlayer.bowling_style_display || "—"}
                         </span>
                       </div>
                     )}
 
                     {displaySettings.show_category && (
-                      <div className="flex items-center justify-between gap-3 py-2">
-                        <div className="flex items-center gap-3 text-blue-200/90">
-                          <Star className="w-4 h-4 text-amber-300 shrink-0" />
-                          <span className="text-[11px] font-bold uppercase tracking-[0.16em]">
+                      <div className="flex items-center justify-between gap-2 py-1">
+                        <div className="flex items-center gap-2 text-blue-200/90">
+                          <Star className="w-3.5 h-3.5 text-[#f4ca44] shrink-0" />
+                          <span className="text-[9.5px] font-bold uppercase tracking-[0.12em]">
                             CATEGORY
                           </span>
                         </div>
-                        <span className="font-display text-sm font-extrabold uppercase text-amber-300 truncate max-w-[175px] text-right">
+                        <span className="font-display text-xs xl:text-[13px] font-extrabold uppercase text-[#f4ca44] truncate max-w-[138px] text-right">
                           {currentPlayer.category_tier_display || currentPlayer.category_name || "Silver Player"}
                         </span>
                       </div>
                     )}
-                  </div>
 
-                  {/* Optional Player Career Statistics Row (Controlled by Player Display Settings) */}
-                  {displaySettings.show_stats && hasPlayerStats && (
-                    <div className="pt-2 border-t border-amber-300/25 grid grid-cols-4 gap-1.5 text-center">
-                      <div className="ipl-detail-tile rounded-lg py-1">
-                        <div className="text-[9px] font-semibold uppercase text-blue-200/75">Mat</div>
-                        <div className="font-display text-xs xl:text-sm font-extrabold text-white">
-                          {currentPlayer.matches}
+                    {displaySettings.show_stats && hasPlayerStats && (
+                      <div className="flex items-center justify-between gap-2 py-1">
+                        <div className="flex items-center gap-2 text-blue-200/90">
+                          <Trophy className="w-3.5 h-3.5 text-[#f4ca44] shrink-0" />
+                          <span className="text-[9.5px] font-bold uppercase tracking-[0.12em]">
+                            STATS
+                          </span>
                         </div>
+                        <span className="font-display text-[11px] xl:text-xs font-bold text-white tabular-nums text-right">
+                          {currentPlayer.matches}M • {currentPlayer.runs}R • {currentPlayer.wickets}W
+                        </span>
                       </div>
-                      <div className="ipl-detail-tile rounded-lg py-1">
-                        <div className="text-[9px] font-semibold uppercase text-blue-200/75">Runs</div>
-                        <div className="font-display text-xs xl:text-sm font-extrabold text-white">
-                          {currentPlayer.runs}
-                        </div>
-                      </div>
-                      <div className="ipl-detail-tile rounded-lg py-1">
-                        <div className="text-[9px] font-semibold uppercase text-blue-200/75">Wkts</div>
-                        <div className="font-display text-xs xl:text-sm font-extrabold text-white">
-                          {currentPlayer.wickets}
-                        </div>
-                      </div>
-                      <div className="ipl-detail-tile rounded-lg py-1">
-                        <div className="text-[9px] font-semibold uppercase text-blue-200/75">SR</div>
-                        <div className="font-display text-xs xl:text-sm font-extrabold text-amber-300">
-                          {currentPlayer.strike_rate > 0 ? currentPlayer.strike_rate : "—"}
-                        </div>
-                      </div>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </section>
               </motion.div>
             ) : showSoldOverlay ? (
@@ -1444,8 +1642,28 @@ export const LiveAuctionPage: React.FC = () => {
                   </p>
                 )}
                 <p className="relative z-10 mt-3 text-sm text-blue-200/80">
-                  Moved to the unsold list for re-auction if enabled.
+                  Moved to the unsold pool for re-auction.
                 </p>
+                {canOperate && counts.unsold_count > 0 && (
+                  <div className="relative z-10 mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => runAction("next-player", {}, "Next player loaded")}
+                      className="px-4 py-2 rounded-lg ipl-gold-btn font-display text-xs font-black uppercase tracking-wider disabled:opacity-40"
+                    >
+                      Next Player
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={openConfirmReauction}
+                      className="px-4 py-2 rounded-lg bg-[#0d1f49] hover:bg-[#163270] border border-amber-400/60 text-amber-200 font-display text-xs font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5 transition disabled:opacity-40"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" /> Re-Auction Unsold ({counts.unsold_count})
+                    </button>
+                  </div>
+                )}
               </motion.div>
             ) : (
               /* =========================================================== */
@@ -1455,28 +1673,30 @@ export const LiveAuctionPage: React.FC = () => {
                 key="standby-card"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
-                className="w-full max-w-3xl mx-auto ipl-glass-panel rounded-3xl p-8 sm:p-12 text-center"
+                className="w-full max-w-3xl mx-auto ipl-glass-panel rounded-3xl p-7 sm:p-10 text-center"
               >
-                <div className="w-20 h-20 rounded-full bg-blue-900/75 border-2 border-amber-400/70 flex items-center justify-center mx-auto mb-5 shadow-xl overflow-hidden">
+                <div className="w-18 h-18 rounded-full bg-blue-900/75 border-2 border-amber-400/70 flex items-center justify-center mx-auto mb-4 shadow-xl overflow-hidden">
                   <SafeImage
                     src={tournamentLogo}
                     alt={tournament.name}
                     className="w-full h-full object-cover rounded-full"
-                    fallback={<Trophy className="w-10 h-10 text-amber-300" />}
+                    fallback={<Trophy className="w-9 h-9 text-amber-300" />}
                   />
                 </div>
                 <div className="text-xs font-bold uppercase tracking-[0.26em] text-amber-300">
                   {tournament.season} • Live Cricket Auction
                 </div>
-                <h2 className="mt-2 font-display text-3xl sm:text-5xl font-extrabold text-white">
+                <h2 className="mt-2 font-display text-3xl sm:text-4xl font-extrabold text-white">
                   {tournament.name}
                 </h2>
-                <p className="mt-3 text-base text-blue-100/85 max-w-xl mx-auto">
+                <p className="mt-2.5 text-sm sm:text-base text-blue-100/85 max-w-xl mx-auto">
                   {session.status === "COMPLETED"
-                    ? "The auction has concluded. Thank you to all franchises, players, and viewers!"
-                    : "Ready for the next player. Organizers can click M (Manage) or press Enter to bring the next player onto the spotlight."}
+                    ? "The auction has concluded. Download the complete team-wise results PDF below or re-auction any unsold players."
+                    : counts.remaining_count === 0 && counts.unsold_count > 0
+                    ? `All available players have been presented. ${counts.unsold_count} unsold player(s) are ready for Re-Auction.`
+                    : "Ready for the next player. Click NEW PLAYER or press Enter to bring the next player onto the spotlight."}
                 </p>
-                <div className="mt-7 grid grid-cols-3 gap-3 max-w-md mx-auto">
+                <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-xl mx-auto">
                   <div className="ipl-detail-tile rounded-xl py-3 px-2">
                     <div className="text-[11px] uppercase tracking-wider text-blue-200/75">Teams</div>
                     <div className="font-display text-2xl font-extrabold text-white">
@@ -1491,12 +1711,58 @@ export const LiveAuctionPage: React.FC = () => {
                   </div>
                   <div className="ipl-detail-tile rounded-xl py-3 px-2">
                     <div className="text-[11px] uppercase tracking-wider text-blue-200/75">
+                      Unsold
+                    </div>
+                    <div className="font-display text-2xl font-extrabold text-rose-300">
+                      {counts.unsold_count}
+                    </div>
+                  </div>
+                  <div className="ipl-detail-tile rounded-xl py-3 px-2">
+                    <div className="text-[11px] uppercase tracking-wider text-blue-200/75">
                       Remaining
                     </div>
                     <div className="font-display text-2xl font-extrabold text-amber-300">
                       {counts.remaining_count}
                     </div>
                   </div>
+                </div>
+
+                {/* Action Row: Re-Auction Unsold + Download Auction Results / Registered Players PDFs */}
+                <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                  {canOperate && counts.unsold_count > 0 && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={openConfirmReauction}
+                      className="px-5 py-2.5 rounded-xl ipl-gold-btn font-display text-xs font-black uppercase tracking-wider inline-flex items-center gap-2 transition disabled:opacity-40"
+                    >
+                      <RefreshCw className="w-4 h-4" /> Re-Auction Unsold ({counts.unsold_count})
+                    </button>
+                  )}
+
+                  {(session.status === "COMPLETED" || counts.sold_count > 0) && (
+                    <button
+                      type="button"
+                      disabled={downloadingPdf === "results"}
+                      onClick={() => handleDownloadPdf("results")}
+                      className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/50 text-white font-display text-xs font-extrabold uppercase tracking-wider inline-flex items-center gap-2 transition disabled:opacity-50"
+                    >
+                      <Download className="w-4 h-4" />
+                      {downloadingPdf === "results"
+                        ? "Preparing PDF..."
+                        : "Download Auction Results PDF"}
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={downloadingPdf === "players"}
+                    onClick={() => handleDownloadPdf("players")}
+                    className="px-4 py-2.5 rounded-xl bg-[#0e2352] hover:bg-[#173575] border border-blue-300/35 text-blue-100 font-display text-xs font-extrabold uppercase tracking-wider inline-flex items-center gap-2 transition disabled:opacity-50"
+                  >
+                    <FileText className="w-4 h-4 text-amber-300" />
+                    {downloadingPdf === "players" ? "Preparing PDF..." : "Registered Players PDF"}
+                  </button>
                 </div>
               </motion.div>
             )}
@@ -1555,7 +1821,7 @@ export const LiveAuctionPage: React.FC = () => {
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="font-display text-xs font-extrabold uppercase tracking-[0.16em] text-amber-300">
-                    Bid Points Control
+                    Bid Points & Increment
                   </span>
                   <button
                     type="button"
@@ -1566,15 +1832,102 @@ export const LiveAuctionPage: React.FC = () => {
                   </button>
                 </div>
 
-                <div className="flex items-center gap-1.5">
+                {/* Primary: Bid Increment (+Points per team click) */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-bold uppercase tracking-wider text-blue-200/90">
+                      Increase Per Click
+                    </span>
+                    <span className="font-mono font-extrabold text-amber-300">
+                      +{formatCurrency(activeIncrement, sym)}
+                    </span>
+                  </div>
+
+                  {/* Quick Increment Presets */}
+                  <div className="grid grid-cols-4 gap-1">
+                    {[5000, 10000, 25000, 50000].map((preset) => {
+                      const active = activeIncrement === preset;
+                      return (
+                        <button
+                          key={preset}
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleUpdateBidIncrement(preset)}
+                          className={`h-7 rounded-md font-mono text-[11px] font-bold border transition ${
+                            active
+                              ? "bg-amber-400 text-slate-950 border-amber-200"
+                              : "bg-[#0d1f49] hover:bg-[#173373] text-blue-100 border-blue-300/30"
+                          }`}
+                        >
+                          +{preset / 1000}K
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Enter Custom Increase Amount — immediately active for any team click! */}
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      autoFocus
+                      value={manualStepInput}
+                      onChange={(e) => setManualStepInput(e.target.value.replace(/[^\d]/g, ""))}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && hasManualStep) {
+                          e.preventDefault();
+                          handleUpdateBidIncrement(parsedManualStep);
+                        }
+                      }}
+                      placeholder={`Custom +points (now ${tournamentIncrement})`}
+                      className="flex-1 min-w-0 h-9 px-3 rounded-lg bg-[#05102b] border border-amber-400/50 text-xs font-mono font-bold text-white placeholder:text-blue-200/50 focus:outline-none focus:border-amber-300"
+                    />
+                    {hasManualStep && (
+                      <button
+                        type="button"
+                        onClick={() => setManualStepInput("")}
+                        title="Reset to default step"
+                        className="h-9 w-8 rounded-lg bg-[#0e2352] hover:bg-blue-800 border border-blue-300/30 text-blue-200 flex items-center justify-center shrink-0"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={busy || !hasManualStep}
+                      onClick={() => handleUpdateBidIncrement(parsedManualStep)}
+                      title="Save as default tournament increment"
+                      className="h-9 px-3 rounded-lg ipl-gold-btn font-display text-[11px] font-black uppercase tracking-wider disabled:opacity-35 shrink-0"
+                    >
+                      Save
+                    </button>
+                  </div>
+
+                  <p className="text-[11px] text-emerald-300/95 leading-snug">
+                    {currentPlayer
+                      ? `Click any team in footer to bid ${formatCurrency(
+                          !highestBidder || session.current_bid <= 0
+                            ? hasManualStep
+                              ? currentPlayer.base_price + activeIncrement
+                              : currentPlayer.base_price
+                            : session.current_bid + activeIncrement,
+                          sym
+                        )} (+${formatCurrency(activeIncrement, sym)}).`
+                      : `Active step: +${formatCurrency(activeIncrement, sym)} per click.`}
+                  </p>
+                </div>
+
+                {/* Quick +/- Bid Controls */}
+                <div className="flex items-center gap-1.5 pt-2 border-t border-blue-300/20">
                   <button
                     type="button"
                     disabled={busy || !highestBidder}
                     onClick={handleBidDownAction}
-                    className="h-9 w-9 rounded-lg bg-[#102658] hover:bg-blue-800 border border-blue-300/35 flex items-center justify-center transition disabled:opacity-35 shrink-0"
-                    title={`Decrease by ${formatCurrency(tournamentIncrement, sym)}`}
+                    className="h-8 w-8 rounded-lg bg-[#102658] hover:bg-blue-800 border border-blue-300/35 flex items-center justify-center transition disabled:opacity-35 shrink-0"
+                    title={`Decrease by ${formatCurrency(activeIncrement, sym)}`}
                   >
-                    <Minus className="w-4 h-4" />
+                    <Minus className="w-3.5 h-3.5" />
                   </button>
 
                   <button
@@ -1592,13 +1945,13 @@ export const LiveAuctionPage: React.FC = () => {
                         handlePlaceBidForSelected();
                       }
                     }}
-                    className="flex-1 h-9 px-3 rounded-lg bg-blue-600 hover:bg-blue-500 border border-amber-400/60 font-display text-xs font-extrabold tracking-wide flex items-center justify-center gap-1.5 transition disabled:opacity-40 truncate"
+                    className="flex-1 h-8 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 border border-amber-400/55 font-display text-[11px] font-extrabold tracking-wide flex items-center justify-center gap-1.5 transition disabled:opacity-40 truncate"
                   >
                     <Gavel className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                     <span className="truncate">
                       {selectedTeam
                         ? highestBidder?.team_id === selectedTeam.team_id
-                          ? `Raise ${selectedTeam.short_name} (+${formatCurrency(tournamentIncrement, sym)})`
+                          ? `Raise ${selectedTeam.short_name} (+${formatCurrency(activeIncrement, sym)})`
                           : `Bid ${selectedTeam.short_name} • ${formatCurrency(targetBidAmount, sym)}`
                         : "Select Team"}
                     </span>
@@ -1608,41 +1961,47 @@ export const LiveAuctionPage: React.FC = () => {
                     type="button"
                     disabled={busy || !currentPlayer}
                     onClick={handleBidUpAction}
-                    className="h-9 w-9 rounded-lg bg-[#102658] hover:bg-blue-800 border border-amber-400/55 text-amber-300 flex items-center justify-center transition disabled:opacity-35 shrink-0"
-                    title={`Increase by ${formatCurrency(tournamentIncrement, sym)}`}
+                    className="h-8 w-8 rounded-lg bg-[#102658] hover:bg-blue-800 border border-amber-400/55 text-amber-300 flex items-center justify-center transition disabled:opacity-35 shrink-0"
+                    title={`Increase by ${formatCurrency(activeIncrement, sym)}`}
                   >
-                    <Plus className="w-4 h-4" />
+                    <Plus className="w-3.5 h-3.5" />
                   </button>
                 </div>
 
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    value={exactBidInput}
-                    onChange={(e) => setExactBidInput(e.target.value.replace(/[^\d]/g, ""))}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && selectedTeamCanBid) {
-                        e.preventDefault();
+                {/* Secondary: Optional Direct Exact Total Bid */}
+                <div className="pt-2 border-t border-blue-300/20 space-y-1.5">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-blue-200/75">
+                    Or Jump To Exact Total Bid ({selectedTeam?.short_name || "Select Team"})
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      value={exactBidInput}
+                      onChange={(e) => setExactBidInput(e.target.value.replace(/[^\d]/g, ""))}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && selectedTeamCanBid) {
+                          e.preventDefault();
+                          handlePlaceBidForSelected();
+                          setFooterPopover(null);
+                        }
+                      }}
+                      placeholder="Exact total amount..."
+                      className="flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-[#05102b] border border-blue-300/30 text-xs font-mono font-bold text-white placeholder:text-blue-200/45 focus:outline-none focus:border-amber-400"
+                    />
+                    <button
+                      type="button"
+                      disabled={!selectedTeamCanBid || exactBidInput.trim() === ""}
+                      onClick={() => {
                         handlePlaceBidForSelected();
                         setFooterPopover(null);
-                      }
-                    }}
-                    placeholder="Enter custom points..."
-                    className="flex-1 min-w-0 h-9 px-3 rounded-lg bg-[#05102b] border border-blue-300/35 text-xs font-mono font-bold text-white placeholder:text-blue-200/50 focus:outline-none focus:border-amber-400"
-                  />
-                  <button
-                    type="button"
-                    disabled={!selectedTeamCanBid || exactBidInput.trim() === ""}
-                    onClick={() => {
-                      handlePlaceBidForSelected();
-                      setFooterPopover(null);
-                    }}
-                    className="h-9 px-3.5 rounded-lg ipl-gold-btn font-display text-xs font-black uppercase tracking-wider disabled:opacity-35 shrink-0"
-                  >
-                    Bid
-                  </button>
+                      }}
+                      className="h-8 px-3 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-display text-[11px] font-extrabold uppercase tracking-wider disabled:opacity-35 shrink-0"
+                    >
+                      Set
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
@@ -1655,10 +2014,10 @@ export const LiveAuctionPage: React.FC = () => {
       {/* [▲/▼] [PNO] [NEW PLAYER] [POINTS] | [TEAMS] | [SOLD][UNSOLD][RTM][START][UNDO][REDO] | [T][P][M][F] */}
       {/* ===================================================================== */}
       <footer className="relative z-20 ipl-single-footer shrink-0">
-        <div className="w-full max-w-[1680px] mx-auto px-3 sm:px-5 xl:px-7 py-2 flex items-center justify-between gap-2.5 overflow-x-auto ipl-scrollbar">
+        <div className="w-full max-w-[1680px] mx-auto px-2.5 sm:px-4 xl:px-6 py-2 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2">
           {/* SEGMENT 1 (Organizer Only): ▲/▼ Bid Arrows + PNO + NEW PLAYER (Gold) + POINTS */}
           {canOperate && (
-            <div className="flex items-center gap-1.5 shrink-0 pr-2.5 border-r border-blue-300/20">
+            <div className="flex items-center gap-1 xl:gap-1.5 shrink-0 pr-2 border-r border-blue-300/20">
               {/* Compact Stacked Bid Up / Down Arrows */}
               <div className="flex flex-col gap-0.5 shrink-0">
                 <button
@@ -1666,18 +2025,18 @@ export const LiveAuctionPage: React.FC = () => {
                   disabled={busy || !currentPlayer}
                   onClick={handleBidUpAction}
                   title={`Raise Bid +${formatCurrency(tournamentIncrement, sym)} (↑)`}
-                  className="w-6 h-[17px] rounded bg-[#102554] hover:bg-blue-700 border border-amber-400/50 text-amber-300 flex items-center justify-center transition disabled:opacity-35"
+                  className="w-6 h-[16px] rounded bg-[#102554] hover:bg-blue-700 border border-amber-400/50 text-amber-300 flex items-center justify-center transition disabled:opacity-35"
                 >
-                  <ChevronUp className="w-3.5 h-3.5" />
+                  <ChevronUp className="w-3 h-3" />
                 </button>
                 <button
                   type="button"
                   disabled={busy || !highestBidder}
                   onClick={handleBidDownAction}
                   title={`Lower Bid -${formatCurrency(tournamentIncrement, sym)} (↓)`}
-                  className="w-6 h-[17px] rounded bg-[#102554] hover:bg-blue-700 border border-blue-300/35 text-blue-200 flex items-center justify-center transition disabled:opacity-35"
+                  className="w-6 h-[16px] rounded bg-[#102554] hover:bg-blue-700 border border-blue-300/35 text-blue-200 flex items-center justify-center transition disabled:opacity-35"
                 >
-                  <ChevronDown className="w-3.5 h-3.5" />
+                  <ChevronDown className="w-3 h-3" />
                 </button>
               </div>
 
@@ -1685,7 +2044,7 @@ export const LiveAuctionPage: React.FC = () => {
                 type="button"
                 onClick={() => setFooterPopover(footerPopover === "PNO" ? null : "PNO")}
                 title="Jump to player by Player Number (P.No)"
-                className={`h-9 px-3 rounded-md font-display text-[11px] font-extrabold uppercase tracking-wider border transition shrink-0 ${
+                className={`h-8 xl:h-9 px-2 xl:px-3 rounded-md font-display text-[10px] xl:text-[11px] font-extrabold uppercase tracking-wider border transition shrink-0 ${
                   footerPopover === "PNO"
                     ? "bg-blue-600 text-white border-amber-400"
                     : "bg-[#0d1f49] hover:bg-[#16316e] text-blue-100 border-blue-300/30"
@@ -1699,7 +2058,7 @@ export const LiveAuctionPage: React.FC = () => {
                 disabled={busy}
                 onClick={() => runAction("next-player", {}, "Next player loaded")}
                 title="Bring New / Next Player onto the podium"
-                className="h-9 px-3.5 rounded-md ipl-gold-btn font-display text-[11px] font-black uppercase tracking-wider transition shrink-0 disabled:opacity-40"
+                className="h-8 xl:h-9 px-2.5 xl:px-3.5 rounded-md ipl-gold-btn font-display text-[10px] xl:text-[11px] font-black uppercase tracking-wider transition shrink-0 disabled:opacity-40 whitespace-nowrap"
               >
                 NEW PLAYER
               </button>
@@ -1707,29 +2066,36 @@ export const LiveAuctionPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setFooterPopover(footerPopover === "POINTS" ? null : "POINTS")}
-                title="Bid Points / Custom Bid Controls"
-                className={`h-9 px-3 rounded-md font-display text-[11px] font-extrabold uppercase tracking-wider border transition shrink-0 ${
-                  footerPopover === "POINTS"
-                    ? "bg-blue-600 text-white border-amber-400"
+                title={`Bid Points / Increase Amount (+${formatCurrency(activeIncrement, sym)} per click)`}
+                className={`h-8 xl:h-9 px-2 xl:px-3 rounded-md font-display text-[10px] xl:text-[11px] font-extrabold uppercase tracking-wider border transition shrink-0 whitespace-nowrap ${
+                  footerPopover === "POINTS" || hasManualStep
+                    ? "bg-blue-600 text-white border-[#f4ca44]"
                     : "bg-[#0d1f49] hover:bg-[#16316e] text-blue-100 border-blue-300/30"
                 }`}
               >
-                POINTS
+                {hasManualStep
+                  ? `POINTS +${
+                      activeIncrement >= 1000 && activeIncrement % 1000 === 0
+                        ? `${activeIncrement / 1000}K`
+                        : activeIncrement
+                    }`
+                  : "POINTS"}
               </button>
             </div>
           )}
 
-          {/* SEGMENT 2 (Everyone): Compact Team Logo + Short Code Boxes */}
-          <div className="flex-1 min-w-0 flex items-center justify-start lg:justify-center gap-1.5 overflow-x-auto ipl-scrollbar py-0.5">
+          {/* SEGMENT 2 (Everyone): Compact Team Shortcut Codes Only (Exact Reference Pic Style) */}
+          <div className="flex-1 min-w-[100px] flex items-center justify-start lg:justify-center gap-1 overflow-x-auto ipl-scrollbar py-0.5">
             {teams.length === 0 ? (
               <div className="flex items-center gap-1.5 text-xs text-blue-200/75 px-2">
                 <Shield className="w-3.5 h-3.5 text-amber-300" /> No approved teams yet
               </div>
             ) : (
               teams.map((t, idx) => {
-                const logo = resolveMediaUrl(t.logo);
                 const isLeading = highestBidder?.team_id === t.team_id;
-                const isSelected = canOperate && selectedTeamIndex === idx;
+                const isSelected =
+                  (canOperate && selectedTeamIndex === idx) ||
+                  (!canOperate && remoteSelectedTeamId === t.team_id);
 
                 return (
                   <button
@@ -1744,37 +2110,23 @@ export const LiveAuctionPage: React.FC = () => {
                     }}
                     title={
                       canOperate
-                        ? `Click to bid for ${t.team_name} • Balance: ${formatCurrency(
+                        ? `Click to bid +${formatCurrency(activeIncrement, sym)} for ${
+                            t.team_name
+                          } • Balance: ${formatCurrency(
                             t.remaining_purse,
                             sym
                           )} • Max Bid: ${formatCurrency(t.max_bid_allowed, sym)}`
                         : `${t.team_name} — Balance: ${formatCurrency(t.remaining_purse, sym)}`
                     }
-                    className={`h-9 px-2.5 rounded-md border flex items-center gap-1.5 shrink-0 transition-all ${
+                    className={`h-7 xl:h-8 min-w-[36px] px-2 xl:px-2.5 rounded border flex items-center justify-center shrink-0 transition-all ${
                       isLeading
-                        ? "bg-gradient-to-b from-blue-600 to-blue-800 border-amber-400 shadow-[0_0_16px_rgba(251,191,36,0.48)] ring-1 ring-amber-300/60"
+                        ? "bg-blue-600 border-[#f4ca44] text-white ring-1 ring-[#f4ca44]/70"
                         : isSelected
-                        ? "bg-blue-700/90 border-sky-300 ring-1 ring-sky-300/60"
-                        : "bg-[#0d1f49]/90 border-blue-300/25 hover:border-amber-400/65 hover:bg-[#152f69]"
+                        ? "bg-blue-800/90 border-sky-300 text-white"
+                        : "bg-[#0d1f49]/95 border-blue-300/25 text-blue-100 hover:border-[#f4ca44] hover:bg-[#152f69] hover:text-white"
                     } ${canOperate ? "cursor-pointer active:scale-95 disabled:opacity-60" : "cursor-default"}`}
                   >
-                    <div
-                      className={`w-5 h-5 rounded-full overflow-hidden flex items-center justify-center shrink-0 border ${
-                        isLeading ? "border-amber-300 bg-[#08173b]" : "border-blue-300/35 bg-[#08173b]"
-                      }`}
-                    >
-                      <SafeImage
-                        src={logo}
-                        alt={t.short_name}
-                        className="w-full h-full object-cover rounded-full"
-                        fallback={
-                          <span className="font-display text-[8px] font-black text-amber-300">
-                            {t.short_name.slice(0, 2)}
-                          </span>
-                        }
-                      />
-                    </div>
-                    <span className="font-display text-xs font-extrabold tracking-wider text-white">
+                    <span className="font-display text-[11px] font-extrabold tracking-wider">
                       {t.short_name}
                     </span>
                   </button>
@@ -1785,13 +2137,13 @@ export const LiveAuctionPage: React.FC = () => {
 
           {/* SEGMENT 3 (Organizer Only): SOLD | UNSOLD | RTM | START/PAUSE | UNDO | REDO */}
           {canOperate && (
-            <div className="flex items-center gap-1.5 shrink-0 pl-2.5 border-l border-blue-300/20">
+            <div className="flex items-center gap-1 xl:gap-1.5 shrink-0 pl-2 border-l border-blue-300/20">
               <button
                 type="button"
-                disabled={busy || !currentPlayer || !highestBidder}
-                onClick={openConfirmSold}
-                title="Confirm SOLD to leading franchise"
-                className="h-9 px-3 rounded-md bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/50 text-white font-display text-[11px] font-black uppercase tracking-wider transition disabled:opacity-35"
+                disabled={busy || !isLive || !currentPlayer || !highestBidder}
+                onClick={handleInstantSold}
+                title="Mark player SOLD immediately to leading franchise"
+                className="h-8 xl:h-9 px-2.5 xl:px-3 rounded-md bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/50 text-white font-display text-[10px] xl:text-[11px] font-black uppercase tracking-wider transition disabled:opacity-35"
               >
                 SOLD
               </button>
@@ -1801,7 +2153,7 @@ export const LiveAuctionPage: React.FC = () => {
                 disabled={busy || !currentPlayer}
                 onClick={openConfirmUnsold}
                 title="Mark current player UNSOLD"
-                className="h-9 px-3 rounded-md bg-rose-600 hover:bg-rose-500 border border-rose-300/50 text-white font-display text-[11px] font-black uppercase tracking-wider transition disabled:opacity-35"
+                className="h-8 xl:h-9 px-2.5 xl:px-3 rounded-md bg-rose-600 hover:bg-rose-500 border border-rose-300/50 text-white font-display text-[10px] xl:text-[11px] font-black uppercase tracking-wider transition disabled:opacity-35"
               >
                 UNSOLD
               </button>
@@ -1811,7 +2163,7 @@ export const LiveAuctionPage: React.FC = () => {
                 disabled={busy || !currentPlayer || teams.length === 0}
                 onClick={handleOpenRtmModal}
                 title="Exercise Right To Match (RTM)"
-                className="h-9 px-2.5 rounded-md bg-[#0f2454] hover:bg-blue-700 border border-amber-400/55 text-amber-200 font-display text-[11px] font-extrabold uppercase tracking-wider transition disabled:opacity-35"
+                className="h-8 xl:h-9 px-2 xl:px-2.5 rounded-md bg-[#0f2454] hover:bg-blue-700 border border-amber-400/55 text-amber-200 font-display text-[10px] xl:text-[11px] font-extrabold uppercase tracking-wider transition disabled:opacity-35"
               >
                 RTM
               </button>
@@ -1828,7 +2180,7 @@ export const LiveAuctionPage: React.FC = () => {
                     )
                   }
                   title={session.status === "PAUSED" ? "Resume Live Auction" : "Start Live Auction"}
-                  className="h-9 px-3 rounded-md bg-blue-600 hover:bg-blue-500 border border-blue-300/50 text-white font-display text-[11px] font-extrabold uppercase tracking-wider transition disabled:opacity-40"
+                  className="h-8 xl:h-9 px-2.5 xl:px-3 rounded-md bg-blue-600 hover:bg-blue-500 border border-blue-300/50 text-white font-display text-[10px] xl:text-[11px] font-extrabold uppercase tracking-wider transition disabled:opacity-40"
                 >
                   {session.status === "PAUSED" ? "RESUME" : "START"}
                 </button>
@@ -1838,7 +2190,7 @@ export const LiveAuctionPage: React.FC = () => {
                   disabled={busy}
                   onClick={() => runAction("pause", {}, "Auction paused")}
                   title="Pause Live Auction"
-                  className="h-9 px-3 rounded-md bg-[#0f2454] hover:bg-amber-500/25 border border-amber-400/45 text-amber-200 font-display text-[11px] font-extrabold uppercase tracking-wider transition disabled:opacity-40"
+                  className="h-8 xl:h-9 px-2.5 xl:px-3 rounded-md bg-[#0f2454] hover:bg-amber-500/25 border border-amber-400/45 text-amber-200 font-display text-[10px] xl:text-[11px] font-extrabold uppercase tracking-wider transition disabled:opacity-40"
                 >
                   PAUSE
                 </button>
@@ -1849,7 +2201,7 @@ export const LiveAuctionPage: React.FC = () => {
                 disabled={busy || !canUndoAction}
                 onClick={openConfirmUndo}
                 title="Undo last bid or SOLD/UNSOLD"
-                className="h-9 px-2.5 rounded-md bg-[#0d1f49] hover:bg-[#16316e] border border-blue-300/30 text-blue-100 font-display text-[11px] font-extrabold uppercase tracking-wider transition disabled:opacity-35"
+                className="h-8 xl:h-9 px-2 xl:px-2.5 rounded-md bg-[#0d1f49] hover:bg-[#16316e] border border-blue-300/30 text-blue-100 font-display text-[10px] xl:text-[11px] font-extrabold uppercase tracking-wider transition disabled:opacity-35"
               >
                 UNDO
               </button>
@@ -1859,7 +2211,7 @@ export const LiveAuctionPage: React.FC = () => {
                 disabled={busy || !canRedoAction}
                 onClick={handleRedoAction}
                 title="Redo previously undone action"
-                className="h-9 px-2.5 rounded-md bg-[#0d1f49] hover:bg-[#16316e] border border-blue-300/30 text-blue-100 font-display text-[11px] font-extrabold uppercase tracking-wider transition disabled:opacity-35"
+                className="h-8 xl:h-9 px-2 xl:px-2.5 rounded-md bg-[#0d1f49] hover:bg-[#16316e] border border-blue-300/30 text-blue-100 font-display text-[10px] xl:text-[11px] font-extrabold uppercase tracking-wider transition disabled:opacity-35"
               >
                 REDO
               </button>
@@ -1867,12 +2219,12 @@ export const LiveAuctionPage: React.FC = () => {
           )}
 
           {/* SEGMENT 4 (Right End of SAME Single Footer): Compact Square Letter Keys T | P | M | F */}
-          <div className="shrink-0 pl-2.5 border-l border-blue-300/20 flex items-center gap-1.5">
+          <div className="shrink-0 pl-2 border-l border-blue-300/20 flex items-center gap-1 xl:gap-1.5">
             <button
               type="button"
               onClick={() => setActiveDrawer(activeDrawer === "T" ? null : "T")}
               title="T — Teams & Purchased Squads"
-              className={`w-9 h-9 rounded-md font-display font-black text-xs border transition flex items-center justify-center ${
+              className={`w-8 h-8 xl:w-9 xl:h-9 rounded-md font-display font-black text-xs border transition flex items-center justify-center ${
                 activeDrawer === "T"
                   ? "ipl-gold-btn"
                   : "bg-[#0d1f49] hover:bg-blue-700 text-white border-blue-300/30"
@@ -1885,7 +2237,7 @@ export const LiveAuctionPage: React.FC = () => {
               type="button"
               onClick={() => setActiveDrawer(activeDrawer === "P" ? null : "P")}
               title="P — Players Pool & Category Filters"
-              className={`w-9 h-9 rounded-md font-display font-black text-xs border transition flex items-center justify-center ${
+              className={`w-8 h-8 xl:w-9 xl:h-9 rounded-md font-display font-black text-xs border transition flex items-center justify-center ${
                 activeDrawer === "P"
                   ? "ipl-gold-btn"
                   : "bg-[#0d1f49] hover:bg-blue-700 text-white border-blue-300/30"
@@ -1899,7 +2251,7 @@ export const LiveAuctionPage: React.FC = () => {
                 type="button"
                 onClick={() => setActiveDrawer(activeDrawer === "M" ? null : "M")}
                 title="M — Auction Management Panel"
-                className={`w-9 h-9 rounded-md font-display font-black text-xs border transition flex items-center justify-center ${
+                className={`w-8 h-8 xl:w-9 xl:h-9 rounded-md font-display font-black text-xs border transition flex items-center justify-center ${
                   activeDrawer === "M"
                     ? "ipl-gold-btn"
                     : "bg-blue-700 hover:bg-blue-600 text-amber-200 border-amber-400/55"
@@ -1913,7 +2265,7 @@ export const LiveAuctionPage: React.FC = () => {
               type="button"
               onClick={toggleFullscreen}
               title={isFullscreen ? "F — Exit Fullscreen" : "F — Toggle Fullscreen"}
-              className={`w-9 h-9 rounded-md font-display font-black text-xs border transition flex items-center justify-center ${
+              className={`w-8 h-8 xl:w-9 xl:h-9 rounded-md font-display font-black text-xs border transition flex items-center justify-center ${
                 isFullscreen
                   ? "ipl-gold-btn"
                   : "bg-[#0d1f49] hover:bg-blue-700 text-blue-100 border-blue-300/30"
@@ -1936,7 +2288,7 @@ export const LiveAuctionPage: React.FC = () => {
         players={players}
         isAuthorizedOperator={canOperate}
         selectedTeamIndex={selectedTeamIndex}
-        onSelectTeamIndex={setSelectedTeamIndex}
+        onSelectTeamIndex={selectTeamAndSync}
         tournamentIncrement={tournamentIncrement}
         exactBidInput={exactBidInput}
         onExactBidChange={setExactBidInput}
@@ -1947,25 +2299,14 @@ export const LiveAuctionPage: React.FC = () => {
         onBidUp={handleBidUpAction}
         onBidDown={handleBidDownAction}
         onPlaceBid={handlePlaceBidForSelected}
-        onRequestConfirmSold={openConfirmSold}
+        onRequestConfirmSold={handleInstantSold}
         onRequestConfirmUnsold={openConfirmUnsold}
-        onRequestConfirmReauction={() =>
-          setConfirmState({
-            open: true,
-            title: "Re-Auction Unsold Players",
-            message: `Move all ${counts.unsold_count} unsold player(s) back to the queue for Round ${
-              session.current_round + 1
-            }?`,
-            confirmLabel: "Re-Auction All",
-            variant: "primary",
-            action: async () => {
-              setConfirmState(null);
-              await runAction("reauction", {}, "Unsold players restored to queue");
-            },
-          })
-        }
+        onRequestConfirmReauction={openConfirmReauction}
         onRequestConfirmUndo={openConfirmUndo}
         onUpdateDisplaySettings={handleUpdateDisplaySettings}
+        onUpdateBidIncrement={handleUpdateBidIncrement}
+        onDownloadPdf={handleDownloadPdf}
+        downloadingPdf={downloadingPdf}
         onRequestConfirmEnd={() =>
           setConfirmState({
             open: true,

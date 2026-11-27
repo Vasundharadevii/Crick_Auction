@@ -26,6 +26,8 @@ import {
   Star,
   Keyboard,
   Eye,
+  Download,
+  FileText,
 } from "lucide-react";
 import { api, formatCurrency, resolveMediaUrl } from "../../services/api";
 import { AuctionState, Player, PlayerDisplaySettings, Team } from "../../types";
@@ -87,6 +89,9 @@ interface Props {
   onRequestConfirmUndo: () => void;
   onRequestConfirmEnd: () => void;
   onUpdateDisplaySettings: (updates: Partial<PlayerDisplaySettings>) => Promise<void>;
+  onUpdateBidIncrement: (amount: number) => Promise<void>;
+  onDownloadPdf?: (kind: "results" | "players") => void;
+  downloadingPdf?: "" | "results" | "players";
 }
 
 const TIER_BADGES: Record<string, { label: string; short: string; cls: string }> = {
@@ -157,7 +162,11 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
   onRequestConfirmUndo,
   onRequestConfirmEnd,
   onUpdateDisplaySettings,
+  onUpdateBidIncrement,
+  onDownloadPdf,
+  downloadingPdf = "",
 }) => {
+  const [customIncInput, setCustomIncInput] = useState<string>("");
   const sym = state.tournament.currency_symbol || "₹";
   const teams = state.teams || [];
   const currentPlayer = state.current_player;
@@ -316,13 +325,27 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="p-1.5 rounded-lg hover:bg-blue-800/70 text-blue-100"
-                >
-                  <X className="w-5 h-5" />
-                </button>
+                <div className="flex items-center gap-2">
+                  {onDownloadPdf && (
+                    <button
+                      type="button"
+                      disabled={downloadingPdf === "results"}
+                      onClick={() => onDownloadPdf("results")}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 border border-emerald-300/40 text-white text-xs font-bold inline-flex items-center gap-1.5 transition disabled:opacity-50"
+                      title="Download full team squads & auction prices PDF"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      {downloadingPdf === "results" ? "Preparing..." : "Results PDF"}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="p-1.5 rounded-lg hover:bg-blue-800/70 text-blue-100"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
               </div>
 
               <div className="flex-1 overflow-y-auto ipl-scrollbar p-5">
@@ -543,13 +566,37 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="p-1.5 rounded-lg hover:bg-blue-800/70 text-blue-100"
-                >
-                  <X className="w-5 h-5" />
-                </button>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {isAuthorizedOperator && state.counts.unsold_count > 0 && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={onRequestConfirmReauction}
+                      className="px-3 py-1.5 rounded-lg ipl-gold-btn text-xs font-black uppercase tracking-wider inline-flex items-center gap-1.5 disabled:opacity-40"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" /> Re-Auction Unsold ({state.counts.unsold_count})
+                    </button>
+                  )}
+                  {onDownloadPdf && (
+                    <button
+                      type="button"
+                      disabled={downloadingPdf === "players"}
+                      onClick={() => onDownloadPdf("players")}
+                      className="px-3 py-1.5 rounded-lg bg-[#0d1f49] hover:bg-[#173575] border border-blue-300/35 text-blue-100 text-xs font-bold inline-flex items-center gap-1.5 transition disabled:opacity-50"
+                      title="Download all registered player details as PDF"
+                    >
+                      <FileText className="w-3.5 h-3.5 text-amber-300" />
+                      {downloadingPdf === "players" ? "Preparing..." : "Players PDF"}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="p-1.5 rounded-lg hover:bg-blue-800/70 text-blue-100"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
               </div>
 
               {/* 4 Interactive Category Filter & Dynamic Summary Cards (Hidden if Player Category display is off) */}
@@ -753,16 +800,17 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                                   <button
                                     type="button"
                                     disabled={busy}
-                                    onClick={() =>
+                                    onClick={() => {
                                       onRunAction(
                                         "reauction",
-                                        { player_id: p.id },
-                                        `${p.full_name} restored to pool`
-                                      )
-                                    }
-                                    className="px-2 py-1 rounded-lg bg-blue-950 border border-blue-400/35 hover:bg-blue-900 text-blue-100 text-[11px] font-semibold inline-flex items-center gap-1"
+                                        { player_id: p.id, auto_load: !currentPlayer },
+                                        `${p.full_name} restored for re-auction`
+                                      );
+                                      if (!currentPlayer) onClose();
+                                    }}
+                                    className="px-2 py-1 rounded-lg bg-amber-400/20 border border-amber-400/50 hover:bg-amber-400/30 text-amber-200 text-[11px] font-bold inline-flex items-center gap-1"
                                   >
-                                    <RotateCcw className="w-3 h-3" /> Re-bid
+                                    <RotateCcw className="w-3 h-3" /> Re-Auction
                                   </button>
                                 ) : (
                                   <button
@@ -932,11 +980,78 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                   </button>
                 </div>
 
-                {/* Group 3: Live Bidding */}
+                {/* Group 3: Live Bidding & Custom Bid Increment */}
                 <div className="rounded-2xl bg-[#12295c] border border-blue-400/25 p-4 space-y-3">
-                  <h3 className="text-xs font-bold uppercase tracking-[0.16em] text-amber-300">
-                    3. Live Bidding
-                  </h3>
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-xs font-bold uppercase tracking-[0.16em] text-amber-300">
+                      3. Live Bidding & Bid Increment
+                    </h3>
+                    <span className="px-2 py-0.5 rounded bg-blue-950 border border-amber-400/40 font-mono text-[11px] font-bold text-amber-300">
+                      Step: {formatCurrency(tournamentIncrement, sym)}
+                    </span>
+                  </div>
+
+                  {/* Quick Bid Increment Presets + Custom Amount */}
+                  <div className="rounded-xl bg-[#09183a]/90 border border-blue-400/25 p-3 space-y-2">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-blue-200/85">
+                      Configured Bid Increment
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {[5000, 10000, 25000].map((preset) => {
+                        const isActive = tournamentIncrement === preset;
+                        return (
+                          <button
+                            key={preset}
+                            type="button"
+                            disabled={busy}
+                            onClick={() => onUpdateBidIncrement(preset)}
+                            className={`py-1.5 rounded-lg text-xs font-extrabold border transition disabled:opacity-40 ${
+                              isActive
+                                ? "bg-amber-400 text-slate-950 border-amber-200 shadow-sm"
+                                : "bg-[#12295c] hover:bg-blue-800 text-white border-blue-400/30"
+                            }`}
+                          >
+                            {formatCurrency(preset, sym)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        value={customIncInput}
+                        onChange={(e) => setCustomIncInput(e.target.value.replace(/[^\d]/g, ""))}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            const n = Number(customIncInput);
+                            if (n > 0) {
+                              onUpdateBidIncrement(n);
+                              setCustomIncInput("");
+                            }
+                          }
+                        }}
+                        placeholder="Custom increment..."
+                        className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#05102b] border border-blue-400/30 text-xs font-mono text-white placeholder:text-blue-200/50 focus:outline-none focus:border-amber-400"
+                      />
+                      <button
+                        type="button"
+                        disabled={busy || !customIncInput || Number(customIncInput) <= 0}
+                        onClick={() => {
+                          const n = Number(customIncInput);
+                          if (n > 0) {
+                            onUpdateBidIncrement(n);
+                            setCustomIncInput("");
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold transition disabled:opacity-35"
+                      >
+                        Apply
+                      </button>
+                    </div>
+                  </div>
 
                   <div className="flex items-center gap-1.5">
                     <button
@@ -1116,6 +1231,39 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                     Saved automatically per tournament. Never alters stored player records.
                   </p>
                 </div>
+
+                {/* Group 6: PDF Downloads (Registered Players & Final Auction Results) */}
+                {onDownloadPdf && (
+                  <div className="rounded-2xl bg-[#12295c] border border-blue-400/25 p-4 space-y-2.5">
+                    <h3 className="text-xs font-bold uppercase tracking-[0.16em] text-amber-300">
+                      6. PDF Downloads & Reports
+                    </h3>
+                    <div className="grid grid-cols-1 gap-2">
+                      <button
+                        type="button"
+                        disabled={downloadingPdf === "players"}
+                        onClick={() => onDownloadPdf("players")}
+                        className="w-full px-3 py-2.5 rounded-xl bg-[#09183a] hover:bg-blue-900 border border-blue-400/35 text-blue-100 text-xs font-bold inline-flex items-center justify-center gap-2 disabled:opacity-50"
+                      >
+                        <FileText className="w-4 h-4 text-amber-300" />
+                        {downloadingPdf === "players"
+                          ? "Preparing Players PDF..."
+                          : "Download Registered Players PDF"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={downloadingPdf === "results"}
+                        onClick={() => onDownloadPdf("results")}
+                        className="w-full px-3 py-2.5 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 border border-emerald-300/40 text-white text-xs font-bold inline-flex items-center justify-center gap-2 disabled:opacity-50"
+                      >
+                        <Download className="w-4 h-4" />
+                        {downloadingPdf === "results"
+                          ? "Preparing Results PDF..."
+                          : "Download Auction Results PDF"}
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* Compact Keyboard Shortcuts Reference */}
                 <div className="rounded-xl bg-[#09183a] border border-blue-400/20 p-3 text-[11px] text-blue-200/80 space-y-1.5">

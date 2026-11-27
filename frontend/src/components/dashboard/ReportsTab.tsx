@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Download, FileSpreadsheet, FileText, Trophy, TrendingUp } from "lucide-react";
-import { api, formatCurrency, resolveApiUrl } from "../../services/api";
+import { api, downloadApiFile, extractErrorMessage, formatCurrency, resolveApiUrl } from "../../services/api";
 import { Tournament } from "../../types";
 
 interface Props {
@@ -53,14 +53,30 @@ export const ReportsTab: React.FC<Props> = ({ tournament }) => {
           >
             <FileSpreadsheet className="w-3.5 h-3.5" /> Export Excel (.xlsx)
           </a>
-          <a
-            href={resolveApiUrl(`/tournaments/${tournament.id}/report/pdf/`)}
-            target="_blank"
-            rel="noreferrer"
+          <button
+            type="button"
+            onClick={() =>
+              downloadApiFile(
+                `/tournaments/${tournament.id}/players/pdf/`,
+                `${tournament.slug || "tournament"}-registered-players.pdf`
+              ).catch((err) => alert(extractErrorMessage(err, "Failed to download Players PDF.")))
+            }
+            className="px-4 py-2 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-xs font-semibold text-blue-900 inline-flex items-center gap-1.5"
+          >
+            <FileText className="w-3.5 h-3.5" /> Registered Players PDF
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              downloadApiFile(
+                `/tournaments/${tournament.id}/report/pdf/`,
+                `${tournament.slug || "tournament"}-auction-results.pdf`
+              ).catch((err) => alert(extractErrorMessage(err, "Failed to download Auction Results PDF.")))
+            }
             className="px-4 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-xs font-semibold text-amber-900 inline-flex items-center gap-1.5"
           >
-            <FileText className="w-3.5 h-3.5" /> Export PDF
-          </a>
+            <FileText className="w-3.5 h-3.5" /> Auction Results PDF
+          </button>
         </div>
       </div>
 

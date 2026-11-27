@@ -7,6 +7,7 @@ import {
   LogIn,
   LogOut,
   PlusCircle,
+  ShieldCheck,
 } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
 
@@ -17,8 +18,8 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
 
   const isActive = (path: string) =>
     location.pathname === path
-      ? "text-blue-800 bg-blue-50 border-blue-200 font-semibold"
-      : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 border-transparent";
+      ? "text-[#102e6b] bg-[#e9effa] border-[#b6cae8] font-bold"
+      : "text-[#293f66] hover:text-[#0f2147] hover:bg-[#efe9db] border-transparent font-medium";
 
   const handleLogout = async () => {
     await logout();
@@ -26,18 +27,18 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#f4f7fb] text-slate-900">
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/90">
+    <div className="min-h-screen flex flex-col bg-[#f7f3ea] text-[#0f2147]">
+      <header className="sticky top-0 z-40 bg-[#fdfaf2]/95 backdrop-blur-md border-b border-[#d9cfbd] shadow-xs">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <Link to="/" className="flex items-center gap-2.5 shrink-0">
-            <div className="w-10 h-10 rounded-xl bg-blue-700 flex items-center justify-center shadow-sm ring-1 ring-amber-400/50">
+            <div className="w-10 h-10 rounded-xl bg-[#163d8a] flex items-center justify-center shadow-sm ring-1 ring-amber-400/60">
               <Trophy className="w-5 h-5 text-amber-300" />
             </div>
             <div className="leading-tight">
-              <span className="font-display text-xl font-extrabold tracking-tight text-slate-900">
-                Cric<span className="text-blue-700">Bid</span>
+              <span className="font-display text-xl font-extrabold tracking-tight text-[#0f2147]">
+                Cric<span className="text-[#163d8a]">Bid</span>
               </span>
-              <span className="block text-[11px] font-medium text-slate-500">
+              <span className="block text-[11px] font-semibold text-[#4a5d80]">
                 Cricket Auction Platform
               </span>
             </div>
@@ -58,7 +59,17 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
             >
               <Search className="w-4 h-4" /> Check Status
             </Link>
-            {user && (
+            {user && user.role === "ADMIN" && (
+              <Link
+                to="/admin-portal"
+                className={`px-3.5 py-2 rounded-lg text-sm border transition inline-flex items-center gap-1.5 whitespace-nowrap ${isActive(
+                  "/admin-portal"
+                )}`}
+              >
+                <ShieldCheck className="w-4 h-4" /> Admin Portal
+              </Link>
+            )}
+            {user && user.role !== "ADMIN" && (
               <>
                 <Link
                   to="/dashboard"
@@ -68,7 +79,7 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
                 >
                   <LayoutDashboard className="w-4 h-4" /> Dashboard
                 </Link>
-                {(user.role === "ADMIN" || user.role === "ORGANIZER") && (
+                {user.role === "ORGANIZER" && (
                   <Link
                     to="/dashboard/tournaments/new"
                     className={`hidden lg:inline-flex px-3.5 py-2 rounded-lg text-sm border transition items-center gap-1.5 whitespace-nowrap ${isActive(
@@ -86,9 +97,11 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
             {user ? (
               <div className="flex items-center gap-3">
                 <div className="hidden lg:block text-right leading-tight">
-                  <div className="text-sm font-semibold text-slate-900">{user.full_name}</div>
-                  <div className="text-[11px] font-bold text-amber-700 uppercase tracking-wide">
-                    {user.role}
+                  <div className="text-sm font-bold text-[#0f2147]">
+                    {user.organization_name || user.full_name}
+                  </div>
+                  <div className="text-[11px] font-bold text-[#8a5d07] uppercase tracking-wide">
+                    {user.role === "ADMIN" ? "Platform Admin" : "Organizer"}
                   </div>
                 </div>
                 <button
@@ -103,7 +116,7 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
                 to="/login"
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg btn-primary text-sm"
               >
-                <LogIn className="w-4 h-4" /> Sign In
+                <LogIn className="w-4 h-4" /> Organizer Sign In
               </Link>
             )}
           </div>
@@ -112,10 +125,10 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
 
       <main className="flex-1">{children}</main>
 
-      <footer className="border-t border-slate-200 bg-white py-5 mt-12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-sm text-slate-500">
+      <footer className="border-t border-[#d9cfbd] bg-[#fdfaf2] py-5 mt-12">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-sm text-[#354c73]">
           <div>
-            <strong className="text-slate-900">CricBid</strong> — Cricket Player Auction Platform
+            <strong className="text-[#0f2147]">CricBid</strong> — Cricket Player Auction Platform
           </div>
           <div>Real-Time Live Auction • Star / Gold / Silver Categories • Purse Protection</div>
         </div>

@@ -45,9 +45,15 @@ class TeamViewSet(viewsets.ModelViewSet):
         return qs
 
     def perform_create(self, serializer):
+        tournament = serializer.validated_data["tournament"]
+        if tournament.approval_status != Tournament.ApprovalStatus.APPROVED:
+            raise drf_serializers.ValidationError(
+                {
+                    "detail": "Your tournament is awaiting administrator approval. Team registration and auction features will become available after approval."
+                }
+            )
         if not self.request.FILES.get("logo") and not serializer.validated_data.get("logo"):
             raise drf_serializers.ValidationError({"logo": ["Team logo/photo is mandatory."]})
-        tournament = serializer.validated_data["tournament"]
         total_purse = serializer.validated_data.get("total_purse")
         if total_purse is None and hasattr(tournament, "settings"):
             total_purse = tournament.settings.team_purse
@@ -84,6 +90,13 @@ class PublicTeamRegistrationView(APIView):
 
     def post(self, request, token):
         tournament = get_object_or_404(Tournament, team_registration_token=token)
+        if tournament.approval_status != Tournament.ApprovalStatus.APPROVED:
+            return Response(
+                {
+                    "detail": "This tournament is awaiting administrator approval. Team registration will become available after approval."
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
 
         errors = {}
         name = (request.data.get("name") or "").strip()

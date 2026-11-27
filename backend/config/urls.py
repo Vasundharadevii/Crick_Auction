@@ -33,8 +33,18 @@ def spa_index(request):
     return HttpResponse(index_file.read_text(encoding="utf-8"), content_type="text/html")
 
 
+def spa_version(request):
+    version_file = FRONTEND_DIST / "version.json"
+    if version_file.exists():
+        resp = HttpResponse(version_file.read_text(encoding="utf-8"), content_type="application/json")
+        resp["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        return resp
+    return JsonResponse({"version": "dev"})
+
+
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path("version.json", spa_version, name="spa-version"),
     path("api/health/", health_check, name="health-check"),
     path("api/auth/", include("apps.users.urls")),
     path("api/", include("apps.tournaments.urls")),

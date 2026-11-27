@@ -183,16 +183,7 @@ class TournamentSettings(models.Model):
         return self.default_base_price
 
     def get_increment_for_bid(self, current_bid: Decimal) -> Decimal:
-        """Returns bid increment based on configured slabs or min_bid_increment."""
-        slabs = self.bid_increment_slabs or []
-        if slabs:
-            sorted_slabs = sorted(slabs, key=lambda x: Decimal(str(x.get("up_to", 0))))
-            for slab in sorted_slabs:
-                up_to = Decimal(str(slab.get("up_to", 0)))
-                inc = Decimal(str(slab.get("increment", self.min_bid_increment)))
-                if current_bid < up_to:
-                    return inc
-            return Decimal(str(sorted_slabs[-1].get("increment", self.min_bid_increment)))
+        """Always returns the tournament's single configured bid increment so mouse, keyboard, and team-click bids match identically."""
         return self.min_bid_increment
 
     def __str__(self):

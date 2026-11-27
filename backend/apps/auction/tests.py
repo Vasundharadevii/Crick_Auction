@@ -226,3 +226,157 @@ class MaxBidAndAuctionEngineTests(TestCase):
 
         self.players[0].refresh_from_db()
         self.assertEqual(self.players[0].base_price, Decimal("10000.00"))
+
+    def test_custom_bid_increment_applies_uniformly_to_all_bidding(self):
+        engine.start_auction(self.tournament.id)
+        engine.select_player(self.tournament.id, self.players[0].id)
+
+        # Configure custom increment ₹10,000 (overrides any legacy slabs)
+        self.settings.bid_increment_slabs = [{"up_to": 50000, "increment": 25000}]
+        self.settings.save()
+        inc_state = engine.update_bid_increment(self.tournament.id, Decimal("10000.00"))
+        self.assertEqual(inc_state["settings"]["min_bid_increment"], 10000.0)
+
+        # Opening bid at base price (10,000)
+        s1 = engine.place_bid(self.tournament.id, self.team_a.id)
+        self.assertEqual(s1["session"]["current_bid"], 10000.0)
+
+        # Next bid by team_b increases by exact configured ₹10,000 -> ₹20,000
+        s2 = engine.place_bid(self.tournament.id, self.team_b.id)
+        self.assertEqual(s2["session"]["current_bid"], 20000.0)
+
+        # Keyboard UP (adjust_bid UP) raises by exact configured ₹10,000 -> ₹30,000
+        s3 = engine.adjust_bid(self.tournament.id, "UP")
+        self.assertEqual(s3["session"]["current_bid"], 30000.0)
+
+        # Keyboard DOWN (adjust_bid DOWN) lowers by exact configured ₹10,000 -> ₹20,000
+        s4 = engine.adjust_bid(self.tournament.id, "DOWN")
+        self.assertEqual(s4["session"]["current_bid"], 20000.0)
+
+    def test_organizer_and_tournament_approval_workflow(self):
+        from django.contrib.auth import get_user_model
+        from rest_framework.test import APIClient
+
+        User = get_user_model()
+        admin_user = User.objects.create_superuser(
+            username="platform_admin_test",
+            email="admin@test.local",
+            password="adminpassword123",
+            role="ADMIN",
+        )
+        client = APIClient()
+
+        # 1. Public organizer registration creates PENDING account (no token)
+        reg_res = client.post(
+            "/api/auth/register/",
+            {
+                "organization_name": "Deccan Cricket Club",
+                "first_name": "Kiran",
+                "email": "kiran@deccan.test",
+                "password": "password123",
+            },
+            format="json",
+        )
+        self.assertEqual(reg_res.status_code, 201)
+        self.assertTrue(reg_res.data["pending_approval"])
+        self.assertNotIn("token", reg_res.data)
+        org_user_id = reg_res.data["user"]["id"]
+
+        # 2. Pending organizer cannot log in yet
+        blocked_login = client.post(
+            "/api/auth/login/",
+            {"username": "kiran@deccan.test", "password": "password123"},
+            format="json",
+        )
+        self.assertEqual(blocked_login.status_code, 400)
+
+        # 3. Platform Admin logs in via dedicated /api/auth/admin-login/ and approves organizer
+        admin_login = client.post(
+            "/api/auth/admin-login/",
+            {"username": "platform_admin_test", "password": "adminpassword123"},
+            format="json",
+        )
+        self.assertEqual(admin_login.status_code, 200)
+        admin_token = admin_login.data["token"]
+
+        client.credentials(HTTP_AUTHORIZATION=f"Token {admin_token}")
+        approve_org = client.post(f"/api/auth/users/{org_user_id}/approve-organizer/")
+        self.assertEqual(approve_org.status_code, 200)
+
+        # 4. Approved organizer logs in, creates tournament -> PENDING_APPROVAL
+        client.credentials()
+        org_login = client.post(
+            "/api/auth/login/",
+            {"username": "kiran@deccan.test", "password": "password123"},
+            format="json",
+        )
+        self.assertEqual(org_login.status_code, 200)
+        org_token = org_login.data["token"]
+
+        # Non-admin rejected from /api/auth/admin-login/
+        non_admin = client.post(
+            "/api/auth/admin-login/",
+            {"username": "kiran@deccan.test", "password": "password123"},
+            format="json",
+        )
+        self.assertEqual(non_admin.status_code, 403)
+
+        client.credentials(HTTP_AUTHORIZATION=f"Token {org_token}")
+        create_t = client.post(
+            "/api/tournaments/",
+            {"name": "Deccan Cup", "season": "2026"},
+            format="json",
+        )
+        self.assertEqual(create_t.status_code, 201)
+        self.assertEqual(create_t.data["approval_status"], "PENDING_APPROVAL")
+        t_id = create_t.data["id"]
+        p_token = create_t.data["player_registration_token"]
+
+        # 5. Public player registration & auction start are BLOCKED before tournament approval
+        blocked_reg = client.get(f"/api/public/registration/player/{p_token}/")
+        self.assertEqual(blocked_reg.status_code, 403)
+        blocked_start = client.post(f"/api/auction/{t_id}/start/")
+        self.assertEqual(blocked_start.status_code, 400)
+
+        # 6. Platform Admin approves tournament -> registration & auction become active!
+        client.credentials(HTTP_AUTHORIZATION=f"Token {admin_token}")
+        approve_t = client.post(f"/api/tournaments/{t_id}/approve-tournament/")
+        self.assertEqual(approve_t.status_code, 200)
+        self.assertEqual(approve_t.data["approval_status"], "APPROVED")
+
+        client.credentials(HTTP_AUTHORIZATION=f"Token {org_token}")
+        open_reg = client.get(f"/api/public/registration/player/{p_token}/")
+        self.assertEqual(open_reg.status_code, 200)
+        open_start = client.post(f"/api/auction/{t_id}/start/")
+        self.assertEqual(open_start.status_code, 200)
+
+    def test_reauction_auto_load_and_pdf_exports(self):
+        from rest_framework.test import APIClient
+
+        engine.start_auction(self.tournament.id)
+        # Sell player 0 to Alpha XI and mark player 1 UNSOLD
+        engine.select_player(self.tournament.id, self.players[0].id)
+        engine.place_bid(self.tournament.id, self.team_a.id, custom_amount=Decimal("25000.00"))
+        engine.mark_sold(self.tournament.id)
+
+        engine.select_player(self.tournament.id, self.players[1].id)
+        engine.mark_unsold(self.tournament.id)
+        engine.end_auction(self.tournament.id)
+
+        # Re-auction with auto_load=True reopens completed session and loads unsold player on block
+        re_state = engine.reauction_unsold(self.tournament.id, auto_load=True)
+        self.assertEqual(re_state["session"]["status"], "LIVE")
+        self.assertEqual(re_state["current_player"]["id"], self.players[1].id)
+        self.assertEqual(re_state["counts"]["unsold_count"], 0)
+
+        # Verify both PDF download endpoints return valid PDF binaries
+        client = APIClient()
+        players_pdf = client.get(f"/api/tournaments/{self.tournament.id}/players/pdf/")
+        self.assertEqual(players_pdf.status_code, 200)
+        self.assertEqual(players_pdf["Content-Type"], "application/pdf")
+        self.assertTrue(players_pdf.content.startswith(b"%PDF"))
+
+        results_pdf = client.get(f"/api/tournaments/{self.tournament.id}/report/pdf/")
+        self.assertEqual(results_pdf.status_code, 200)
+        self.assertEqual(results_pdf["Content-Type"], "application/pdf")
+        self.assertTrue(results_pdf.content.startswith(b"%PDF"))

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "./hooks/useAuth";
 import { HomePage } from "./pages/HomePage";
@@ -8,14 +8,60 @@ import { PlayerRegisterPage } from "./pages/PlayerRegisterPage";
 import { RegistrationStatusPage } from "./pages/RegistrationStatusPage";
 import { TeamProfilePage } from "./pages/TeamProfilePage";
 import { LoginPage } from "./pages/LoginPage";
+import { AdminPortalPage } from "./pages/AdminPortalPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { CreateTournamentPage } from "./pages/CreateTournamentPage";
 import { TournamentManagePage } from "./pages/TournamentManagePage";
 import { LiveAuctionPage } from "./pages/LiveAuctionPage";
 
+declare const __APP_VERSION__: string | undefined;
+
+const AppVersionGuard: React.FC = () => {
+  useEffect(() => {
+    // Unregister any legacy service workers so users never stay stuck on old cached bundles
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker
+        .getRegistrations()
+        .then((regs) => regs.forEach((r) => r.unregister()))
+        .catch(() => {});
+    }
+
+    const currentVersion = typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "";
+    if (!currentVersion || import.meta.env.DEV) return;
+
+    const checkLatestVersion = async () => {
+      try {
+        const res = await fetch(`/version.json?t=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data?.version && data.version !== "dev" && data.version !== currentVersion) {
+          const reloadKey = `cricbid_reloaded_${data.version}`;
+          if (!sessionStorage.getItem(reloadKey)) {
+            sessionStorage.setItem(reloadKey, "1");
+            window.location.reload();
+          }
+        }
+      } catch {
+        // non-fatal
+      }
+    };
+
+    const onFocus = () => checkLatestVersion();
+    window.addEventListener("focus", onFocus);
+    const intervalId = window.setInterval(checkLatestVersion, 90000);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      window.clearInterval(intervalId);
+    };
+  }, []);
+
+  return null;
+};
+
 export const App: React.FC = () => {
   return (
     <AuthProvider>
+      <AppVersionGuard />
       <BrowserRouter>
         <Routes>
           {/* Public Routes */}
@@ -26,6 +72,10 @@ export const App: React.FC = () => {
           <Route path="/registration-status" element={<RegistrationStatusPage />} />
           <Route path="/teams/:teamId" element={<TeamProfilePage />} />
           <Route path="/login" element={<LoginPage />} />
+
+          {/* Separate Platform Administrator Portal */}
+          <Route path="/admin-portal" element={<AdminPortalPage />} />
+          <Route path="/admin-login" element={<AdminPortalPage />} />
 
           {/* Organizer Dashboard Routes */}
           <Route path="/dashboard" element={<DashboardPage />} />

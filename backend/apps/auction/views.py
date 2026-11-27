@@ -123,11 +123,13 @@ class SkipPlayerView(AuctionActionBaseView):
 class ReauctionUnsoldView(AuctionActionBaseView):
     def post(self, request, tournament_id):
         player_id = request.data.get("player_id")
+        auto_load = bool(request.data.get("auto_load", False))
         return self.handle_action(
             engine.reauction_unsold,
             tournament_id,
             player_id=int(player_id) if player_id else None,
             operator=request.user,
+            auto_load=auto_load,
         )
 
 
@@ -178,6 +180,29 @@ class UpdateDisplaySettingsView(AuctionActionBaseView):
             engine.update_display_settings,
             tournament_id,
             updates,
+            operator=request.user,
+        )
+
+
+class UpdateBidIncrementView(AuctionActionBaseView):
+    def post(self, request, tournament_id):
+        raw_amount = request.data.get("min_bid_increment", request.data.get("amount"))
+        if raw_amount in (None, ""):
+            return Response(
+                {"detail": "Bid increment amount is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            amount = Decimal(str(raw_amount))
+        except Exception:
+            return Response(
+                {"detail": "Please enter a valid numeric bid increment."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return self.handle_action(
+            engine.update_bid_increment,
+            tournament_id,
+            amount,
             operator=request.user,
         )
 

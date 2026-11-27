@@ -36,8 +36,20 @@ class AuctionConsumer(AsyncWebsocketConsumer):
         elif msg_type == "request_state":
             state = await database_sync_to_async(get_full_auction_state)(self.tournament_id)
             await self.send(text_data=json.dumps({"type": "auction_state", "state": state}))
+        elif msg_type == "select_team":
+            team_id = payload.get("team_id")
+            if team_id is not None:
+                await self.channel_layer.group_send(
+                    self.group_name,
+                    {"type": "selected_team_update", "team_id": team_id},
+                )
 
     async def auction_state_update(self, event):
         await self.send(
             text_data=json.dumps({"type": "auction_state", "state": event["state"]})
+        )
+
+    async def selected_team_update(self, event):
+        await self.send(
+            text_data=json.dumps({"type": "selected_team", "team_id": event["team_id"]})
         )

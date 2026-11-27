@@ -10,7 +10,18 @@ class User(AbstractUser):
         TEAM_REP = "TEAM_REP", "Team Representative"
         VIEWER = "VIEWER", "Viewer"
 
+    class ApprovalStatus(models.TextChoices):
+        PENDING = "PENDING", "Pending Approval"
+        APPROVED = "APPROVED", "Approved"
+        REJECTED = "REJECTED", "Rejected"
+
     role = models.CharField(max_length=20, choices=Role.choices, default=Role.ORGANIZER)
+    approval_status = models.CharField(
+        max_length=20,
+        choices=ApprovalStatus.choices,
+        default=ApprovalStatus.APPROVED,
+    )
+    organization_name = models.CharField(max_length=200, blank=True)
     phone = models.CharField(max_length=30, blank=True)
     avatar = models.ImageField(upload_to="uploads/avatars/", blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -19,6 +30,7 @@ class User(AbstractUser):
         indexes = [
             models.Index(fields=["role"]),
             models.Index(fields=["email"]),
+            models.Index(fields=["approval_status"]),
         ]
 
     def __str__(self):

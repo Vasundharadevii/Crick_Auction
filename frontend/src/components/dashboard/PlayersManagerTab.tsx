@@ -7,6 +7,7 @@ import {
   Search,
   Upload,
   FileSpreadsheet,
+  FileText,
   Download,
   Pencil,
   Crop,
@@ -14,6 +15,7 @@ import {
 } from "lucide-react";
 import {
   api,
+  downloadApiFile,
   extractErrorMessage,
   formatCurrency,
   resolveApiUrl,
@@ -306,6 +308,18 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              downloadApiFile(
+                `/tournaments/${tournament.id}/players/pdf/`,
+                `${tournament.slug || "tournament"}-registered-players.pdf`
+              ).catch((err) => alert(extractErrorMessage(err, "Failed to download Players PDF.")))
+            }
+            className="px-3 py-2 rounded-lg surface-gold hover:bg-amber-100 text-xs font-semibold text-amber-900 inline-flex items-center gap-1.5"
+          >
+            <FileText className="w-3.5 h-3.5" /> Download Players PDF
+          </button>
           <a
             href={resolveApiUrl("/players/csv-template/")}
             target="_blank"
