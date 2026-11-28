@@ -1203,18 +1203,18 @@ export const LiveAuctionPage: React.FC = () => {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -10 }}
                 transition={{ duration: 0.25, ease: "easeOut" }}
-                className="w-full grid grid-cols-1 lg:grid-cols-[260px_260px_260px] xl:grid-cols-[285px_285px_285px] justify-center gap-5 xl:gap-8 items-center"
+                className="w-full grid grid-cols-1 lg:grid-cols-[305px_305px_305px] xl:grid-cols-[340px_340px_340px] justify-center gap-5 xl:gap-7 items-center"
               >
                 {/* --------------------------------------------------------- */}
-                {/* RIGHT CARD — BIDDING DETAILS (Exact Same Compact Size)    */}
+                {/* RIGHT CARD — BIDDING DETAILS (Balanced Equal Size)        */}
                 {/* Top 65%: Current Bid + Bidding Team | Bottom 35%: Purse   */}
                 {/* --------------------------------------------------------- */}
-                <section className="order-3 lg:order-3 w-full lg:h-[365px] xl:h-[385px] ipl-luxury-card rounded-2xl px-3.5 xl:px-4 py-3 xl:py-3.5 flex flex-col text-center">
+                <section className="order-3 lg:order-3 w-full lg:h-[420px] xl:h-[455px] ipl-luxury-card rounded-2xl px-4 xl:px-5 py-3.5 xl:py-4 flex flex-col text-center">
                   {/* TOP 65% — Current Bid Ribbon + Big Gold Bid + Prominent Bidding Team */}
-                  <div className="relative z-10 flex-[65] min-h-0 flex flex-col items-center justify-evenly pb-1">
+                  <div className="relative z-10 flex-[65] min-h-0 flex flex-col items-center justify-evenly pb-1.5">
                     {/* Top Angled Metallic Gold Ribbon */}
                     <div className="flex justify-center shrink-0">
-                      <div className="ipl-gold-ribbon px-6 py-1 font-display text-[10px] xl:text-[11px] font-black uppercase tracking-[0.2em]">
+                      <div className="ipl-gold-ribbon px-7 py-1.5 font-display text-[11px] xl:text-xs font-black uppercase tracking-[0.22em]">
                         {highestBidder
                           ? "CURRENT BID"
                           : displaySettings.show_base_price
@@ -1229,7 +1229,7 @@ export const LiveAuctionPage: React.FC = () => {
                       initial={{ scale: 1.07 }}
                       animate={{ scale: 1 }}
                       transition={{ duration: 0.22 }}
-                      className="font-display text-4xl xl:text-[3.35rem] font-extrabold tracking-tight leading-none tabular-nums ipl-gold-text"
+                      className="font-display text-4xl xl:text-[3.9rem] font-extrabold tracking-tight leading-none tabular-nums ipl-gold-text"
                     >
                       {highestBidder
                         ? formatCurrency(session.current_bid, sym)
@@ -1239,38 +1239,38 @@ export const LiveAuctionPage: React.FC = () => {
                     </motion.div>
 
                     {/* Prominent Highlighted Bidding Team Block */}
-                    <div className="w-full pt-1.5 border-t border-yellow-300/30 space-y-1">
-                      <div className="text-[9px] font-bold uppercase tracking-[0.22em] text-yellow-200/90">
+                    <div className="w-full pt-2 border-t border-yellow-300/30 space-y-1.5">
+                      <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-yellow-200/90">
                         BIDDING TEAM
                       </div>
 
                       {highestBidder ? (
-                        <div className="flex items-center justify-center gap-2.5 px-1">
-                          <div className="w-9 h-9 xl:w-10 xl:h-10 rounded-full bg-[#08173b] border-2 border-[#e8bc35] p-0.5 flex items-center justify-center overflow-hidden shrink-0 shadow-md">
+                        <div className="flex items-center justify-center gap-3 px-1">
+                          <div className="w-11 h-11 xl:w-12 xl:h-12 rounded-full bg-[#08173b] border-2 border-[#e8bc35] p-0.5 flex items-center justify-center overflow-hidden shrink-0 shadow-md">
                             <SafeImage
                               src={resolveMediaUrl(highestBidder.logo)}
                               alt={highestBidder.short_name}
                               className="w-full h-full object-cover rounded-full"
                               fallback={
-                                <span className="font-display text-[11px] font-black text-[#f4ca44]">
+                                <span className="font-display text-xs font-black text-[#f4ca44]">
                                   {highestBidder.short_name}
                                 </span>
                               }
                             />
                           </div>
                           <div className="text-left min-w-0">
-                            <div className="font-display text-base xl:text-[1.28rem] font-extrabold leading-tight line-clamp-2 ipl-team-name-glow">
+                            <div className="font-display text-lg xl:text-[1.45rem] font-extrabold leading-tight line-clamp-2 ipl-team-name-glow">
                               {highestBidder.team_name}
                             </div>
                           </div>
                         </div>
                       ) : (
-                        <div className="py-0.5">
-                          <div className="font-display text-sm font-bold uppercase tracking-[0.18em] text-blue-100/95">
+                        <div className="py-1">
+                          <div className="font-display text-sm xl:text-base font-bold uppercase tracking-[0.2em] text-blue-100/95">
                             NO BIDS YET
                           </div>
                           {(canOperate ? selectedTeam : remoteSelectedTeam) && (
-                            <div className="text-[10px] text-amber-200/90 mt-0.5">
+                            <div className="text-xs text-amber-200/90 mt-0.5">
                               Selected:{" "}
                               <strong className="text-[#f4ca44]">
                                 {(canOperate ? selectedTeam : remoteSelectedTeam)?.short_name}
@@ -1282,37 +1282,37 @@ export const LiveAuctionPage: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* BOTTOM 35% — Compact Max Bid | Team Balance + Bids Placed + Bottom Gold Ribbon */}
-                  <div className="relative z-10 flex-[35] min-h-0 flex flex-col justify-between pt-1.5 border-t border-amber-300/25">
+                  {/* BOTTOM 35% — Max Bid | Team Balance + Bids Placed + Bottom Gold Ribbon */}
+                  <div className="relative z-10 flex-[35] min-h-0 flex flex-col justify-between pt-2 border-t border-amber-300/25">
                     {/* MAX BID | TEAM BALANCE Split */}
                     <div className="grid grid-cols-2 divide-x divide-amber-300/25">
-                      <div className="px-1">
-                        <div className="text-[9px] font-bold uppercase tracking-[0.14em] text-blue-200/85">
+                      <div className="px-1.5">
+                        <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-blue-200/85">
                           MAX BID
                         </div>
-                        <div className="font-display text-xs xl:text-sm font-extrabold text-white mt-0.5 tabular-nums">
+                        <div className="font-display text-sm xl:text-base font-extrabold text-white mt-0.5 tabular-nums">
                           {featuredTeam ? formatCurrency(featuredTeam.max_bid_allowed, sym) : "—"}
                         </div>
                       </div>
-                      <div className="px-1">
-                        <div className="text-[9px] font-bold uppercase tracking-[0.14em] text-blue-200/85">
+                      <div className="px-1.5">
+                        <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-blue-200/85">
                           TEAM BALANCE
                         </div>
-                        <div className="font-display text-xs xl:text-sm font-extrabold text-[#f4ca44] mt-0.5 tabular-nums">
+                        <div className="font-display text-sm xl:text-base font-extrabold text-[#f4ca44] mt-0.5 tabular-nums">
                           {featuredTeam ? formatCurrency(featuredTeam.remaining_purse, sym) : "—"}
                         </div>
                       </div>
                     </div>
 
                     {/* Bids Placed Counter */}
-                    <div className="flex items-center justify-center gap-1.5 text-[9px] xl:text-[10px] font-bold uppercase tracking-[0.16em] text-blue-100/90">
-                      <Users className="w-3 h-3 text-[#f4ca44]" />
+                    <div className="flex items-center justify-center gap-1.5 text-[10px] xl:text-[11px] font-bold uppercase tracking-[0.18em] text-blue-100/90">
+                      <Users className="w-3.5 h-3.5 text-[#f4ca44]" />
                       <span>{String(bidsPlacedCount).padStart(2, "0")} BIDS PLACED</span>
                     </div>
 
                     {/* Bottom Angled Metallic Gold Ribbon */}
                     <div className="flex justify-center shrink-0">
-                      <div className="ipl-gold-ribbon-bottom w-full max-w-[215px] py-1 font-display text-[10px] xl:text-[11px] font-black uppercase tracking-[0.18em]">
+                      <div className="ipl-gold-ribbon-bottom w-full max-w-[250px] py-1.5 font-display text-[11px] xl:text-xs font-black uppercase tracking-[0.2em]">
                         {highestBidder
                           ? `LEADING • ${highestBidder.short_name}`
                           : "OPEN FOR BIDS"}
@@ -1322,24 +1322,24 @@ export const LiveAuctionPage: React.FC = () => {
                 </section>
 
                 {/* --------------------------------------------------------- */}
-                {/* CENTER — PLAYER PORTRAIT (Exact Same Size as Left & Right)*/}
+                {/* CENTER — PLAYER PORTRAIT (Balanced Equal Size)            */}
                 {/* --------------------------------------------------------- */}
                 <section className="order-1 lg:order-2 w-full flex flex-col items-center justify-center relative">
                   {/* Subtle Stadium Vignette Behind Portrait */}
-                  <div className="pointer-events-none absolute w-[260px] h-[340px] xl:w-[300px] xl:h-[395px] rounded-[36px] ipl-spotlight-halo blur-2xl" />
+                  <div className="pointer-events-none absolute w-[300px] h-[395px] xl:w-[360px] xl:h-[470px] rounded-[40px] ipl-spotlight-halo blur-2xl" />
 
                   {/* Animated Shiny Metallic Gold Portrait Frame (Matched Exact Width & Height) */}
                   <motion.div
                     initial={{ opacity: 0, scale: 0.95 }}
                     animate={{ opacity: 1, scale: 1 }}
                     transition={{ duration: 0.3, ease: "easeOut" }}
-                    className="relative z-10 ipl-gold-rect-frame w-[250px] h-[340px] sm:w-[260px] sm:h-[365px] lg:w-full lg:h-[365px] xl:h-[385px]"
+                    className="relative z-10 ipl-gold-rect-frame w-[275px] h-[370px] sm:w-[295px] sm:h-[405px] lg:w-full lg:h-[420px] xl:h-[455px]"
                   >
                     <div className="ipl-gold-rect-inner w-full h-full">
                       <div className="ipl-gold-rect-glint w-full h-full rounded-[13px] overflow-hidden bg-gradient-to-b from-[#1a3f8a] via-[#102964] to-[#08163a] relative">
                         {/* Top-Left Gold LOT Plaque Only */}
                         {displaySettings.show_serial_number && (
-                          <div className="absolute top-2.5 left-2.5 z-20 px-2.5 py-0.5 rounded-md ipl-gold-btn font-display text-[11px] font-black uppercase tracking-[0.14em]">
+                          <div className="absolute top-3 left-3 z-20 px-3 py-1 rounded-md ipl-gold-btn font-display text-xs font-black uppercase tracking-[0.14em]">
                             {lotLabel}
                           </div>
                         )}
@@ -1350,7 +1350,7 @@ export const LiveAuctionPage: React.FC = () => {
                           className="w-full h-full object-cover object-top"
                           fallback={
                             <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-b from-[#1a408c] via-[#102964] to-[#08173c]">
-                              <span className="font-display text-6xl xl:text-7xl font-extrabold tracking-tight text-blue-200/55 drop-shadow-[0_6px_22px_rgba(4,12,32,0.7)]">
+                              <span className="font-display text-7xl xl:text-[5.5rem] font-extrabold tracking-tight text-blue-200/55 drop-shadow-[0_6px_22px_rgba(4,12,32,0.7)]">
                                 {currentPlayer.full_name
                                   .split(" ")
                                   .map((n) => n[0])
@@ -1360,26 +1360,26 @@ export const LiveAuctionPage: React.FC = () => {
                             </div>
                           }
                         />
-                        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#06122e]/65 to-transparent" />
+                        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#06122e]/65 to-transparent" />
                       </div>
                     </div>
                   </motion.div>
 
-                  {/* Compact Tiered Metallic Gold Championship Podium Pedestal */}
+                  {/* Tiered Metallic Gold Championship Podium Pedestal */}
                   <div className="relative z-0 -mt-1 flex flex-col items-center pointer-events-none">
-                    <div className="w-[215px] xl:w-[245px] h-2.5 rounded-t-md ipl-gold-pedestal-tier1 border-t border-yellow-100/95" />
-                    <div className="w-[245px] xl:w-[278px] h-3 rounded-b-lg ipl-gold-pedestal-tier2 border-t border-yellow-200/85" />
-                    <div className="w-[275px] xl:w-[310px] h-2.5 rounded-full bg-yellow-300/20 blur-md -mt-0.5" />
+                    <div className="w-[255px] xl:w-[295px] h-3 rounded-t-md ipl-gold-pedestal-tier1 border-t border-yellow-100/95" />
+                    <div className="w-[290px] xl:w-[335px] h-3.5 rounded-b-lg ipl-gold-pedestal-tier2 border-t border-yellow-200/85" />
+                    <div className="w-[325px] xl:w-[375px] h-2.5 rounded-full bg-yellow-300/20 blur-md -mt-0.5" />
                   </div>
                 </section>
 
                 {/* --------------------------------------------------------- */}
-                {/* LEFT CARD — PLAYER DETAILS (Exact Same Compact Size)      */}
+                {/* LEFT CARD — PLAYER DETAILS (Balanced Equal Size)          */}
                 {/* --------------------------------------------------------- */}
-                <section className="order-2 lg:order-1 w-full lg:h-[365px] xl:h-[385px] ipl-luxury-card rounded-2xl px-3.5 xl:px-4 py-3 xl:py-3.5 flex flex-col justify-between">
+                <section className="order-2 lg:order-1 w-full lg:h-[420px] xl:h-[455px] ipl-luxury-card rounded-2xl px-4 xl:px-5 py-3.5 xl:py-4 flex flex-col justify-between">
                   {/* Top Angled Metallic Gold Ribbon — Playing Role */}
                   <div className="relative z-10 flex justify-center shrink-0">
-                    <div className="ipl-gold-ribbon px-6 py-1 font-display text-[10px] xl:text-[11px] font-black uppercase tracking-[0.2em]">
+                    <div className="ipl-gold-ribbon px-7 py-1.5 font-display text-[11px] xl:text-xs font-black uppercase tracking-[0.22em]">
                       {displaySettings.show_role
                         ? currentPlayer.role_display || "CRICKETER"
                         : "PLAYER PROFILE"}
@@ -1387,17 +1387,17 @@ export const LiveAuctionPage: React.FC = () => {
                   </div>
 
                   {/* Highlighted Regal Centered Player Name (Adaptive Size for Long Names, Zero Overflow) */}
-                  <div className="relative z-10 text-center px-2 py-2 my-1 rounded-xl bg-[#0e265c]/75 border border-amber-300/35 shrink-0">
+                  <div className="relative z-10 text-center px-2.5 py-2.5 my-1 rounded-xl bg-[#0e265c]/75 border border-amber-300/35 shrink-0">
                     {(() => {
                       const longestWord = (currentPlayer.full_name || "")
                         .split(/\s+/)
                         .reduce((max, w) => Math.max(max, w.length), 0);
                       const nameSizeCls =
                         longestWord >= 12
-                          ? "text-base xl:text-[1.28rem] tracking-[0.03em]"
+                          ? "text-lg xl:text-[1.52rem] tracking-[0.03em]"
                           : longestWord >= 10
-                          ? "text-lg xl:text-[1.5rem] tracking-[0.04em]"
-                          : "text-xl xl:text-[1.72rem] tracking-[0.05em]";
+                          ? "text-xl xl:text-[1.78rem] tracking-[0.04em]"
+                          : "text-2xl xl:text-[2.02rem] tracking-[0.05em]";
                       return (
                         <h2
                           className={`font-display ${nameSizeCls} font-extrabold uppercase leading-tight break-words ipl-player-name-glow`}
@@ -1408,87 +1408,87 @@ export const LiveAuctionPage: React.FC = () => {
                     })()}
                   </div>
 
-                  {/* Clean Compact Icon-Led Rows */}
+                  {/* Clean Spacious Icon-Led Rows */}
                   <div className="relative z-10 flex-1 flex flex-col justify-evenly divide-y divide-blue-300/20">
                     {displaySettings.show_age && (
-                      <div className="flex items-center justify-between gap-2 py-1">
-                        <div className="flex items-center gap-2 text-blue-200/90">
-                          <Calendar className="w-3.5 h-3.5 text-[#f4ca44] shrink-0" />
-                          <span className="text-[9.5px] font-bold uppercase tracking-[0.12em]">AGE</span>
+                      <div className="flex items-center justify-between gap-2 py-1.5">
+                        <div className="flex items-center gap-2.5 text-blue-200/90">
+                          <Calendar className="w-4 h-4 text-[#f4ca44] shrink-0" />
+                          <span className="text-[10.5px] font-bold uppercase tracking-[0.14em]">AGE</span>
                         </div>
-                        <span className="font-display text-xs xl:text-[13px] font-extrabold uppercase text-[#f4ca44]">
+                        <span className="font-display text-xs xl:text-sm font-extrabold uppercase text-[#f4ca44]">
                           {currentPlayer.age ? `${currentPlayer.age} YEARS` : "—"}
                         </span>
                       </div>
                     )}
 
                     {displaySettings.show_city && (
-                      <div className="flex items-center justify-between gap-2 py-1">
-                        <div className="flex items-center gap-2 text-blue-200/90">
-                          <MapPin className="w-3.5 h-3.5 text-[#f4ca44] shrink-0" />
-                          <span className="text-[9.5px] font-bold uppercase tracking-[0.12em]">
+                      <div className="flex items-center justify-between gap-2 py-1.5">
+                        <div className="flex items-center gap-2.5 text-blue-200/90">
+                          <MapPin className="w-4 h-4 text-[#f4ca44] shrink-0" />
+                          <span className="text-[10.5px] font-bold uppercase tracking-[0.14em]">
                             {displaySettings.show_overseas && currentPlayer.is_overseas
                               ? "OVERSEAS • CITY"
                               : "CITY"}
                           </span>
                         </div>
-                        <span className="font-display text-xs xl:text-[13px] font-bold text-white truncate max-w-[138px] text-right">
+                        <span className="font-display text-xs xl:text-sm font-bold text-white truncate max-w-[165px] text-right">
                           {currentPlayer.city || "—"}
                         </span>
                       </div>
                     )}
 
                     {displaySettings.show_batting_style && (
-                      <div className="flex items-center justify-between gap-2 py-1">
-                        <div className="flex items-center gap-2 text-blue-200/90">
-                          <Activity className="w-3.5 h-3.5 text-[#f4ca44] shrink-0" />
-                          <span className="text-[9.5px] font-bold uppercase tracking-[0.12em]">
+                      <div className="flex items-center justify-between gap-2 py-1.5">
+                        <div className="flex items-center gap-2.5 text-blue-200/90">
+                          <Activity className="w-4 h-4 text-[#f4ca44] shrink-0" />
+                          <span className="text-[10.5px] font-bold uppercase tracking-[0.14em]">
                             BATTING STYLE
                           </span>
                         </div>
-                        <span className="font-display text-xs xl:text-[13px] font-bold text-white truncate max-w-[138px] text-right">
+                        <span className="font-display text-xs xl:text-sm font-bold text-white truncate max-w-[165px] text-right">
                           {currentPlayer.batting_style_display || "—"}
                         </span>
                       </div>
                     )}
 
                     {displaySettings.show_bowling_style && (
-                      <div className="flex items-center justify-between gap-2 py-1">
-                        <div className="flex items-center gap-2 text-blue-200/90">
-                          <Crosshair className="w-3.5 h-3.5 text-[#f4ca44] shrink-0" />
-                          <span className="text-[9.5px] font-bold uppercase tracking-[0.12em]">
+                      <div className="flex items-center justify-between gap-2 py-1.5">
+                        <div className="flex items-center gap-2.5 text-blue-200/90">
+                          <Crosshair className="w-4 h-4 text-[#f4ca44] shrink-0" />
+                          <span className="text-[10.5px] font-bold uppercase tracking-[0.14em]">
                             BOWLING STYLE
                           </span>
                         </div>
-                        <span className="font-display text-xs xl:text-[13px] font-bold text-white truncate max-w-[138px] text-right">
+                        <span className="font-display text-xs xl:text-sm font-bold text-white truncate max-w-[165px] text-right">
                           {currentPlayer.bowling_style_display || "—"}
                         </span>
                       </div>
                     )}
 
                     {displaySettings.show_category && (
-                      <div className="flex items-center justify-between gap-2 py-1">
-                        <div className="flex items-center gap-2 text-blue-200/90">
-                          <Star className="w-3.5 h-3.5 text-[#f4ca44] shrink-0" />
-                          <span className="text-[9.5px] font-bold uppercase tracking-[0.12em]">
+                      <div className="flex items-center justify-between gap-2 py-1.5">
+                        <div className="flex items-center gap-2.5 text-blue-200/90">
+                          <Star className="w-4 h-4 text-[#f4ca44] shrink-0" />
+                          <span className="text-[10.5px] font-bold uppercase tracking-[0.14em]">
                             CATEGORY
                           </span>
                         </div>
-                        <span className="font-display text-xs xl:text-[13px] font-extrabold uppercase text-[#f4ca44] truncate max-w-[138px] text-right">
+                        <span className="font-display text-xs xl:text-sm font-extrabold uppercase text-[#f4ca44] truncate max-w-[165px] text-right">
                           {currentPlayer.category_tier_display || currentPlayer.category_name || "Silver Player"}
                         </span>
                       </div>
                     )}
 
                     {displaySettings.show_stats && hasPlayerStats && (
-                      <div className="flex items-center justify-between gap-2 py-1">
-                        <div className="flex items-center gap-2 text-blue-200/90">
-                          <Trophy className="w-3.5 h-3.5 text-[#f4ca44] shrink-0" />
-                          <span className="text-[9.5px] font-bold uppercase tracking-[0.12em]">
+                      <div className="flex items-center justify-between gap-2 py-1.5">
+                        <div className="flex items-center gap-2.5 text-blue-200/90">
+                          <Trophy className="w-4 h-4 text-[#f4ca44] shrink-0" />
+                          <span className="text-[10.5px] font-bold uppercase tracking-[0.14em]">
                             STATS
                           </span>
                         </div>
-                        <span className="font-display text-[11px] xl:text-xs font-bold text-white tabular-nums text-right">
+                        <span className="font-display text-xs xl:text-sm font-bold text-white tabular-nums text-right">
                           {currentPlayer.matches}M • {currentPlayer.runs}R • {currentPlayer.wickets}W
                         </span>
                       </div>
@@ -2081,6 +2081,17 @@ export const LiveAuctionPage: React.FC = () => {
                     }`
                   : "POINTS"}
               </button>
+            </div>
+          )}
+          {!canOperate && !user && !forcedPublic && (
+            <div className="flex items-center shrink-0 pr-2 border-r border-blue-300/20">
+              <Link
+                to={`/login?next=${encodeURIComponent(location.pathname)}`}
+                title="Sign in as organizer/operator to unlock PNO, NEW PLAYER, POINTS, SOLD, UNSOLD, RTM, UNDO/REDO & Manage controls"
+                className="h-7 xl:h-8 px-2.5 xl:px-3 rounded-md bg-amber-400/15 hover:bg-amber-400/25 border border-[#f4ca44]/60 text-[#f4ca44] font-display text-[10px] xl:text-[11px] font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5 transition whitespace-nowrap"
+              >
+                <Gavel className="w-3 h-3" /> Unlock Operator Keys
+              </Link>
             </div>
           )}
 

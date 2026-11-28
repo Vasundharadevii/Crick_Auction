@@ -20,29 +20,64 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+function readCachedUser(): User | null {
+  try {
+    const raw = localStorage.getItem("cricbid_user");
+    return raw ? (JSON.parse(raw) as User) : null;
+  } catch {
+    return null;
+  }
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(() => localStorage.getItem("cricbid_token"));
-  const [loading, setLoading] = useState<boolean>(true);
+  const [user, setUser] = useState<User | null>(() =>
+    localStorage.getItem("cricbid_token") ? readCachedUser() : null
+  );
+  const [loading, setLoading] = useState<boolean>(() =>
+    Boolean(localStorage.getItem("cricbid_token") && !readCachedUser())
+  );
 
   useEffect(() => {
-    const bootstrap = async () => {
+    let cancelled = false;
+    let retryTimer: number | null = null;
+
+    const bootstrap = async (attempt = 0) => {
       if (!token) {
+        setUser(null);
         setLoading(false);
         return;
       }
       try {
         const res = await api.get<User>("/auth/me/");
+        if (cancelled) return;
+        localStorage.setItem("cricbid_user", JSON.stringify(res.data));
         setUser(res.data);
-      } catch {
-        localStorage.removeItem("cricbid_token");
-        setToken(null);
-        setUser(null);
-      } finally {
         setLoading(false);
+      } catch (err: any) {
+        if (cancelled) return;
+        const status = err?.response?.status;
+        // Only log out when backend explicitly rejects the token (401/403).
+        // Never wipe operator login on Render cold-starts or temporary network errors.
+        if (status === 401 || status === 403) {
+          localStorage.removeItem("cricbid_token");
+          localStorage.removeItem("cricbid_user");
+          setToken(null);
+          setUser(null);
+          setLoading(false);
+        } else if (attempt < 2) {
+          retryTimer = window.setTimeout(() => bootstrap(attempt + 1), 3500);
+        } else {
+          setLoading(false);
+        }
       }
     };
+
     bootstrap();
+    return () => {
+      cancelled = true;
+      if (retryTimer) window.clearTimeout(retryTimer);
+    };
   }, [token]);
 
   const login = async (username: string, password: string) => {
@@ -51,6 +86,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       password,
     });
     localStorage.setItem("cricbid_token", res.data.token);
+    localStorage.setItem("cricbid_user", JSON.stringify(res.data.user));
     setToken(res.data.token);
     setUser(res.data.user);
     return res.data.user;
@@ -62,6 +98,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       password,
     });
     localStorage.setItem("cricbid_token", res.data.token);
+    localStorage.setItem("cricbid_user", JSON.stringify(res.data.user));
     setToken(res.data.token);
     setUser(res.data.user);
     return res.data.user;
@@ -76,6 +113,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }>("/auth/register/", payload);
     if (res.data.token && !res.data.pending_approval) {
       localStorage.setItem("cricbid_token", res.data.token);
+      localStorage.setItem("cricbid_user", JSON.stringify(res.data.user));
       setToken(res.data.token);
       setUser(res.data.user);
     }
@@ -93,6 +131,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // ignore network error on logout
     }
     localStorage.removeItem("cricbid_token");
+    localStorage.removeItem("cricbid_user");
     setToken(null);
     setUser(null);
   };
