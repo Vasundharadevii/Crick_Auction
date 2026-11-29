@@ -22,14 +22,21 @@ export function useAuctionSocket(tournamentId: string | number | undefined) {
       setState(res.data);
       setError(null);
     } catch (err: any) {
-      setError(err?.response?.data?.detail || "Could not load auction state.");
+      const status = err?.response?.status;
+      if (!status || status === 502 || status === 503 || status === 504) {
+        setError(
+          "Live auction server is waking up from idle sleep (usually 20–50 seconds on free hosting). Reconnecting automatically..."
+        );
+      } else {
+        setError(err?.response?.data?.detail || "Could not load auction state.");
+      }
     } finally {
       setLoading(false);
     }
   }, [tournamentId]);
 
   const broadcastSelectedTeam = useCallback((teamId: number | null) => {
-    if (teamId == null) return;
+    setRemoteSelectedTeamId(teamId);
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
       try {
         wsRef.current.send(JSON.stringify({ type: "select_team", team_id: teamId }));
@@ -37,6 +44,10 @@ export function useAuctionSocket(tournamentId: string | number | undefined) {
         // non-fatal
       }
     }
+  }, []);
+
+  const clearRemoteSelectedTeam = useCallback(() => {
+    setRemoteSelectedTeamId(null);
   }, []);
 
   useEffect(() => {
@@ -65,8 +76,8 @@ export function useAuctionSocket(tournamentId: string | number | undefined) {
             setState(msg.state);
             setLoading(false);
             setError(null);
-          } else if (msg.type === "selected_team" && msg.team_id != null) {
-            setRemoteSelectedTeamId(Number(msg.team_id));
+          } else if (msg.type === "selected_team") {
+            setRemoteSelectedTeamId(msg.team_id != null ? Number(msg.team_id) : null);
           }
         } catch {
           // ignore malformed messages
@@ -131,6 +142,7 @@ export function useAuctionSocket(tournamentId: string | number | undefined) {
     loading,
     error,
     remoteSelectedTeamId,
+    clearRemoteSelectedTeam,
     broadcastSelectedTeam,
     refreshState: fetchStateSnapshot,
   };

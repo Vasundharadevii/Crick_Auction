@@ -30,10 +30,11 @@ class CricBidEndToEndAPITests(TestCase):
             is_superuser=True,
         )
         admin_login = self.client.post(
-            "/api/auth/login/",
+            "/api/auth/admin-login/",
             {"username": "admin@test.com", "password": "password123"},
             format="json",
         )
+        self.assertEqual(admin_login.status_code, 200)
         self.admin_client = APIClient()
         self.admin_client.credentials(HTTP_AUTHORIZATION=f"Token {admin_login.data['token']}")
 

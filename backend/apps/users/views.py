@@ -60,12 +60,21 @@ class RegisterView(APIView):
 
 
 class LoginView(APIView):
+    """Dedicated Organizer login endpoint (strictly ORGANIZER accounts only)."""
+
     permission_classes = [permissions.AllowAny]
 
     def post(self, request):
         serializer = LoginSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.validated_data["user"]
+        if user.is_superuser or user.role != User.Role.ORGANIZER:
+            detail = (
+                "Administrator accounts must sign in using the Admin Login page (/admin-login)."
+                if (user.is_superuser or user.role == User.Role.ADMIN)
+                else "Only approved Organizer accounts can sign in here."
+            )
+            return Response({"detail": detail}, status=status.HTTP_403_FORBIDDEN)
         token, _ = Token.objects.get_or_create(user=user)
         return Response(
             {"token": token.key, "user": UserSerializer(user, context={"request": request}).data}
@@ -83,7 +92,7 @@ class AdminLoginView(APIView):
         user = serializer.validated_data["user"]
         if not (user.is_superuser or user.role == User.Role.ADMIN):
             return Response(
-                {"detail": "Administrator privileges are required to access this portal."},
+                {"detail": "Only administrator accounts can sign in here."},
                 status=status.HTTP_403_FORBIDDEN,
             )
         token, _ = Token.objects.get_or_create(user=user)

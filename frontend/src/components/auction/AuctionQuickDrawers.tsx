@@ -28,6 +28,8 @@ import {
   Eye,
   Download,
   FileText,
+  Radio,
+  Check,
 } from "lucide-react";
 import { api, formatCurrency, resolveMediaUrl } from "../../services/api";
 import { AuctionState, Player, PlayerDisplaySettings, Team } from "../../types";
@@ -85,8 +87,8 @@ interface Props {
   state: AuctionState;
   players: Player[];
   isAuthorizedOperator: boolean;
-  selectedTeamIndex: number;
-  onSelectTeamIndex: (idx: number) => void;
+  selectedTeamIndex: number | null;
+  onSelectTeamIndex: (idx: number | null) => void;
   tournamentIncrement: number;
   exactBidInput: string;
   onExactBidChange: (v: string) => void;
@@ -181,11 +183,12 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
   downloadingPdf = "",
 }) => {
   const [customIncInput, setCustomIncInput] = useState<string>("");
+  const [copiedObsUrl, setCopiedObsUrl] = useState<boolean>(false);
   const sym = state.tournament.currency_symbol || "₹";
   const teams = state.teams || [];
   const currentPlayer = state.current_player;
   const highestBidder = state.highest_bidder;
-  const selectedTeam = teams[selectedTeamIndex] || null;
+  const selectedTeam = selectedTeamIndex !== null ? teams[selectedTeamIndex] || null : null;
   const isLive = state.session.status === "LIVE";
   const displaySettings: PlayerDisplaySettings = {
     ...DEFAULT_DISPLAY_SETTINGS,
@@ -1070,17 +1073,24 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                       type="button"
                       onClick={() =>
                         teams.length > 0 &&
-                        onSelectTeamIndex((selectedTeamIndex - 1 + teams.length) % teams.length)
+                        onSelectTeamIndex(
+                          selectedTeamIndex === null
+                            ? teams.length - 1
+                            : (selectedTeamIndex - 1 + teams.length) % teams.length
+                        )
                       }
                       className="p-2 rounded-lg bg-blue-950 border border-blue-400/30 hover:bg-blue-900"
                     >
                       <ChevronLeft className="w-4 h-4" />
                     </button>
                     <select
-                      value={selectedTeamIndex}
-                      onChange={(e) => onSelectTeamIndex(Number(e.target.value))}
+                      value={selectedTeamIndex === null ? "" : selectedTeamIndex}
+                      onChange={(e) =>
+                        onSelectTeamIndex(e.target.value === "" ? null : Number(e.target.value))
+                      }
                       className="flex-1 px-3 py-2 rounded-lg bg-[#09183a] border border-blue-400/30 text-xs font-bold text-white"
                     >
+                      <option value="">Select Team...</option>
                       {teams.map((t, idx) => (
                         <option key={t.team_id} value={idx}>
                           {t.short_name} — {t.team_name} ({formatCurrency(t.remaining_purse, sym)})
@@ -1090,7 +1100,10 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                     <button
                       type="button"
                       onClick={() =>
-                        teams.length > 0 && onSelectTeamIndex((selectedTeamIndex + 1) % teams.length)
+                        teams.length > 0 &&
+                        onSelectTeamIndex(
+                          selectedTeamIndex === null ? 0 : (selectedTeamIndex + 1) % teams.length
+                        )
                       }
                       className="p-2 rounded-lg bg-blue-950 border border-blue-400/30 hover:bg-blue-900"
                     >
@@ -1244,38 +1257,61 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                   </p>
                 </div>
 
-                {/* Group 6: PDF Downloads (Registered Players & Final Auction Results) */}
-                {onDownloadPdf && (
-                  <div className="rounded-2xl bg-[#12295c] border border-blue-400/25 p-4 space-y-2.5">
-                    <h3 className="text-xs font-bold uppercase tracking-[0.16em] text-amber-300">
-                      6. PDF Downloads & Reports
-                    </h3>
-                    <div className="grid grid-cols-1 gap-2">
-                      <button
-                        type="button"
-                        disabled={downloadingPdf === "players"}
-                        onClick={() => onDownloadPdf("players")}
-                        className="w-full px-3 py-2.5 rounded-xl bg-[#09183a] hover:bg-blue-900 border border-blue-400/35 text-blue-100 text-xs font-bold inline-flex items-center justify-center gap-2 disabled:opacity-50"
-                      >
-                        <FileText className="w-4 h-4 text-amber-300" />
-                        {downloadingPdf === "players"
-                          ? "Preparing Players PDF..."
-                          : "Download Registered Players PDF"}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={downloadingPdf === "results"}
-                        onClick={() => onDownloadPdf("results")}
-                        className="w-full px-3 py-2.5 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 border border-emerald-300/40 text-white text-xs font-bold inline-flex items-center justify-center gap-2 disabled:opacity-50"
-                      >
-                        <Download className="w-4 h-4" />
-                        {downloadingPdf === "results"
-                          ? "Preparing Results PDF..."
-                          : "Download Auction Results PDF"}
-                      </button>
-                    </div>
+                {/* Group 6: OBS Broadcast Overlay & PDF Reports */}
+                <div className="rounded-2xl bg-[#12295c] border border-blue-400/25 p-4 space-y-2.5">
+                  <h3 className="text-xs font-bold uppercase tracking-[0.16em] text-amber-300">
+                    6. OBS Broadcast Overlay & PDF Reports
+                  </h3>
+                  <div className="grid grid-cols-1 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const obsUrl = `${window.location.origin}/auction/${state.tournament.id}/live-overlay`;
+                        navigator.clipboard.writeText(obsUrl).catch(() => {});
+                        setCopiedObsUrl(true);
+                        window.setTimeout(() => setCopiedObsUrl(false), 2500);
+                      }}
+                      className="w-full px-3 py-2.5 rounded-xl bg-blue-600/90 hover:bg-blue-500 border border-amber-300/50 text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition"
+                      title="Copy transparent 1920×1080 OBS Studio Browser Source URL"
+                    >
+                      {copiedObsUrl ? (
+                        <>
+                          <Check className="w-4 h-4 text-emerald-300" /> Copied OBS Overlay URL!
+                        </>
+                      ) : (
+                        <>
+                          <Radio className="w-4 h-4 text-amber-300" /> Copy OBS Live Overlay URL
+                        </>
+                      )}
+                    </button>
+                    {onDownloadPdf && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={downloadingPdf === "players"}
+                          onClick={() => onDownloadPdf("players")}
+                          className="w-full px-3 py-2.5 rounded-xl bg-[#09183a] hover:bg-blue-900 border border-blue-400/35 text-blue-100 text-xs font-bold inline-flex items-center justify-center gap-2 disabled:opacity-50"
+                        >
+                          <FileText className="w-4 h-4 text-amber-300" />
+                          {downloadingPdf === "players"
+                            ? "Preparing Players PDF..."
+                            : "Download Registered Players PDF"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={downloadingPdf === "results"}
+                          onClick={() => onDownloadPdf("results")}
+                          className="w-full px-3 py-2.5 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 border border-emerald-300/40 text-white text-xs font-bold inline-flex items-center justify-center gap-2 disabled:opacity-50"
+                        >
+                          <Download className="w-4 h-4" />
+                          {downloadingPdf === "results"
+                            ? "Preparing Results PDF..."
+                            : "Download Auction Results PDF"}
+                        </button>
+                      </>
+                    )}
                   </div>
-                )}
+                </div>
 
                 {/* Compact Keyboard Shortcuts Reference */}
                 <div className="rounded-xl bg-[#09183a] border border-blue-400/20 p-3 text-[11px] text-blue-200/80 space-y-1.5">

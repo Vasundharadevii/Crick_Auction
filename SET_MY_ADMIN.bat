@@ -1,15 +1,20 @@
 @echo off
-title CricBid - Set Your Website Admin Login
+title CricBid - Change Website Admin Email & Password
 echo ============================================================
-echo   Set Your Personal CricBid Website Super-Admin Account
+echo   Change Your CricBid Website Admin Email ^& Password
 echo ============================================================
 echo.
-set /p ADMIN_NAME="Enter Your Name (e.g. Rahul): "
-set /p ADMIN_EMAIL="Enter Your Admin Email: "
-set /p ADMIN_PASS="Enter Your Admin Password: "
+echo   Enter your new Admin email and password below.
+echo   (Password input is hidden for security and saved hashed.)
 echo.
 cd /d "%~dp0backend"
-".venv\Scripts\python.exe" manage.py set_admin --name "%ADMIN_NAME%" --email "%ADMIN_EMAIL%" --password "%ADMIN_PASS%" --remove-demo-admin
+".venv\Scripts\python.exe" manage.py set_admin --remove-demo-admin
+if errorlevel 1 (
+    echo.
+    echo Update did not complete. Please check the message above and try again.
+    pause
+    exit /b 1
+)
 echo.
-echo Done! You can now log in at http://127.0.0.1:8000/login using your email and password.
+echo Done! Sign in at http://127.0.0.1:8000/admin-login using your new Admin email and password.
 pause

@@ -380,3 +380,141 @@ class MaxBidAndAuctionEngineTests(TestCase):
         self.assertEqual(results_pdf.status_code, 200)
         self.assertEqual(results_pdf["Content-Type"], "application/pdf")
         self.assertTrue(results_pdf.content.startswith(b"%PDF"))
+
+    def test_strict_login_separation_and_set_admin_command(self):
+        import io
+        from django.contrib.auth import get_user_model
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+        from rest_framework.authtoken.models import Token
+        from rest_framework.test import APIClient
+
+        User = get_user_model()
+        admin_user = User.objects.create_superuser(
+            username="primary_admin",
+            email="old.admin@test.local",
+            password="oldpassword123",
+            role=User.Role.ADMIN,
+        )
+        org_user = User.objects.create_user(
+            username="approved_org",
+            email="org.only@test.local",
+            password="orgpassword123",
+            role=User.Role.ORGANIZER,
+            approval_status=User.ApprovalStatus.APPROVED,
+        )
+        op_user = User.objects.create_user(
+            username="op_only",
+            email="op.only@test.local",
+            password="oppassword123",
+            role=User.Role.OPERATOR,
+        )
+        client = APIClient()
+
+        # 1. Admin CANNOT log in via Organizer /api/auth/login/
+        admin_on_org = client.post(
+            "/api/auth/login/",
+            {"username": "old.admin@test.local", "password": "oldpassword123"},
+            format="json",
+        )
+        self.assertEqual(admin_on_org.status_code, 403)
+
+        # 2. Organizer CANNOT log in via Admin /api/auth/admin-login/
+        org_on_admin = client.post(
+            "/api/auth/admin-login/",
+            {"username": "org.only@test.local", "password": "orgpassword123"},
+            format="json",
+        )
+        self.assertEqual(org_on_admin.status_code, 403)
+
+        # 3. Operator CANNOT log in via either Organizer or Admin endpoints
+        self.assertEqual(
+            client.post(
+                "/api/auth/login/",
+                {"username": "op.only@test.local", "password": "oppassword123"},
+                format="json",
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            client.post(
+                "/api/auth/admin-login/",
+                {"username": "op.only@test.local", "password": "oppassword123"},
+                format="json",
+            ).status_code,
+            403,
+        )
+
+        # 4. Admin logs in via /api/auth/admin-login/ and gets token
+        ok_admin = client.post(
+            "/api/auth/admin-login/",
+            {"username": "old.admin@test.local", "password": "oldpassword123"},
+            format="json",
+        )
+        self.assertEqual(ok_admin.status_code, 200)
+        old_token = ok_admin.data["token"]
+
+        # 5. Organizer logs in via /api/auth/login/ and is blocked from admin-only endpoints
+        ok_org = client.post(
+            "/api/auth/login/",
+            {"username": "org.only@test.local", "password": "orgpassword123"},
+            format="json",
+        )
+        self.assertEqual(ok_org.status_code, 200)
+        org_token = ok_org.data["token"]
+
+        org_client = APIClient()
+        org_client.credentials(HTTP_AUTHORIZATION=f"Token {org_token}")
+        self.assertEqual(
+            org_client.post(f"/api/auth/users/{org_user.id}/approve-organizer/").status_code, 403
+        )
+        self.assertEqual(
+            org_client.post(f"/api/tournaments/{self.tournament.id}/approve-tournament/").status_code,
+            403,
+        )
+
+        # 6. set_admin updates existing Admin in-place (no duplicate, hashed password, token revoked)
+        out = io.StringIO()
+        new_secret = "NewAdminPass#99"
+        call_command(
+            "set_admin",
+            email="new.admin@test.local",
+            password=new_secret,
+            stdout=out,
+        )
+        output_text = out.getvalue()
+        self.assertNotIn(new_secret, output_text)
+        self.assertEqual(User.objects.filter(role=User.Role.ADMIN).count(), 1)
+        admin_user.refresh_from_db()
+        self.assertEqual(admin_user.email, "new.admin@test.local")
+        self.assertTrue(admin_user.is_superuser)
+        self.assertTrue(admin_user.is_staff)
+        self.assertTrue(admin_user.check_password(new_secret))
+        self.assertNotEqual(admin_user.password, new_secret)
+        self.assertFalse(Token.objects.filter(key=old_token).exists())
+
+        # Old credentials fail; new credentials succeed on /api/auth/admin-login/
+        self.assertEqual(
+            client.post(
+                "/api/auth/admin-login/",
+                {"username": "old.admin@test.local", "password": "oldpassword123"},
+                format="json",
+            ).status_code,
+            400,
+        )
+        self.assertEqual(
+            client.post(
+                "/api/auth/admin-login/",
+                {"username": "new.admin@test.local", "password": new_secret},
+                format="json",
+            ).status_code,
+            200,
+        )
+
+        # Cannot assign an existing organizer's email to Admin
+        with self.assertRaises(CommandError):
+            call_command(
+                "set_admin",
+                email="org.only@test.local",
+                password="anotherpassword123",
+            )

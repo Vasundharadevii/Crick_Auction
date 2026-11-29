@@ -38,11 +38,10 @@ class AuctionConsumer(AsyncWebsocketConsumer):
             await self.send(text_data=json.dumps({"type": "auction_state", "state": state}))
         elif msg_type == "select_team":
             team_id = payload.get("team_id")
-            if team_id is not None:
-                await self.channel_layer.group_send(
-                    self.group_name,
-                    {"type": "selected_team_update", "team_id": team_id},
-                )
+            await self.channel_layer.group_send(
+                self.group_name,
+                {"type": "selected_team_update", "team_id": team_id},
+            )
 
     async def auction_state_update(self, event):
         await self.send(

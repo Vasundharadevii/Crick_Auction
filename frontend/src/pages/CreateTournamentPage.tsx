@@ -1,13 +1,25 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Trophy, Upload, Star } from "lucide-react";
 import { api, extractErrorMessage } from "../services/api";
+import { useAuth } from "../hooks/useAuth";
 import { MainLayout } from "../layouts/MainLayout";
 
 const RequiredStar = () => <span className="text-red-600 font-bold ml-0.5">*</span>;
 
 export const CreateTournamentPage: React.FC = () => {
+  const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!authLoading && !user) {
+      navigate("/login", { replace: true });
+      return;
+    }
+    if (!authLoading && user?.role === "ADMIN") {
+      navigate("/admin-portal", { replace: true });
+    }
+  }, [authLoading, user, navigate]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [logoFile, setLogoFile] = useState<File | null>(null);

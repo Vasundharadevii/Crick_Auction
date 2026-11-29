@@ -219,6 +219,11 @@ export const TournamentManagePage: React.FC = () => {
       label: "Public Live Auction Link (Viewer Only)",
       path: `/auction/${tournament.id}/display?view=public`,
     },
+    {
+      key: "obs_overlay",
+      label: "OBS Studio Live Broadcast Overlay (1920×1080 YouTube Live)",
+      path: `/auction/${tournament.id}/live-overlay`,
+    },
   ];
 
   const tabs: Array<{ key: TabKey; label: string; icon: any }> = [

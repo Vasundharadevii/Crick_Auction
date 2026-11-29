@@ -8,11 +8,13 @@ import { PlayerRegisterPage } from "./pages/PlayerRegisterPage";
 import { RegistrationStatusPage } from "./pages/RegistrationStatusPage";
 import { TeamProfilePage } from "./pages/TeamProfilePage";
 import { LoginPage } from "./pages/LoginPage";
+import { AdminLoginPage } from "./pages/AdminLoginPage";
 import { AdminPortalPage } from "./pages/AdminPortalPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { CreateTournamentPage } from "./pages/CreateTournamentPage";
 import { TournamentManagePage } from "./pages/TournamentManagePage";
 import { LiveAuctionPage } from "./pages/LiveAuctionPage";
+import { LiveOverlayPage } from "./pages/LiveOverlayPage";
 
 declare const __APP_VERSION__: string | undefined;
 
@@ -73,9 +75,9 @@ export const App: React.FC = () => {
           <Route path="/teams/:teamId" element={<TeamProfilePage />} />
           <Route path="/login" element={<LoginPage />} />
 
-          {/* Separate Platform Administrator Portal */}
+          {/* Separate Platform Administrator Login & Portal */}
+          <Route path="/admin-login" element={<AdminLoginPage />} />
           <Route path="/admin-portal" element={<AdminPortalPage />} />
-          <Route path="/admin-login" element={<AdminPortalPage />} />
 
           {/* Organizer Dashboard Routes */}
           <Route path="/dashboard" element={<DashboardPage />} />
@@ -86,6 +88,9 @@ export const App: React.FC = () => {
           <Route path="/auction/:tournamentId" element={<LiveAuctionPage />} />
           <Route path="/auction/:tournamentId/operator" element={<LiveAuctionPage />} />
           <Route path="/auction/:tournamentId/display" element={<LiveAuctionPage />} />
+
+          {/* Transparent OBS Studio / YouTube Live Broadcast Overlay (Display Only) */}
+          <Route path="/auction/:tournamentId/live-overlay" element={<LiveOverlayPage />} />
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

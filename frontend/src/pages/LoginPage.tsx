@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Trophy, LogIn, UserPlus, Clock, Building2 } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
@@ -7,10 +7,17 @@ import { MainLayout } from "../layouts/MainLayout";
 import { PasswordInput } from "../components/PasswordInput";
 
 export const LoginPage: React.FC = () => {
-  const { login, register } = useAuth();
+  const { user, loading: authLoading, login, register } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const nextPath = searchParams.get("next");
+  const safeNextPath =
+    nextPath &&
+    nextPath.startsWith("/") &&
+    !nextPath.startsWith("/admin-portal") &&
+    !nextPath.startsWith("/admin-login")
+      ? nextPath
+      : null;
 
   const [mode, setMode] = useState<"login" | "register">("login");
   const [organizationName, setOrganizationName] = useState("");
@@ -22,6 +29,12 @@ export const LoginPage: React.FC = () => {
   const [pendingMessage, setPendingMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  useEffect(() => {
+    if (!authLoading && user?.role === "ORGANIZER") {
+      navigate(safeNextPath || "/dashboard", { replace: true });
+    }
+  }, [authLoading, user, safeNextPath, navigate]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
@@ -29,14 +42,8 @@ export const LoginPage: React.FC = () => {
     setSubmitting(true);
     try {
       if (mode === "login") {
-        const loggedIn = await login(username, password);
-        if (nextPath && nextPath.startsWith("/")) {
-          navigate(nextPath);
-        } else if (loggedIn.role === "ADMIN") {
-          navigate("/admin-portal");
-        } else {
-          navigate("/dashboard");
-        }
+        await login(username.trim(), password);
+        navigate(safeNextPath || "/dashboard", { replace: true });
       } else {
         if (!organizationName.trim()) {
           setError("Organization name is required.");
