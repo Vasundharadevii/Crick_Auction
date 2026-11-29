@@ -1,3 +1,5 @@
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.validators import validate_email
 from django.utils.text import slugify
 from rest_framework import permissions, status, viewsets
 from rest_framework.authtoken.models import Token
@@ -123,6 +125,86 @@ class MeView(APIView):
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(serializer.data)
+
+
+class UpdateAdminCredentialsView(APIView):
+    """Allows the authenticated Platform Admin to update their own Admin email and/or password."""
+
+    permission_classes = [IsPlatformAdmin]
+
+    def post(self, request):
+        user = request.user
+        current_password = request.data.get("current_password") or ""
+        new_email_raw = (request.data.get("new_email") or "").strip().lower()
+        new_password = request.data.get("new_password") or ""
+        confirm_password = request.data.get("confirm_password") or ""
+
+        if not current_password:
+            return Response(
+                {"detail": "Please enter your current password to verify this change."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not user.check_password(current_password):
+            return Response(
+                {"detail": "Current password is incorrect."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        email_changed = bool(new_email_raw and new_email_raw != (user.email or "").lower())
+        password_changed = bool(new_password)
+
+        if not email_changed and not password_changed:
+            return Response(
+                {"detail": "Please enter a new email address or a new password to update."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        update_fields = []
+
+        if email_changed:
+            try:
+                validate_email(new_email_raw)
+            except DjangoValidationError:
+                return Response(
+                    {"detail": "Please enter a valid email address."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if User.objects.filter(email__iexact=new_email_raw).exclude(pk=user.pk).exists():
+                return Response(
+                    {"detail": "This email address is already registered to another account."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            user.email = new_email_raw
+            update_fields.append("email")
+
+        if password_changed:
+            if len(new_password) < 6:
+                return Response(
+                    {"detail": "New password must be at least 6 characters long."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if confirm_password and new_password != confirm_password:
+                return Response(
+                    {"detail": "New password and confirmation password do not match."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            user.set_password(new_password)
+            update_fields.append("password")
+
+        user.save(update_fields=update_fields)
+
+        # Rotate auth token so old sessions are invalidated while keeping this admin signed in
+        Token.objects.filter(user=user).delete()
+        new_token = Token.objects.create(user=user)
+
+        return Response(
+            {
+                "detail": "Admin email and password updated successfully. Use your new credentials on future sign-ins.",
+                "token": new_token.key,
+                "user": UserSerializer(user, context={"request": request}).data,
+            },
+            status=status.HTTP_200_OK,
+        )
 
 
 class UserViewSet(viewsets.ModelViewSet):

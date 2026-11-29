@@ -9,6 +9,10 @@ import {
   Settings,
   Gavel,
   RefreshCw,
+  KeyRound,
+  Eye,
+  EyeOff,
+  Save,
 } from "lucide-react";
 import { api, extractErrorMessage, formatCurrency } from "../services/api";
 import { useAuth } from "../hooks/useAuth";
@@ -26,13 +30,31 @@ interface AdminOverview {
 }
 
 export const AdminPortalPage: React.FC = () => {
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, updateSession } = useAuth();
   const navigate = useNavigate();
 
   const [data, setData] = useState<AdminOverview | null>(null);
   const [loading, setLoading] = useState(false);
   const [actionBusy, setActionBusy] = useState<string>("");
   const [notice, setNotice] = useState("");
+
+  // Admin Credential Update (Email & Password)
+  const [showCredsCard, setShowCredsCard] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showCurrentPwd, setShowCurrentPwd] = useState(false);
+  const [showNewPwd, setShowNewPwd] = useState(false);
+  const [credSaving, setCredSaving] = useState(false);
+  const [credError, setCredError] = useState("");
+  const [credSuccess, setCredSuccess] = useState("");
+
+  useEffect(() => {
+    if (user?.email) {
+      setNewEmail(user.email);
+    }
+  }, [user?.email]);
 
   const isAdmin = Boolean(user && user.role === "ADMIN");
 
@@ -94,6 +116,49 @@ export const AdminPortalPage: React.FC = () => {
     }
   };
 
+  const handleUpdateCredentials = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCredError("");
+    setCredSuccess("");
+
+    if (!currentPassword) {
+      setCredError("Please enter your current password to confirm this change.");
+      return;
+    }
+    if (newPassword && newPassword.length < 6) {
+      setCredError("New password must be at least 6 characters long.");
+      return;
+    }
+    if (newPassword && newPassword !== confirmPassword) {
+      setCredError("New password and confirmation password do not match.");
+      return;
+    }
+
+    setCredSaving(true);
+    try {
+      const res = await api.post<{ detail: string; token: string; user: User }>(
+        "/auth/admin-credentials/",
+        {
+          current_password: currentPassword,
+          new_email: newEmail.trim(),
+          new_password: newPassword,
+          confirm_password: confirmPassword,
+        }
+      );
+      if (res.data.token && res.data.user) {
+        updateSession(res.data.token, res.data.user);
+      }
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setCredSuccess(res.data.detail || "Admin email and password updated successfully!");
+    } catch (err: any) {
+      setCredError(extractErrorMessage(err, "Could not update admin credentials."));
+    } finally {
+      setCredSaving(false);
+    }
+  };
+
   if (authLoading || !isAdmin) {
     return (
       <MainLayout>
@@ -119,15 +184,151 @@ export const AdminPortalPage: React.FC = () => {
               Approve or reject organizer accounts and tournament requests before they go live.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={loadOverview}
-            disabled={loading}
-            className="px-4 py-2.5 rounded-xl btn-secondary text-sm inline-flex items-center gap-2"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} /> Refresh
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setShowCredsCard((v) => !v);
+                setCredError("");
+                setCredSuccess("");
+              }}
+              className="px-4 py-2.5 rounded-xl surface-gold hover:bg-amber-100 text-amber-900 font-semibold text-sm inline-flex items-center gap-2"
+            >
+              <KeyRound className="w-4 h-4" /> Change Email & Password
+            </button>
+            <button
+              type="button"
+              onClick={loadOverview}
+              disabled={loading}
+              className="px-4 py-2.5 rounded-xl btn-secondary text-sm inline-flex items-center gap-2"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} /> Refresh
+            </button>
+          </div>
         </div>
+
+        {showCredsCard && (
+          <section className="surface-card rounded-2xl p-6 space-y-4 border border-amber-300/80">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-amber-100 border border-amber-300 flex items-center justify-center">
+                  <KeyRound className="w-5 h-5 text-amber-800" />
+                </div>
+                <div>
+                  <h2 className="font-display text-xl font-bold text-[#0f2147]">
+                    Change Admin Email & Password
+                  </h2>
+                  <p className="text-xs text-[#4a5d80]">
+                    Signed in as <strong>{user?.email || user?.username}</strong>. Updates take effect immediately on this database.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCredsCard(false)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {credError && (
+              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700 font-medium">
+                {credError}
+              </div>
+            )}
+            {credSuccess && (
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-800 font-semibold">
+                {credSuccess}
+              </div>
+            )}
+
+            <form onSubmit={handleUpdateCredentials} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="field-label">Current Admin Password *</label>
+                <div className="relative">
+                  <input
+                    type={showCurrentPwd ? "text" : "password"}
+                    required
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="Enter current password"
+                    className="field-input pr-11"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowCurrentPwd((v) => !v)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800"
+                  >
+                    {showCurrentPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="field-label">New Admin Email *</label>
+                <input
+                  type="email"
+                  required
+                  value={newEmail}
+                  onChange={(e) => setNewEmail(e.target.value)}
+                  placeholder="your-new-admin@email.com"
+                  className="field-input"
+                />
+              </div>
+
+              <div>
+                <label className="field-label">New Password (leave blank to keep current)</label>
+                <div className="relative">
+                  <input
+                    type={showNewPwd ? "text" : "password"}
+                    minLength={6}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Min 6 characters"
+                    className="field-input pr-11"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPwd((v) => !v)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800"
+                  >
+                    {showNewPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="field-label">Confirm New Password</label>
+                <input
+                  type={showNewPwd ? "text" : "password"}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Re-enter new password"
+                  className="field-input"
+                />
+              </div>
+
+              <div className="md:col-span-2 flex items-center justify-end gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowCredsCard(false)}
+                  className="px-4 py-2.5 rounded-xl btn-secondary text-sm"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={credSaving}
+                  className="px-5 py-2.5 rounded-xl btn-primary text-sm inline-flex items-center gap-2 disabled:opacity-50"
+                >
+                  <Save className="w-4 h-4" />
+                  {credSaving ? "Updating..." : "Save New Email & Password"}
+                </button>
+              </div>
+            </form>
+          </section>
+        )}
 
         {notice && (
           <div className="p-3.5 rounded-xl surface-blue text-sm font-semibold text-[#0f2147]">

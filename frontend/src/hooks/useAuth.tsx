@@ -16,6 +16,7 @@ interface AuthContextValue {
   adminLogin: (username: string, password: string) => Promise<User>;
   register: (payload: Record<string, string>) => Promise<RegisterResult>;
   logout: () => Promise<void>;
+  updateSession: (newToken: string, updatedUser: User) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -136,8 +137,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(null);
   };
 
+  const updateSession = (newToken: string, updatedUser: User) => {
+    localStorage.setItem("cricbid_token", newToken);
+    localStorage.setItem("cricbid_user", JSON.stringify(updatedUser));
+    setToken(newToken);
+    setUser(updatedUser);
+  };
+
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, adminLogin, register, logout }}>
+    <AuthContext.Provider
+      value={{ user, token, loading, login, adminLogin, register, logout, updateSession }}
+    >
       {children}
     </AuthContext.Provider>
   );

@@ -518,3 +518,56 @@ class MaxBidAndAuctionEngineTests(TestCase):
                 email="org.only@test.local",
                 password="anotherpassword123",
             )
+
+        # In-app admin credential update endpoint (/api/auth/admin-credentials/)
+        admin_login_resp = client.post(
+            "/api/auth/admin-login/",
+            {"username": "new.admin@test.local", "password": new_secret},
+            format="json",
+        )
+        self.assertEqual(admin_login_resp.status_code, 200)
+        client.credentials(HTTP_AUTHORIZATION=f"Token {admin_login_resp.data['token']}")
+
+        # Wrong current password rejected
+        bad_pwd = client.post(
+            "/api/auth/admin-credentials/",
+            {
+                "current_password": "wrongpassword",
+                "new_email": "final.admin@test.local",
+                "new_password": "FinalStrongPassword!2026",
+                "confirm_password": "FinalStrongPassword!2026",
+            },
+            format="json",
+        )
+        self.assertEqual(bad_pwd.status_code, 400)
+
+        # Valid update rotates token and updates email + password
+        ok_update = client.post(
+            "/api/auth/admin-credentials/",
+            {
+                "current_password": new_secret,
+                "new_email": "final.admin@test.local",
+                "new_password": "FinalStrongPassword!2026",
+                "confirm_password": "FinalStrongPassword!2026",
+            },
+            format="json",
+        )
+        self.assertEqual(ok_update.status_code, 200)
+        self.assertNotEqual(ok_update.data["token"], admin_login_resp.data["token"])
+        self.assertEqual(ok_update.data["user"]["email"], "final.admin@test.local")
+
+        # Non-admin organizer blocked with 403 (clear rotated admin token first)
+        client.credentials()
+        org_login = client.post(
+            "/api/auth/login/",
+            {"username": "org.only@test.local", "password": "orgpassword123"},
+            format="json",
+        )
+        self.assertEqual(org_login.status_code, 200)
+        client.credentials(HTTP_AUTHORIZATION=f"Token {org_login.data['token']}")
+        forbidden = client.post(
+            "/api/auth/admin-credentials/",
+            {"current_password": "orgpassword123", "new_email": "hack@test.local"},
+            format="json",
+        )
+        self.assertEqual(forbidden.status_code, 403)
