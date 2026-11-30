@@ -435,7 +435,13 @@ export const LiveOverlayPage: React.FC = () => {
                           <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#f4ca44]">
                             {item.label}
                           </span>
-                          <span className="font-display text-[16px] font-bold text-white whitespace-nowrap">
+                          <span
+                            className={`font-display whitespace-nowrap ${
+                              item.label === "ROLE"
+                                ? "text-[22px] font-black uppercase tracking-[0.06em] text-[#f4ca44]"
+                                : "text-[16px] font-bold text-white"
+                            }`}
+                          >
                             {item.value}
                           </span>
                         </div>

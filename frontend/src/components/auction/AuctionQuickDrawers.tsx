@@ -212,20 +212,6 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
   const [categoryTab, setCategoryTab] = useState<"ALL" | "STAR" | "GOLD" | "SILVER">("ALL");
   const [statusFilter, setStatusFilter] = useState<"" | "AVAILABLE" | "SOLD" | "UNSOLD">("");
 
-  const handleDownloadPlayerPdf = async (playerId: number, playerName: string, serial: string) => {
-    const key = `player-${playerId}`;
-    if (downloadingEntityKey) return;
-    setDownloadingEntityKey(key);
-    try {
-      const safe = playerName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-      await downloadApiFile(`/players/${playerId}/pdf/`, `player-${serial}-${safe || playerId}.pdf`);
-    } catch (err: any) {
-      alert(extractErrorMessage(err, "Could not download player PDF."));
-    } finally {
-      setDownloadingEntityKey("");
-    }
-  };
-
   const handleDownloadTeamPdf = async (teamId: number, shortName: string) => {
     const key = `team-${teamId}`;
     if (downloadingEntityKey) return;
@@ -604,24 +590,13 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                                     </div>
                                   </div>
                                 </div>
-                                <div className="text-right shrink-0 flex flex-col items-end gap-1.5">
-                                  <div>
-                                    <div className="text-[10px] uppercase text-amber-300 font-semibold">
-                                      {p.is_pre_purchased ? "Pre-Purchased" : "Sold"}
-                                    </div>
-                                    <div className="font-display text-sm font-extrabold text-white">
-                                      {formatCurrency(p.sold_price, sym)}
-                                    </div>
+                                <div className="text-right shrink-0">
+                                  <div className="text-[10px] uppercase text-amber-300 font-semibold">
+                                    {p.is_pre_purchased ? "Pre-Purchased" : "Sold"}
                                   </div>
-                                  <button
-                                    type="button"
-                                    disabled={downloadingEntityKey === `player-${p.id}`}
-                                    onClick={() => handleDownloadPlayerPdf(p.id, p.full_name, serial)}
-                                    title="Download Player Details PDF with Photo"
-                                    className="px-2 py-1 rounded-md bg-[#09183a] hover:bg-blue-800 border border-blue-400/30 text-[10px] font-bold text-blue-100 inline-flex items-center gap-1 transition disabled:opacity-50"
-                                  >
-                                    <Download className="w-3 h-3 text-amber-300" /> PDF
-                                  </button>
+                                  <div className="font-display text-sm font-extrabold text-white">
+                                    {formatCurrency(p.sold_price, sym)}
+                                  </div>
                                 </div>
                               </div>
                             );
@@ -991,57 +966,44 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                               )}
                             </div>
 
-                            <div className="shrink-0 flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                disabled={downloadingEntityKey === `player-${p.id}`}
-                                onClick={() => handleDownloadPlayerPdf(p.id, p.full_name, serial)}
-                                title="Download Player Details PDF with Large Photo"
-                                className="px-2 py-1 rounded-lg bg-[#09183a] hover:bg-blue-700 border border-blue-300/35 text-blue-100 text-[11px] font-bold inline-flex items-center gap-1 transition disabled:opacity-50"
-                              >
-                                <Download className="w-3 h-3 text-amber-300" />
-                                {downloadingEntityKey === `player-${p.id}` ? "..." : "PDF"}
-                              </button>
-
-                              {isAuthorizedOperator && (
-                                <>
-                                  {p.auction_status === "SOLD" || isCurrent ? null : p.auction_status ===
-                                    "UNSOLD" ? (
-                                    <button
-                                      type="button"
-                                      disabled={busy}
-                                      onClick={() => {
-                                        onRunAction(
-                                          "reauction",
-                                          { player_id: p.id, auto_load: !currentPlayer },
-                                          `${p.full_name} restored for re-auction`
-                                        );
-                                        if (!currentPlayer) onClose();
-                                      }}
-                                      className="px-2 py-1 rounded-lg bg-amber-400/20 border border-amber-400/50 hover:bg-amber-400/30 text-amber-200 text-[11px] font-bold inline-flex items-center gap-1"
-                                    >
-                                      <RotateCcw className="w-3 h-3" /> Re-Auction
-                                    </button>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      disabled={busy}
-                                      onClick={() => {
-                                        onRunAction(
-                                          "select-player",
-                                          { player_id: p.id },
-                                          `${p.full_name} brought on stage`
-                                        );
-                                        onClose();
-                                      }}
-                                      className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold inline-flex items-center gap-1"
-                                    >
-                                      <Play className="w-3 h-3" /> Present
-                                    </button>
-                                  )}
-                                </>
-                              )}
-                            </div>
+                            {isAuthorizedOperator && (
+                              <div className="shrink-0 flex items-center gap-1.5">
+                                {p.auction_status === "SOLD" || isCurrent ? null : p.auction_status ===
+                                  "UNSOLD" ? (
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => {
+                                      onRunAction(
+                                        "reauction",
+                                        { player_id: p.id, auto_load: !currentPlayer },
+                                        `${p.full_name} restored for re-auction`
+                                      );
+                                      if (!currentPlayer) onClose();
+                                    }}
+                                    className="px-2 py-1 rounded-lg bg-amber-400/20 border border-amber-400/50 hover:bg-amber-400/30 text-amber-200 text-[11px] font-bold inline-flex items-center gap-1"
+                                  >
+                                    <RotateCcw className="w-3 h-3" /> Re-Auction
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => {
+                                      onRunAction(
+                                        "select-player",
+                                        { player_id: p.id },
+                                        `${p.full_name} brought on stage`
+                                      );
+                                      onClose();
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold inline-flex items-center gap-1"
+                                  >
+                                    <Play className="w-3 h-3" /> Present
+                                  </button>
+                                )}
+                              </div>
+                            )}
                           </div>
                         </div>
                       );

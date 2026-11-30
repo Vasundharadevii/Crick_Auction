@@ -759,24 +759,6 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
                         <div className="inline-flex items-center gap-1.5 flex-wrap justify-end">
                           <button
                             type="button"
-                            onClick={() =>
-                              downloadApiFile(
-                                `/players/${p.id}/pdf/`,
-                                `player-${serial}-${p.full_name
-                                  .toLowerCase()
-                                  .replace(/[^a-z0-9]+/g, "-")
-                                  .replace(/^-|-$/g, "")}.pdf`
-                              ).catch((err) =>
-                                alert(extractErrorMessage(err, "Failed to download Player PDF."))
-                              )
-                            }
-                            title="Download Individual Player Details PDF (with large photo)"
-                            className="px-2.5 py-1.5 rounded-lg surface-gold hover:bg-amber-100 text-amber-900 text-xs font-semibold inline-flex items-center gap-1"
-                          >
-                            <Download className="w-3.5 h-3.5" /> PDF
-                          </button>
-                          <button
-                            type="button"
                             onClick={() => openEditForm(p)}
                             title="Edit Player & Assign Category"
                             className="px-2.5 py-1.5 rounded-lg btn-secondary text-xs inline-flex items-center gap-1"

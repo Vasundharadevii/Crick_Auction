@@ -150,13 +150,12 @@ export const TeamProfilePage: React.FC = () => {
                   <th className="px-4 py-3.5">Acquisition</th>
                   <th className="px-4 py-3.5">Base Price</th>
                   <th className="px-4 py-3.5 text-right">Purchase Price</th>
-                  <th className="px-4 py-3.5 text-right">Details</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
                 {!team.squad || team.squad.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
+                    <td colSpan={5} className="px-4 py-10 text-center text-slate-500">
                       No players purchased by this team yet.
                     </td>
                   </tr>
@@ -204,22 +203,6 @@ export const TeamProfilePage: React.FC = () => {
                         </td>
                         <td className="px-4 py-3 text-right font-display font-bold text-slate-900">
                           {formatCurrency(p.sold_price, sym)}
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              downloadApiFile(
-                                `/players/${p.id}/pdf/`,
-                                `player-${serial}.pdf`
-                              ).catch((err) =>
-                                alert(extractErrorMessage(err, "Failed to download Player PDF."))
-                              )
-                            }
-                            className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-blue-800 inline-flex items-center gap-1"
-                          >
-                            <Download className="w-3.5 h-3.5" /> PDF
-                          </button>
                         </td>
                       </tr>
                     );
