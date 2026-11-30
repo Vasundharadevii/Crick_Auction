@@ -721,3 +721,88 @@ class MaxBidAndAuctionEngineTests(TestCase):
         self.assertEqual(self.players[0].auction_status, Player.AuctionStatus.SOLD)
         self.assertEqual(self.players[0].sold_to_team_id, self.team_b.id)
         self.assertTrue(redo_state["session"]["last_action_payload"]["is_rtm"])
+
+    def test_photo_exports_zip_excel_pdf_and_payments_photo(self):
+        import io
+        import zipfile
+        from PIL import Image as PILImage
+        from openpyxl import load_workbook
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from rest_framework.test import APIClient
+        from apps.payments.models import Payment
+        from apps.payments.serializers import PaymentSerializer
+
+        # Generate a real 3:4 portrait JPEG and attach to Player 0
+        img_buf = io.BytesIO()
+        PILImage.new("RGB", (300, 400), color=(30, 90, 210)).save(img_buf, format="JPEG")
+        img_bytes = img_buf.getvalue()
+
+        p0 = self.players[0]
+        p0.photo.save("test_export_player_001.jpg", SimpleUploadedFile("test_export_player_001.jpg", img_bytes, content_type="image/jpeg"), save=True)
+
+        try:
+            # Create a payment record for Player 0 and verify PaymentSerializer exposes player_photo
+            pay = Payment.objects.create(
+                tournament=self.tournament,
+                player=p0,
+                amount=Decimal("500.00"),
+                payment_method=Payment.Method.UPI,
+                status=Payment.Status.PAID,
+                transaction_id="TXN-PHOTO-001",
+            )
+            pay_data = PaymentSerializer(pay).data
+            self.assertTrue(pay_data.get("player_photo"))
+            self.assertEqual(pay_data.get("player_role"), p0.get_role_display())
+
+            # Sell Player 0 to Team A so all team/sold reports include the player & photo
+            engine.start_auction(self.tournament.id)
+            engine.select_player(self.tournament.id, p0.id)
+            engine.place_bid(self.tournament.id, self.team_a.id, custom_amount=Decimal("25000.00"))
+            engine.mark_sold(self.tournament.id)
+
+            client = APIClient()
+
+            # 1. Report JSON includes player photo URL
+            rep_json = client.get(f"/api/tournaments/{self.tournament.id}/report/")
+            self.assertEqual(rep_json.status_code, 200)
+            team_a_rep = next(t for t in rep_json.data["team_reports"] if t["team_id"] == self.team_a.id)
+            self.assertTrue(team_a_rep["players"][0].get("photo"))
+
+            # 2. All PDFs (Registered Players, All Teams, Individual Team, Auction Results) return valid PDF
+            for url in [
+                f"/api/tournaments/{self.tournament.id}/players/pdf/",
+                f"/api/tournaments/{self.tournament.id}/teams/pdf/",
+                f"/api/teams/{self.team_a.id}/pdf/",
+                f"/api/tournaments/{self.tournament.id}/report/pdf/",
+            ]:
+                resp = client.get(url)
+                self.assertEqual(resp.status_code, 200, f"Failed PDF endpoint: {url}")
+                self.assertEqual(resp["Content-Type"], "application/pdf")
+                self.assertTrue(resp.content.startswith(b"%PDF"))
+
+            # 3. Excel (.xlsx) embeds real PIL image(s) on Sold Players & All Players sheets
+            xlsx_resp = client.get(f"/api/tournaments/{self.tournament.id}/report/excel/")
+            self.assertEqual(xlsx_resp.status_code, 200)
+            wb = load_workbook(io.BytesIO(xlsx_resp.content))
+            self.assertGreaterEqual(len(wb["Sold Players"]._images), 1)
+            self.assertGreaterEqual(len(wb["All Players"]._images), 1)
+
+            # 4. Complete ZIP archive bundles photos/, CSVs with relative paths, PDFs, and Excel
+            zip_resp = client.get(f"/api/tournaments/{self.tournament.id}/export/zip/")
+            self.assertEqual(zip_resp.status_code, 200)
+            self.assertEqual(zip_resp["Content-Type"], "application/zip")
+            with zipfile.ZipFile(io.BytesIO(zip_resp.content), "r") as zf:
+                names = zf.namelist()
+                self.assertIn("registered_players.csv", names)
+                self.assertIn("team_squads.csv", names)
+                self.assertTrue(any(n.endswith("registered-players.pdf") for n in names))
+                self.assertTrue(any(n.endswith("all-teams.pdf") for n in names))
+                self.assertTrue(any(n.endswith("auction-report.xlsx") for n in names))
+                photo_entries = [n for n in names if n.startswith("photos/") and n.endswith(".jpg")]
+                self.assertGreaterEqual(len(photo_entries), 1)
+                # Ensure CSV references the local photo file inside the ZIP (no broken links)
+                csv_text = zf.read("registered_players.csv").decode("utf-8")
+                self.assertIn(photo_entries[0], csv_text)
+        finally:
+            if p0.photo:
+                p0.photo.delete(save=False)

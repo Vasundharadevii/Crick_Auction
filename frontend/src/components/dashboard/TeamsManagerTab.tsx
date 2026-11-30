@@ -834,8 +834,8 @@ export const TeamsManagerTab: React.FC<Props> = ({ tournament, teams, players, o
                         key={p.id}
                         className="p-3 bg-white flex items-center justify-between gap-3"
                       >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-12 h-14 rounded-lg bg-slate-100 border border-slate-200 overflow-hidden shrink-0">
+                        <div className="flex items-center gap-3.5 min-w-0">
+                          <div className="w-20 h-24 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden shrink-0 shadow-xs">
                             {pPhoto ? (
                               <img
                                 src={pPhoto}
@@ -843,7 +843,7 @@ export const TeamsManagerTab: React.FC<Props> = ({ tournament, teams, players, o
                                 className="w-full h-full object-cover object-top"
                               />
                             ) : (
-                              <div className="w-full h-full flex items-center justify-center font-bold text-blue-700 text-sm">
+                              <div className="w-full h-full flex items-center justify-center font-bold text-blue-700 text-lg">
                                 {p.full_name[0]}
                               </div>
                             )}

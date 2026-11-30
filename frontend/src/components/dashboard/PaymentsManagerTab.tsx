@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { CheckCircle2, CreditCard, Image as ImageIcon, X } from "lucide-react";
-import { api, formatCurrency, resolveMediaUrl } from "../../services/api";
+import { api, formatCurrency, formatPlayerSerial, resolveMediaUrl } from "../../services/api";
 import { PaymentRecord, Tournament } from "../../types";
 
 interface Props {
@@ -69,15 +69,52 @@ export const PaymentsManagerTab: React.FC<Props> = ({ tournament, payments, onRe
             <tbody className="divide-y divide-slate-200">
               {filtered.map((p) => {
                 const ssUrl = resolveMediaUrl(p.screenshot);
+                const playerPhotoUrl = resolveMediaUrl(p.player_photo);
+                const serial = formatPlayerSerial(p.player_code, p.player);
                 return (
                   <tr key={p.id} className="hover:bg-slate-50">
-                    <td className="px-4 py-3 font-mono text-xs text-blue-700">
+                    <td className="px-4 py-3.5 font-mono text-xs text-blue-700">
                       {p.registration_id}
                     </td>
-                    <td className="px-4 py-3">
-                      <div className="font-semibold text-slate-900">{p.player_name}</div>
-                      <div className="text-xs text-slate-500">
-                        {p.player_code} • {p.player_phone}
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center gap-3.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            playerPhotoUrl &&
+                            setPreviewImg({
+                              url: playerPhotoUrl,
+                              title: `${serial} — ${p.player_name}`,
+                            })
+                          }
+                          disabled={!playerPhotoUrl}
+                          title={playerPhotoUrl ? "Click to enlarge player photo" : undefined}
+                          className="w-20 h-24 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden shrink-0 shadow-xs flex items-center justify-center disabled:cursor-default"
+                        >
+                          {playerPhotoUrl ? (
+                            <img
+                              src={playerPhotoUrl}
+                              alt={p.player_name}
+                              className="w-full h-full object-cover object-top"
+                            />
+                          ) : (
+                            <span className="font-display text-xl font-bold text-blue-800">
+                              {p.player_name?.[0] || "?"}
+                            </span>
+                          )}
+                        </button>
+                        <div className="min-w-0">
+                          <div className="font-bold text-slate-900 text-sm">
+                            <span className="font-mono text-xs text-blue-700 mr-1.5">{serial}</span>
+                            {p.player_name}
+                          </div>
+                          {p.player_role && (
+                            <div className="text-xs font-medium text-slate-600 mt-0.5">
+                              {p.player_role}
+                            </div>
+                          )}
+                          <div className="text-xs text-slate-500 mt-0.5">{p.player_phone}</div>
+                        </div>
                       </div>
                     </td>
                     <td className="px-4 py-3 font-display font-bold text-slate-900">

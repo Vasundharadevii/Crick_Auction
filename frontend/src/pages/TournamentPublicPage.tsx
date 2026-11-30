@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Gavel, Trophy, Users, UserPlus, Shield, Award, ExternalLink } from "lucide-react";
-import { api, formatCurrency, resolveMediaUrl } from "../services/api";
+import { api, formatCurrency, formatPlayerSerial, resolveMediaUrl } from "../services/api";
 import { Player, Team, Tournament } from "../types";
 import { MainLayout } from "../layouts/MainLayout";
 
@@ -199,32 +199,38 @@ export const TournamentPublicPage: React.FC = () => {
             ) : (
               players.map((p) => {
                 const pPhoto = resolveMediaUrl(p.photo);
+                const serial = formatPlayerSerial(p.player_code, p.id);
                 return (
-                  <div key={p.id} className="surface-card rounded-2xl p-4 flex flex-col justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="w-12 h-16 rounded-lg bg-slate-100 border border-slate-200 overflow-hidden shrink-0">
+                  <div
+                    key={p.id}
+                    className="surface-card rounded-2xl overflow-hidden flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="relative w-full h-56 bg-slate-100 border-b border-slate-200 overflow-hidden flex items-center justify-center">
                         {pPhoto ? (
                           <img
                             src={pPhoto}
                             alt={p.full_name}
-                            className="w-full h-full object-cover object-top"
+                            className="w-full h-full object-contain bg-slate-100"
                           />
                         ) : (
-                          <div className="w-full h-full flex items-center justify-center font-display font-bold text-blue-800">
+                          <div className="w-full h-full flex items-center justify-center font-display text-4xl font-bold text-blue-800">
                             {p.full_name[0]}
                           </div>
                         )}
+                        <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-md bg-white/95 border border-slate-200 font-mono text-xs font-bold text-blue-800 shadow-xs">
+                          {serial}
+                        </span>
                       </div>
-                      <div className="min-w-0">
-                        <div className="text-xs font-mono text-blue-700">{p.player_code}</div>
-                        <h4 className="font-display font-bold text-slate-900 truncate">
+                      <div className="p-4 pb-2 min-w-0">
+                        <h4 className="font-display text-base font-bold text-slate-900 truncate">
                           {p.full_name}
                         </h4>
-                        <div className="text-xs text-slate-500">{p.role_display}</div>
+                        <div className="text-xs text-slate-500 mt-0.5">{p.role_display}</div>
                       </div>
                     </div>
 
-                    <div className="mt-3 pt-3 border-t border-slate-200 flex items-center justify-between text-xs">
+                    <div className="mx-4 mb-4 mt-2 pt-3 border-t border-slate-200 flex items-center justify-between text-xs">
                       <span className="text-slate-600">
                         Base: <strong className="text-slate-900">{formatCurrency(p.base_price, sym)}</strong>
                       </span>
@@ -268,26 +274,47 @@ export const TournamentPublicPage: React.FC = () => {
                       </td>
                     </tr>
                   ) : (
-                    soldPlayers.map((p) => (
-                      <tr key={p.id} className="hover:bg-slate-50/70">
-                        <td className="px-4 py-3 font-semibold text-slate-900">
-                          <span className="text-blue-700 font-mono text-xs mr-2">
-                            {p.player_code}
-                          </span>
-                          {p.full_name}
-                        </td>
-                        <td className="px-4 py-3 text-slate-700">{p.role_display}</td>
-                        <td className="px-4 py-3 text-slate-600">
-                          {formatCurrency(p.base_price, sym)}
-                        </td>
-                        <td className="px-4 py-3 font-semibold text-slate-900">
-                          {p.sold_to_team_name}
-                        </td>
-                        <td className="px-4 py-3 text-right font-display font-bold text-emerald-700">
-                          {formatCurrency(p.sold_price, sym)}
-                        </td>
-                      </tr>
-                    ))
+                    soldPlayers.map((p) => {
+                      const pPhoto = resolveMediaUrl(p.photo);
+                      const serial = formatPlayerSerial(p.player_code, p.id);
+                      return (
+                        <tr key={p.id} className="hover:bg-slate-50/70">
+                          <td className="px-4 py-3 font-semibold text-slate-900">
+                            <div className="flex items-center gap-3">
+                              <div className="w-16 h-20 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden shrink-0">
+                                {pPhoto ? (
+                                  <img
+                                    src={pPhoto}
+                                    alt={p.full_name}
+                                    className="w-full h-full object-cover object-top"
+                                  />
+                                ) : (
+                                  <div className="w-full h-full flex items-center justify-center font-bold text-blue-800">
+                                    {p.full_name[0]}
+                                  </div>
+                                )}
+                              </div>
+                              <div>
+                                <span className="text-blue-700 font-mono text-xs mr-2">
+                                  {serial}
+                                </span>
+                                {p.full_name}
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-slate-700">{p.role_display}</td>
+                          <td className="px-4 py-3 text-slate-600">
+                            {formatCurrency(p.base_price, sym)}
+                          </td>
+                          <td className="px-4 py-3 font-semibold text-slate-900">
+                            {p.sold_to_team_name}
+                          </td>
+                          <td className="px-4 py-3 text-right font-display font-bold text-emerald-700">
+                            {formatCurrency(p.sold_price, sym)}
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>

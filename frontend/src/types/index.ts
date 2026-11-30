@@ -222,6 +222,8 @@ export interface PaymentRecord {
   player_name: string;
   player_code: string;
   player_phone: string;
+  player_photo?: string | null;
+  player_role?: string;
   registration_id: string;
   amount: number;
   currency: string;

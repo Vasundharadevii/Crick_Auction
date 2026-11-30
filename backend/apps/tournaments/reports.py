@@ -2,10 +2,12 @@ import csv
 import io
 import os
 import re
+import zipfile
 from decimal import Decimal
 from django.db.models import Sum, Max, Min, Count
 from django.http import HttpResponse
 import openpyxl
+from openpyxl.drawing.image import Image as XLImage
 from openpyxl.styles import Font, PatternFill, Alignment
 from PIL import Image as PILImage, ImageOps
 import requests
@@ -31,8 +33,8 @@ def _format_serial(code, fallback_id=1) -> str:
     return f"{max(1, int(fallback_id or 1)):03d}"
 
 
-def _load_reportlab_image(image_field, max_w: float, max_h: float):
-    """Safely loads a local or remote Cloudinary image into a properly proportioned ReportLab Image."""
+def _load_image_bytes(image_field):
+    """Loads raw image bytes safely from local disk, Django storage, or remote Cloudinary/HTTP URL."""
     if not image_field:
         return None
     raw_bytes = None
@@ -45,17 +47,28 @@ def _load_reportlab_image(image_field, max_w: float, max_h: float):
 
     if raw_bytes is None:
         try:
+            with image_field.open("rb") as f:
+                raw_bytes = f.read()
+        except Exception:
+            raw_bytes = None
+
+    if raw_bytes is None:
+        try:
             url = image_field.url
             if url and (url.startswith("http://") or url.startswith("https://")):
-                resp = requests.get(url, timeout=8)
+                resp = requests.get(url, timeout=10)
                 if resp.status_code == 200 and resp.content:
                     raw_bytes = resp.content
         except Exception:
             raw_bytes = None
 
+    return raw_bytes
+
+
+def _load_pil_rgb_image(image_field):
+    raw_bytes = _load_image_bytes(image_field)
     if not raw_bytes:
         return None
-
     try:
         img = PILImage.open(io.BytesIO(raw_bytes))
         img = ImageOps.exif_transpose(img)
@@ -65,14 +78,29 @@ def _load_reportlab_image(image_field, max_w: float, max_h: float):
             bg = PILImage.new("RGB", img.size, (255, 255, 255))
             bg.paste(img, mask=img.split()[3])
             img = bg
-
-        orig_w, orig_h = img.size
-        if orig_w <= 0 or orig_h <= 0:
+        if img.size[0] <= 0 or img.size[1] <= 0:
             return None
+        return img
+    except Exception:
+        return None
 
+
+def _load_reportlab_image(image_field, max_w: float, max_h: float):
+    """Safely loads a local or remote Cloudinary image into a properly proportioned ReportLab Image."""
+    img = _load_pil_rgb_image(image_field)
+    if img is None:
+        return None
+    try:
+        orig_w, orig_h = img.size
         ratio = min(max_w / float(orig_w), max_h / float(orig_h))
-        draw_w = max(24.0, orig_w * ratio)
-        draw_h = max(24.0, orig_h * ratio)
+        draw_w = max(20.0, orig_w * ratio)
+        draw_h = max(20.0, orig_h * ratio)
+
+        # Downscale huge source photos cleanly for crisp, fast PDF generation
+        target_px_w = max(180, int(draw_w * 3))
+        target_px_h = max(180, int(draw_h * 3))
+        if orig_w > target_px_w or orig_h > target_px_h:
+            img.thumbnail((target_px_w, target_px_h), PILImage.Resampling.LANCZOS)
 
         out = io.BytesIO()
         img.save(out, format="JPEG", quality=92)
@@ -80,6 +108,38 @@ def _load_reportlab_image(image_field, max_w: float, max_h: float):
         return RLImage(out, width=draw_w, height=draw_h)
     except Exception:
         return None
+
+
+def _load_openpyxl_image(image_field, max_w_px: int = 104, max_h_px: int = 126):
+    """Loads a resized, aspect-ratio-preserving openpyxl Image for embedding inside Excel cells."""
+    img = _load_pil_rgb_image(image_field)
+    if img is None:
+        return None
+    try:
+        orig_w, orig_h = img.size
+        ratio = min(max_w_px / float(orig_w), max_h_px / float(orig_h))
+        draw_w = max(24, int(round(orig_w * ratio)))
+        draw_h = max(24, int(round(orig_h * ratio)))
+        resized = img.resize((draw_w, draw_h), PILImage.Resampling.LANCZOS)
+        out = io.BytesIO()
+        resized.save(out, format="PNG")
+        out.seek(0)
+        xl_img = XLImage(out)
+        xl_img.width = draw_w
+        xl_img.height = draw_h
+        return xl_img
+    except Exception:
+        return None
+
+
+def _pdf_photo_cell(image_field, fallback_text: str, max_w: float, max_h: float, cell_style):
+    rl_img = _load_reportlab_image(image_field, max_w=max_w, max_h=max_h)
+    if rl_img is not None:
+        return rl_img
+    return Paragraph(
+        f"<font size='8' color='#64748b'><b>{_xml_escape(fallback_text)}</b></font>",
+        ParagraphStyle("PhotoFallback", parent=cell_style, alignment=1),
+    )
 
 
 def build_auction_report_data(tournament):
@@ -130,6 +190,7 @@ def build_auction_report_data(tournament):
                         "id": p.id,
                         "player_code": _format_serial(p.player_code, p.id),
                         "full_name": p.full_name,
+                        "photo": p.photo.url if p.photo else None,
                         "role": p.role,
                         "role_display": p.get_role_display(),
                         "category": p.get_category_tier_display() if p.category_tier else (p.category.name if p.category else "Silver Player"),
@@ -207,8 +268,9 @@ def build_auction_report_data(tournament):
         "unsold_players": [
             {
                 "id": p.id,
-                "player_code": p.player_code,
+                "player_code": _format_serial(p.player_code, p.id),
                 "full_name": p.full_name,
+                "photo": p.photo.url if p.photo else None,
                 "role": p.get_role_display(),
                 "base_price": float(p.base_price),
             }
@@ -255,12 +317,18 @@ def export_report_csv(tournament):
     return response
 
 
-def export_report_excel(tournament):
+def _build_report_excel_bytes(tournament) -> bytes:
     report = build_auction_report_data(tournament)
+    player_map = {
+        p.id: p
+        for p in tournament.players.select_related("category", "sold_to_team").order_by("id")
+    }
     wb = openpyxl.Workbook()
 
     header_fill = PatternFill(start_color="0F294A", end_color="0F294A", fill_type="solid")
     header_font = Font(color="FFFFFF", bold=True)
+    center_align = Alignment(horizontal="center", vertical="center")
+    mid_align = Alignment(vertical="center")
 
     # Sheet 1: Summary & Teams
     ws1 = wb.active
@@ -273,7 +341,7 @@ def export_report_excel(tournament):
     for cell in ws1[3]:
         cell.fill = header_fill
         cell.font = header_font
-        cell.alignment = Alignment(horizontal="center")
+        cell.alignment = center_align
 
     for t in report["team_reports"]:
         ws1.append([
@@ -285,17 +353,25 @@ def export_report_excel(tournament):
             t["players_purchased"],
             t["remaining_slots"],
         ])
+    for col_letter, width in [("A", 28), ("B", 20), ("C", 16), ("D", 16), ("E", 18), ("F", 16), ("G", 16)]:
+        ws1.column_dimensions[col_letter].width = width
 
-    # Sheet 2: Sold Players
+    # Sheet 2: Sold Players (with embedded player photos)
     ws2 = wb.create_sheet("Sold Players")
-    s_headers = ["Team", "Player Code", "Player Name", "Role", "Category", "Base Price", "Sold Price"]
+    s_headers = ["Photo", "Team", "Serial", "Player Name", "Role", "Category", "Base Price", "Sold Price"]
     ws2.append(s_headers)
     for cell in ws2[1]:
         cell.fill = header_fill
         cell.font = header_font
+        cell.alignment = center_align
+    for col_letter, width in [("A", 19), ("B", 26), ("C", 10), ("D", 24), ("E", 18), ("F", 16), ("G", 14), ("H", 14)]:
+        ws2.column_dimensions[col_letter].width = width
+
+    row_idx = 2
     for t in report["team_reports"]:
         for p in t["players"]:
             ws2.append([
+                "",
                 t["team_name"],
                 p["player_code"],
                 p["full_name"],
@@ -304,22 +380,93 @@ def export_report_excel(tournament):
                 p["base_price"],
                 p["sold_price"],
             ])
+            ws2.row_dimensions[row_idx].height = 102
+            for cell in ws2[row_idx]:
+                cell.alignment = mid_align
+            p_obj = player_map.get(p["id"])
+            xl_img = _load_openpyxl_image(p_obj.photo if p_obj else None, max_w_px=104, max_h_px=126)
+            if xl_img is not None:
+                ws2.add_image(xl_img, f"A{row_idx}")
+            else:
+                ws2[f"A{row_idx}"].value = p["player_code"]
+                ws2[f"A{row_idx}"].alignment = center_align
+            row_idx += 1
 
-    # Sheet 3: Unsold Players
+    # Sheet 3: Unsold Players (with embedded player photos)
     ws3 = wb.create_sheet("Unsold Players")
-    u_headers = ["Player Code", "Player Name", "Role", "Base Price"]
+    u_headers = ["Photo", "Serial", "Player Name", "Role", "Base Price"]
     ws3.append(u_headers)
     for cell in ws3[1]:
         cell.fill = header_fill
         cell.font = header_font
+        cell.alignment = center_align
+    for col_letter, width in [("A", 19), ("B", 10), ("C", 26), ("D", 20), ("E", 16)]:
+        ws3.column_dimensions[col_letter].width = width
+
+    u_row = 2
     for p in report["unsold_players"]:
-        ws3.append([p["player_code"], p["full_name"], p["role"], p["base_price"]])
+        ws3.append(["", p["player_code"], p["full_name"], p["role"], p["base_price"]])
+        ws3.row_dimensions[u_row].height = 102
+        for cell in ws3[u_row]:
+            cell.alignment = mid_align
+        p_obj = player_map.get(p["id"])
+        xl_img = _load_openpyxl_image(p_obj.photo if p_obj else None, max_w_px=104, max_h_px=126)
+        if xl_img is not None:
+            ws3.add_image(xl_img, f"A{u_row}")
+        else:
+            ws3[f"A{u_row}"].value = p["player_code"]
+            ws3[f"A{u_row}"].alignment = center_align
+        u_row += 1
+
+    # Sheet 4: All Registered Players (with embedded player photos)
+    ws4 = wb.create_sheet("All Players")
+    a_headers = ["Photo", "Serial", "Player Name", "Role", "Category", "Age", "City", "Base Price", "Status", "Team", "Sold Price"]
+    ws4.append(a_headers)
+    for cell in ws4[1]:
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = center_align
+    for col_letter, width in [("A", 19), ("B", 10), ("C", 24), ("D", 18), ("E", 16), ("F", 8), ("G", 16), ("H", 14), ("I", 14), ("J", 24), ("K", 14)]:
+        ws4.column_dimensions[col_letter].width = width
+
+    a_row = 2
+    for p_obj in player_map.values():
+        serial = _format_serial(p_obj.player_code, p_obj.id)
+        cat_label = p_obj.get_category_tier_display() if p_obj.category_tier else (p_obj.category.name if p_obj.category else "Silver")
+        ws4.append([
+            "",
+            serial,
+            p_obj.full_name,
+            p_obj.get_role_display(),
+            cat_label,
+            p_obj.age or "",
+            p_obj.city or "",
+            float(p_obj.base_price or 0),
+            "PRE-PURCHASED" if getattr(p_obj, "is_pre_purchased", False) else p_obj.auction_status,
+            p_obj.sold_to_team.name if p_obj.sold_to_team else "",
+            float(p_obj.sold_price or 0) if p_obj.sold_price is not None else "",
+        ])
+        ws4.row_dimensions[a_row].height = 102
+        for cell in ws4[a_row]:
+            cell.alignment = mid_align
+        xl_img = _load_openpyxl_image(p_obj.photo, max_w_px=104, max_h_px=126)
+        if xl_img is not None:
+            ws4.add_image(xl_img, f"A{a_row}")
+        else:
+            ws4[f"A{a_row}"].value = serial
+            ws4[f"A{a_row}"].alignment = center_align
+        a_row += 1
 
     buf = io.BytesIO()
     wb.save(buf)
     buf.seek(0)
+    return buf.read()
+
+
+def export_report_excel(tournament):
+    excel_bytes = _build_report_excel_bytes(tournament)
     response = HttpResponse(
-        buf.read(),
+        excel_bytes,
         content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
     response["Content-Disposition"] = f'attachment; filename="{tournament.slug}-auction-report.xlsx"'
@@ -368,6 +515,9 @@ def _xml_escape(text) -> str:
 
 def export_report_pdf(tournament):
     report = build_auction_report_data(tournament)
+    player_obj_map = {
+        p.id: p for p in tournament.players.select_related("category", "sold_to_team")
+    }
     buf = io.BytesIO()
     doc = SimpleDocTemplate(
         buf,
@@ -378,6 +528,7 @@ def export_report_pdf(tournament):
         bottomMargin=24,
     )
     styles = getSampleStyleSheet()
+    cell_style = ParagraphStyle("ReportCell", parent=styles["Normal"], fontSize=9, leading=11)
     elements = []
     sym = tournament.currency_symbol
 
@@ -454,18 +605,20 @@ def export_report_pdf(tournament):
         if not t["players"]:
             elements.append(Paragraph("No players purchased yet.", styles["Normal"]))
             continue
-        p_rows = [["#", "Lot / Code", "Player Name", "Role", "Category", "Base Price", "Sold Price"]]
+        p_rows = [["#", "Photo", "Serial", "Player Name", "Role", "Category", "Base Price", "Sold Price"]]
         for idx, p in enumerate(t["players"], start=1):
+            p_obj = player_obj_map.get(p["id"])
             p_rows.append([
                 str(idx),
+                _pdf_photo_cell(p_obj.photo if p_obj else None, p["player_code"], 86, 106, cell_style),
                 p["player_code"],
-                p["full_name"],
-                p["role_display"],
-                p["category"] or "-",
+                Paragraph(f"<b>{_xml_escape(p['full_name'])}</b>", cell_style),
+                Paragraph(_xml_escape(p["role_display"]), cell_style),
+                Paragraph(_xml_escape(p["category"] or "-"), cell_style),
                 _pdf_money(p["base_price"], sym),
                 _pdf_money(p["sold_price"], sym),
             ])
-        ptable = Table(p_rows, repeatRows=1, colWidths=[30, 82, 200, 115, 100, 100, 101])
+        ptable = Table(p_rows, repeatRows=1, colWidths=[26, 96, 48, 184, 114, 92, 98, 98])
         ptable.setStyle(
             TableStyle(
                 [
@@ -473,10 +626,12 @@ def export_report_pdf(tournament):
                     ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
                     ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
                     ("FONTSIZE", (0, 0), (-1, -1), 9),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("ALIGN", (1, 0), (1, -1), "CENTER"),
                     ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#cbd5e1")),
                     ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f8fafc")]),
-                    ("ALIGN", (5, 0), (-1, -1), "RIGHT"),
-                    ("PADDING", (0, 0), (-1, -1), 4.5),
+                    ("ALIGN", (6, 0), (-1, -1), "RIGHT"),
+                    ("PADDING", (0, 0), (-1, -1), 5),
                 ]
             )
         )
@@ -486,16 +641,18 @@ def export_report_pdf(tournament):
         elements.append(Spacer(1, 16))
         elements.append(Paragraph(f"<b>3. Unsold Players ({len(report['unsold_players'])})</b>", styles["Heading2"]))
         elements.append(Spacer(1, 6))
-        u_rows = [["#", "Lot / Code", "Player Name", "Role", "Base Price"]]
+        u_rows = [["#", "Photo", "Serial", "Player Name", "Role", "Base Price"]]
         for idx, p in enumerate(report["unsold_players"], start=1):
+            p_obj = player_obj_map.get(p["id"])
             u_rows.append([
                 str(idx),
+                _pdf_photo_cell(p_obj.photo if p_obj else None, p["player_code"], 86, 106, cell_style),
                 p["player_code"],
-                p["full_name"],
-                p["role"],
+                Paragraph(f"<b>{_xml_escape(p['full_name'])}</b>", cell_style),
+                Paragraph(_xml_escape(p["role"]), cell_style),
                 _pdf_money(p["base_price"], sym),
             ])
-        utable = Table(u_rows, repeatRows=1, colWidths=[34, 96, 260, 180, 158])
+        utable = Table(u_rows, repeatRows=1, colWidths=[30, 96, 60, 234, 180, 156])
         utable.setStyle(
             TableStyle(
                 [
@@ -503,9 +660,11 @@ def export_report_pdf(tournament):
                     ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
                     ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
                     ("FONTSIZE", (0, 0), (-1, -1), 9),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("ALIGN", (1, 0), (1, -1), "CENTER"),
                     ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#cbd5e1")),
                     ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#fff1f2")]),
-                    ("ALIGN", (4, 0), (4, -1), "RIGHT"),
+                    ("ALIGN", (5, 0), (5, -1), "RIGHT"),
                     ("PADDING", (0, 0), (-1, -1), 4.5),
                 ]
             )
@@ -519,8 +678,8 @@ def export_report_pdf(tournament):
     return response
 
 
-def export_registered_players_pdf(tournament, include_contact: bool = False):
-    """Exports all registered tournament players and their details into a clean landscape PDF."""
+def _build_registered_players_pdf_bytes(tournament, include_contact: bool = False) -> bytes:
+    """Builds the landscape PDF bytes for all registered tournament players WITH embedded player photos."""
     players = list(
         tournament.players.select_related("category", "sold_to_team").order_by("id")
     )
@@ -528,15 +687,13 @@ def export_registered_players_pdf(tournament, include_contact: bool = False):
     doc = SimpleDocTemplate(
         buf,
         pagesize=landscape(A4),
-        rightMargin=20,
-        leftMargin=20,
-        topMargin=22,
-        bottomMargin=22,
+        rightMargin=14,
+        leftMargin=14,
+        topMargin=18,
+        bottomMargin=18,
     )
     styles = getSampleStyleSheet()
-    cell_style = styles["BodyText"]
-    cell_style.fontSize = 8
-    cell_style.leading = 10
+    cell_style = ParagraphStyle("RegPlayerCell", parent=styles["BodyText"], fontSize=8.5, leading=11)
 
     elements = []
     sym = tournament.currency_symbol
@@ -560,12 +717,13 @@ def export_registered_players_pdf(tournament, include_contact: bool = False):
             styles["Normal"],
         )
     )
-    elements.append(Spacer(1, 12))
+    elements.append(Spacer(1, 10))
 
     if include_contact:
         headers = [
             "#",
-            "Code",
+            "Photo",
+            "Serial",
             "Player Name",
             "Role",
             "Category",
@@ -573,16 +731,17 @@ def export_registered_players_pdf(tournament, include_contact: bool = False):
             "Age",
             "City",
             "Bat / Bowl",
-            "Stats (M/R/W)",
             "Phone",
             "Reg.",
             "Auction Status",
         ]
-        col_widths = [22, 54, 108, 66, 54, 62, 26, 58, 102, 56, 62, 48, 72]
+        col_widths = [20, 98, 32, 100, 68, 50, 58, 24, 56, 94, 78, 62, 70]
+        photo_max_w, photo_max_h = 88, 110
     else:
         headers = [
             "#",
-            "Code",
+            "Photo",
+            "Serial",
             "Player Name",
             "Role",
             "Category",
@@ -590,27 +749,29 @@ def export_registered_players_pdf(tournament, include_contact: bool = False):
             "Age",
             "City",
             "Bat / Bowl",
-            "Stats (M/R/W)",
             "Reg.",
             "Auction Status",
         ]
-        col_widths = [24, 58, 124, 72, 60, 68, 28, 66, 114, 62, 50, 74]
+        col_widths = [22, 106, 38, 124, 76, 58, 66, 26, 68, 102, 62, 62]
+        photo_max_w, photo_max_h = 96, 118
 
     rows = [headers]
     for idx, p in enumerate(players, start=1):
+        serial = _format_serial(p.player_code, p.id)
         cat_label = p.get_category_tier_display() if hasattr(p, "get_category_tier_display") else (p.category.name if p.category else "Silver")
         bat_short = (p.get_batting_style_display() or "-").replace("-Hand Bat", "H")
         bowl_short = p.get_bowling_style_display() or "-"
         bat_bowl = f"{bat_short} / {bowl_short}"
-        stats_str = f"{p.matches}M / {p.runs}R / {p.wickets}W" if (p.matches or p.runs or p.wickets) else "-"
         if p.auction_status == "SOLD" and p.sold_to_team:
-            auc_str = f"SOLD ({p.sold_to_team.short_name})"
+            tag = "PRE-PURCHASED" if getattr(p, "is_pre_purchased", False) else "SOLD"
+            auc_str = f"{tag} ({p.sold_to_team.short_name})"
         else:
             auc_str = p.get_auction_status_display() if hasattr(p, "get_auction_status_display") else p.auction_status
 
         row = [
             str(idx),
-            _format_serial(p.player_code, p.id),
+            _pdf_photo_cell(p.photo, serial, photo_max_w, photo_max_h, cell_style),
+            serial,
             Paragraph(f"<b>{_xml_escape(p.full_name)}</b>", cell_style),
             Paragraph(_xml_escape(p.get_role_display()), cell_style),
             Paragraph(_xml_escape(cat_label), cell_style),
@@ -618,11 +779,10 @@ def export_registered_players_pdf(tournament, include_contact: bool = False):
             str(p.age or "-"),
             Paragraph(_xml_escape(p.city or "-"), cell_style),
             Paragraph(_xml_escape(bat_bowl), cell_style),
-            stats_str,
         ]
         if include_contact:
-            row.append(p.phone or "-")
-        row.extend([p.registration_status, Paragraph(_xml_escape(auc_str), cell_style)])
+            row.append(Paragraph(_xml_escape(p.phone or "-"), cell_style))
+        row.extend([Paragraph(_xml_escape(p.registration_status), cell_style), Paragraph(_xml_escape(auc_str), cell_style)])
         rows.append(row)
 
     if len(rows) == 1:
@@ -635,12 +795,13 @@ def export_registered_players_pdf(tournament, include_contact: bool = False):
                     ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0f294a")),
                     ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
                     ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-                    ("FONTSIZE", (0, 0), (-1, -1), 8),
+                    ("FONTSIZE", (0, 0), (-1, -1), 8.5),
                     ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("ALIGN", (1, 0), (1, -1), "CENTER"),
                     ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#cbd5e1")),
                     ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f8fafc")]),
-                    ("ALIGN", (5, 0), (6, -1), "RIGHT"),
-                    ("PADDING", (0, 0), (-1, -1), 4),
+                    ("ALIGN", (6, 0), (7, -1), "RIGHT"),
+                    ("PADDING", (0, 0), (-1, -1), 5),
                 ]
             )
         )
@@ -648,7 +809,13 @@ def export_registered_players_pdf(tournament, include_contact: bool = False):
 
     doc.build(elements)
     buf.seek(0)
-    response = HttpResponse(buf.read(), content_type="application/pdf")
+    return buf.read()
+
+
+def export_registered_players_pdf(tournament, include_contact: bool = False):
+    """Exports all registered tournament players and their photos into a clean landscape PDF."""
+    pdf_bytes = _build_registered_players_pdf_bytes(tournament, include_contact=include_contact)
+    response = HttpResponse(pdf_bytes, content_type="application/pdf")
     response["Content-Disposition"] = f'attachment; filename="{tournament.slug}-registered-players.pdf"'
     return response
 
@@ -944,8 +1111,9 @@ def _append_team_pdf_section(elements, team, styles, sym: str):
         elements.append(Paragraph("No players assigned or purchased yet.", meta_style))
         return
 
-    p_rows = [["#", "Serial", "Player Name", "Role", "Category", "Bat / Bowl", "Acquired", "Base Price", "Purchase Price"]]
+    p_rows = [["#", "Photo", "Serial", "Player Name", "Role", "Category", "Bat / Bowl", "Acquired", "Base Price", "Purchase Price"]]
     for idx, p in enumerate(squad, start=1):
+        serial = _format_serial(p.player_code, p.id)
         cat_label = p.get_category_tier_display() if p.category_tier else (p.category.name if p.category else "Silver")
         bat = (p.get_batting_style_display() or "-").replace("-Hand Bat", "H")
         bowl = p.get_bowling_style_display() or "-"
@@ -953,7 +1121,8 @@ def _append_team_pdf_section(elements, team, styles, sym: str):
         p_rows.append(
             [
                 str(idx),
-                _format_serial(p.player_code, p.id),
+                _pdf_photo_cell(p.photo, serial, 86, 106, cell_style),
+                serial,
                 Paragraph(f"<b>{_xml_escape(p.full_name)}</b>", cell_style),
                 Paragraph(_xml_escape(p.get_role_display()), cell_style),
                 Paragraph(_xml_escape(cat_label), cell_style),
@@ -964,7 +1133,7 @@ def _append_team_pdf_section(elements, team, styles, sym: str):
             ]
         )
 
-    ptable = Table(p_rows, repeatRows=1, colWidths=[24, 46, 134, 78, 72, 128, 78, 82, 86])
+    ptable = Table(p_rows, repeatRows=1, colWidths=[22, 96, 38, 126, 72, 62, 114, 72, 74, 80])
     ptable.setStyle(
         TableStyle(
             [
@@ -974,10 +1143,11 @@ def _append_team_pdf_section(elements, team, styles, sym: str):
                 ("FONTNAME", (0, 1), (-1, -1), "Times-Roman"),
                 ("FONTSIZE", (0, 0), (-1, -1), 9),
                 ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                ("ALIGN", (7, 0), (8, -1), "RIGHT"),
+                ("ALIGN", (1, 0), (1, -1), "CENTER"),
+                ("ALIGN", (8, 0), (9, -1), "RIGHT"),
                 ("GRID", (0, 0), (-1, -1), 0.45, colors.HexColor("#cbd5e1")),
                 ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f8fafc")]),
-                ("PADDING", (0, 0), (-1, -1), 4.5),
+                ("PADDING", (0, 0), (-1, -1), 5),
             ]
         )
     )
@@ -1014,8 +1184,8 @@ def export_single_team_pdf(team):
     return response
 
 
-def export_all_teams_pdf(tournament):
-    """Exports all registered teams organized cleanly team-wise with budgets and complete player rosters."""
+def _build_all_teams_pdf_bytes(tournament) -> bytes:
+    """Builds the landscape PDF bytes for all approved teams organized team-wise WITH embedded player photos."""
     sym = tournament.currency_symbol
     teams = list(
         tournament.teams.filter(registration_status="APPROVED")
@@ -1051,6 +1221,171 @@ def export_all_teams_pdf(tournament):
 
     doc.build(elements)
     buf.seek(0)
-    response = HttpResponse(buf.read(), content_type="application/pdf")
+    return buf.read()
+
+
+def export_all_teams_pdf(tournament):
+    """Exports all registered teams organized cleanly team-wise with budgets, rosters, and player photos."""
+    pdf_bytes = _build_all_teams_pdf_bytes(tournament)
+    response = HttpResponse(pdf_bytes, content_type="application/pdf")
     response["Content-Disposition"] = f'attachment; filename="{tournament.slug}-all-teams.pdf"'
+    return response
+
+
+def export_tournament_zip(tournament, include_contact: bool = False):
+    """
+    Exports a complete ZIP bundle containing:
+    - registered_players.csv (with local relative paths to photos/ — zero broken links)
+    - team_squads.csv (with team budgets, squads, prices, and local photo paths)
+    - registered_players.pdf (with embedded player photos)
+    - all_teams_squads.pdf (with embedded player photos & team logos)
+    - auction_report.xlsx (with embedded player photos)
+    - photos/<serial>-<name>.jpg (actual player image files)
+    """
+    players = list(
+        tournament.players.select_related("category", "sold_to_team").order_by("id")
+    )
+    teams = list(
+        tournament.teams.filter(registration_status="APPROVED")
+        .select_related("tournament", "tournament__settings")
+        .order_by("name")
+    )
+
+    zip_buf = io.BytesIO()
+    photo_rel_map = {}
+
+    with zipfile.ZipFile(zip_buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+        # 1. Add actual player photo files into photos/ folder
+        for p in players:
+            serial = _format_serial(p.player_code, p.id)
+            pil_img = _load_pil_rgb_image(p.photo)
+            if pil_img is not None:
+                safe_name = re.sub(r"[^a-z0-9]+", "-", (p.full_name or "player").lower()).strip("-") or "player"
+                rel_path = f"photos/{serial}-{safe_name}.jpg"
+                img_out = io.BytesIO()
+                pil_img.save(img_out, format="JPEG", quality=92)
+                zf.writestr(rel_path, img_out.getvalue())
+                photo_rel_map[p.id] = rel_path
+            else:
+                photo_rel_map[p.id] = ""
+
+        # 2. Add registered_players.csv with exact local photo file paths
+        p_csv = io.StringIO()
+        p_writer = csv.writer(p_csv)
+        p_headers = [
+            "Serial",
+            "Player Name",
+            "Role",
+            "Category",
+            "Age",
+            "City",
+            "Batting Style",
+            "Bowling Style",
+            "Base Price",
+            "Registration Status",
+            "Auction Status",
+            "Team",
+            "Sold Price",
+            "Photo File",
+        ]
+        if include_contact:
+            p_headers.extend(["Phone", "Email"])
+        p_writer.writerow(p_headers)
+        for p in players:
+            serial = _format_serial(p.player_code, p.id)
+            cat_label = p.get_category_tier_display() if p.category_tier else (p.category.name if p.category else "Silver")
+            status_val = "PRE-PURCHASED" if getattr(p, "is_pre_purchased", False) else p.auction_status
+            row = [
+                serial,
+                p.full_name,
+                p.get_role_display(),
+                cat_label,
+                p.age or "",
+                p.city or "",
+                p.get_batting_style_display() or "",
+                p.get_bowling_style_display() or "",
+                float(p.base_price or 0),
+                p.registration_status,
+                status_val,
+                p.sold_to_team.name if p.sold_to_team else "",
+                float(p.sold_price or 0) if p.sold_price is not None else "",
+                photo_rel_map.get(p.id, ""),
+            ]
+            if include_contact:
+                row.extend([p.phone or "", p.email or ""])
+            p_writer.writerow(row)
+        zf.writestr("registered_players.csv", p_csv.getvalue())
+
+        # 3. Add team_squads.csv with budgets and local photo paths
+        t_csv = io.StringIO()
+        t_writer = csv.writer(t_csv)
+        t_writer.writerow([
+            "Team Name",
+            "Short Name",
+            "Total Purse",
+            "Spent",
+            "Remaining Purse",
+            "Player Serial",
+            "Player Name",
+            "Role",
+            "Acquisition",
+            "Purchase Price",
+            "Photo File",
+        ])
+        for team in teams:
+            squad = list(
+                team.purchased_players.filter(auction_status="SOLD")
+                .select_related("category")
+                .order_by("-is_pre_purchased", "-sold_price", "id")
+            )
+            if not squad:
+                t_writer.writerow([
+                    team.name,
+                    team.short_name,
+                    float(team.total_purse),
+                    float(team.amount_spent),
+                    float(team.remaining_purse),
+                    "-",
+                    "No players purchased",
+                    "-",
+                    "-",
+                    0,
+                    "",
+                ])
+            else:
+                for p in squad:
+                    serial = _format_serial(p.player_code, p.id)
+                    acq = "Pre-Purchased" if getattr(p, "is_pre_purchased", False) else "Live Auction"
+                    t_writer.writerow([
+                        team.name,
+                        team.short_name,
+                        float(team.total_purse),
+                        float(team.amount_spent),
+                        float(team.remaining_purse),
+                        serial,
+                        p.full_name,
+                        p.get_role_display(),
+                        acq,
+                        float(p.sold_price or 0),
+                        photo_rel_map.get(p.id, ""),
+                    ])
+        zf.writestr("team_squads.csv", t_csv.getvalue())
+
+        # 4. Include photo-rich PDFs & Excel workbook inside the ZIP archive
+        zf.writestr(
+            f"{tournament.slug}-registered-players.pdf",
+            _build_registered_players_pdf_bytes(tournament, include_contact=include_contact),
+        )
+        zf.writestr(
+            f"{tournament.slug}-all-teams.pdf",
+            _build_all_teams_pdf_bytes(tournament),
+        )
+        zf.writestr(
+            f"{tournament.slug}-auction-report.xlsx",
+            _build_report_excel_bytes(tournament),
+        )
+
+    zip_buf.seek(0)
+    response = HttpResponse(zip_buf.read(), content_type="application/zip")
+    response["Content-Disposition"] = f'attachment; filename="{tournament.slug}-auction-data-with-photos.zip"'
     return response

@@ -166,8 +166,8 @@ export const TeamProfilePage: React.FC = () => {
                     return (
                       <tr key={p.id} className="hover:bg-slate-50/70">
                         <td className="px-4 py-3 font-semibold text-slate-900">
-                          <div className="flex items-center gap-3">
-                            <div className="w-14 h-16 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden shrink-0">
+                          <div className="flex items-center gap-3.5">
+                            <div className="w-24 h-28 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden shrink-0 shadow-xs">
                               {pPhoto ? (
                                 <img
                                   src={pPhoto}
@@ -175,14 +175,14 @@ export const TeamProfilePage: React.FC = () => {
                                   className="w-full h-full object-cover object-top"
                                 />
                               ) : (
-                                <div className="w-full h-full flex items-center justify-center font-bold text-blue-800">
+                                <div className="w-full h-full flex items-center justify-center font-bold text-xl text-blue-800">
                                   {p.full_name[0]}
                                 </div>
                               )}
                             </div>
                             <div>
                               <span className="font-mono text-xs text-blue-700 mr-2">{serial}</span>
-                              {p.full_name}
+                              <span className="text-base">{p.full_name}</span>
                             </div>
                           </div>
                         </td>

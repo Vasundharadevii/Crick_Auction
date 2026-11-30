@@ -500,41 +500,67 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 w-full lg:w-auto">
-                        <div className="ipl-detail-tile rounded-xl px-3.5 py-2.5 text-center">
-                          <div className="text-[10px] uppercase tracking-wider text-blue-200/75">
-                            Total Budget
+                      {(() => {
+                        const liveTeam = teams.find((ts) => ts.team_id === selectedTeamDetail.id);
+                        return (
+                          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 w-full lg:w-auto">
+                            <div className="ipl-detail-tile rounded-xl px-3 py-2.5 text-center">
+                              <div className="text-[10px] uppercase tracking-wider text-blue-200/75">
+                                Total Budget
+                              </div>
+                              <div className="font-display text-sm font-extrabold text-white mt-0.5">
+                                {formatCurrency(selectedTeamDetail.total_purse, sym)}
+                              </div>
+                            </div>
+                            <div className="ipl-detail-tile rounded-xl px-3 py-2.5 text-center">
+                              <div className="text-[10px] uppercase tracking-wider text-blue-200/75">
+                                Total Spent
+                              </div>
+                              <div className="font-display text-sm font-extrabold text-amber-300 mt-0.5">
+                                {formatCurrency(selectedTeamDetail.amount_spent, sym)}
+                              </div>
+                            </div>
+                            <div className="ipl-detail-tile rounded-xl px-3 py-2.5 text-center">
+                              <div className="text-[10px] uppercase tracking-wider text-blue-200/75">
+                                Remaining
+                              </div>
+                              <div className="font-display text-sm font-extrabold text-white mt-0.5">
+                                {formatCurrency(selectedTeamDetail.remaining_purse, sym)}
+                              </div>
+                            </div>
+                            <div
+                              title={
+                                liveTeam
+                                  ? `Max safe bid for next player (Reserve for remaining slots: ${formatCurrency(
+                                      liveTeam.min_reserve_required,
+                                      sym
+                                    )})`
+                                  : "Max safe bid for next player"
+                              }
+                              className="ipl-detail-tile rounded-xl px-3 py-2.5 text-center border border-amber-400/45"
+                            >
+                              <div className="text-[10px] uppercase tracking-wider text-amber-300">
+                                Max Bid
+                              </div>
+                              <div className="font-display text-sm font-extrabold text-amber-200 mt-0.5">
+                                {formatCurrency(
+                                  liveTeam ? liveTeam.max_bid_allowed : selectedTeamDetail.remaining_purse,
+                                  sym
+                                )}
+                              </div>
+                            </div>
+                            <div className="ipl-detail-tile rounded-xl px-3 py-2.5 text-center">
+                              <div className="text-[10px] uppercase tracking-wider text-blue-200/75">
+                                Squad
+                              </div>
+                              <div className="font-display text-sm font-extrabold text-blue-200 mt-0.5">
+                                {selectedTeamDetail.players_purchased}/
+                                {selectedTeamDetail.squad_size_target}
+                              </div>
+                            </div>
                           </div>
-                          <div className="font-display text-sm font-extrabold text-white mt-0.5">
-                            {formatCurrency(selectedTeamDetail.total_purse, sym)}
-                          </div>
-                        </div>
-                        <div className="ipl-detail-tile rounded-xl px-3.5 py-2.5 text-center">
-                          <div className="text-[10px] uppercase tracking-wider text-blue-200/75">
-                            Total Spent
-                          </div>
-                          <div className="font-display text-sm font-extrabold text-amber-300 mt-0.5">
-                            {formatCurrency(selectedTeamDetail.amount_spent, sym)}
-                          </div>
-                        </div>
-                        <div className="ipl-detail-tile rounded-xl px-3.5 py-2.5 text-center">
-                          <div className="text-[10px] uppercase tracking-wider text-blue-200/75">
-                            Remaining
-                          </div>
-                          <div className="font-display text-sm font-extrabold text-white mt-0.5">
-                            {formatCurrency(selectedTeamDetail.remaining_purse, sym)}
-                          </div>
-                        </div>
-                        <div className="ipl-detail-tile rounded-xl px-3.5 py-2.5 text-center">
-                          <div className="text-[10px] uppercase tracking-wider text-blue-200/75">
-                            Squad
-                          </div>
-                          <div className="font-display text-sm font-extrabold text-blue-200 mt-0.5">
-                            {selectedTeamDetail.players_purchased}/
-                            {selectedTeamDetail.squad_size_target}
-                          </div>
-                        </div>
-                      </div>
+                        );
+                      })()}
                     </div>
 
                     <div>
@@ -546,57 +572,64 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                           No players purchased by this team yet.
                         </div>
                       ) : (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                           {selectedTeamDetail.squad.map((p) => {
                             const tierInfo =
                               TIER_BADGES[(p.category_tier || "SILVER").toUpperCase()] ||
                               TIER_BADGES.SILVER;
                             const serial = formatPlayerSerial(p.player_code, p.id);
+                            const pPhoto = resolveMediaUrl(p.photo);
                             return (
                               <div
                                 key={p.id}
-                                className="rounded-xl bg-[#132c63] border border-blue-400/25 p-3.5 flex items-center justify-between gap-3"
+                                className="rounded-2xl bg-[#132c63] border border-blue-400/30 overflow-hidden flex flex-col justify-between shadow-md"
                               >
-                                <div className="flex items-center gap-3.5 min-w-0">
-                                  <div className="w-16 h-20 rounded-xl bg-blue-950 border border-amber-400/45 overflow-hidden shrink-0">
-                                    {resolveMediaUrl(p.photo) ? (
-                                      <img
-                                        src={resolveMediaUrl(p.photo) || ""}
-                                        alt={p.full_name}
-                                        className="w-full h-full object-cover object-top"
-                                      />
-                                    ) : (
-                                      <div className="w-full h-full flex items-center justify-center font-display font-bold text-lg text-blue-100">
-                                        {p.full_name[0]}
-                                      </div>
-                                    )}
-                                  </div>
-                                  <div className="min-w-0">
-                                    <div className="font-bold text-sm text-white truncate">
-                                      {p.full_name}
-                                    </div>
-                                    <div className="text-[11px] text-blue-200/80 truncate">
-                                      #{serial} • {p.role_display}
-                                    </div>
-                                    <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                                <div>
+                                  {/* Large Prominent Portrait Photo Preserving Original Aspect Ratio */}
+                                  <div className="relative w-full h-56 bg-[#09183a] border-b border-blue-400/25 overflow-hidden flex items-center justify-center">
+                                    <SafeThumb
+                                      src={pPhoto}
+                                      alt={p.full_name}
+                                      className="w-full h-full object-contain bg-[#081533]"
+                                      fallback={
+                                        <div className="w-full h-full flex items-center justify-center font-display text-4xl font-extrabold text-blue-200/75">
+                                          {p.full_name[0]}
+                                        </div>
+                                      }
+                                    />
+                                    <div className="absolute top-2.5 inset-x-2.5 flex items-center justify-between gap-1.5">
+                                      <span className="px-2.5 py-0.5 rounded-md bg-[#061331]/90 border border-amber-400/55 font-mono text-xs font-extrabold text-amber-200 shadow">
+                                        {serial}
+                                      </span>
                                       <span
-                                        className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${tierInfo.cls}`}
+                                        className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold tracking-wide backdrop-blur-sm ${tierInfo.cls}`}
                                       >
                                         {tierInfo.short}
                                       </span>
-                                      {p.is_pre_purchased && (
-                                        <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-400/20 text-amber-200 border border-amber-400/50">
-                                          Pre-Purchased
-                                        </span>
-                                      )}
+                                    </div>
+                                  </div>
+
+                                  <div className="p-3.5 space-y-1">
+                                    <div className="font-display text-base font-extrabold text-white truncate">
+                                      {p.full_name}
+                                    </div>
+                                    <div className="text-xs text-blue-200/85 truncate">
+                                      {p.role_display}
                                     </div>
                                   </div>
                                 </div>
-                                <div className="text-right shrink-0">
-                                  <div className="text-[10px] uppercase text-amber-300 font-semibold">
+
+                                <div className="px-3.5 pb-3.5 pt-2.5 border-t border-blue-400/20 flex items-center justify-between gap-2">
+                                  <span
+                                    className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide ${
+                                      p.is_pre_purchased
+                                        ? "bg-amber-400/20 text-amber-200 border border-amber-400/50"
+                                        : "bg-blue-500/25 text-blue-100 border border-blue-300/40"
+                                    }`}
+                                  >
                                     {p.is_pre_purchased ? "Pre-Purchased" : "Sold"}
-                                  </div>
-                                  <div className="font-display text-sm font-extrabold text-white">
+                                  </span>
+                                  <div className="font-display text-base font-extrabold text-amber-300 tabular-nums">
                                     {formatCurrency(p.sold_price, sym)}
                                   </div>
                                 </div>
@@ -662,16 +695,30 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                             </div>
                           )}
 
-                          <div className="w-full grid grid-cols-2 gap-2 pt-2.5 border-t border-blue-400/20">
+                          <div className="w-full grid grid-cols-3 gap-1.5 pt-2.5 border-t border-blue-400/20">
                             <div>
                               <div className="text-[10px] uppercase text-blue-200/70">Purse Left</div>
-                              <div className="font-display text-xs sm:text-sm font-extrabold text-amber-300">
+                              <div className="font-display text-xs font-extrabold text-white tabular-nums">
                                 {formatCurrency(t.remaining_purse, sym)}
+                              </div>
+                            </div>
+                            <div
+                              title={`Safe Max Bid for next player (Reserve for remaining slots: ${formatCurrency(
+                                t.min_reserve_required,
+                                sym
+                              )})`}
+                              className="px-1 rounded-lg bg-[#09183a]/70 border border-amber-400/35 py-0.5"
+                            >
+                              <div className="text-[10px] uppercase text-amber-300 font-bold">
+                                Max Bid
+                              </div>
+                              <div className="font-display text-xs font-extrabold text-amber-200 tabular-nums">
+                                {formatCurrency(t.max_bid_allowed, sym)}
                               </div>
                             </div>
                             <div>
                               <div className="text-[10px] uppercase text-blue-200/70">Players</div>
-                              <div className="font-display text-xs sm:text-sm font-extrabold text-white">
+                              <div className="font-display text-xs font-extrabold text-white tabular-nums">
                                 {t.players_purchased}/{t.squad_size}
                               </div>
                             </div>
@@ -900,11 +947,11 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                         >
                           <div>
                             {/* Large Prominent Player Portrait */}
-                            <div className="relative w-full h-56 bg-[#09183a] border-b border-blue-400/25 overflow-hidden">
+                            <div className="relative w-full h-56 bg-[#081533] border-b border-blue-400/25 overflow-hidden flex items-center justify-center">
                               <SafeThumb
                                 src={pPhoto}
                                 alt={p.full_name}
-                                className="w-full h-full object-cover object-top"
+                                className="w-full h-full object-contain bg-[#081533]"
                                 fallback={
                                   <div className="w-full h-full flex items-center justify-center font-display text-4xl font-extrabold text-blue-200/70">
                                     {p.full_name[0]}
@@ -1463,6 +1510,33 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                         </button>
                       </>
                     )}
+                    <button
+                      type="button"
+                      disabled={downloadingEntityKey === "zip"}
+                      onClick={async () => {
+                        setDownloadingEntityKey("zip");
+                        try {
+                          const slug = (state.tournament.name || `tournament-${state.tournament.id}`)
+                            .toLowerCase()
+                            .replace(/[^a-z0-9]+/g, "-")
+                            .replace(/(^-|-$)/g, "");
+                          await downloadApiFile(
+                            `/tournaments/${state.tournament.id}/export/zip/`,
+                            `${slug || "tournament"}-complete-export.zip`
+                          );
+                        } catch (err: any) {
+                          alert(extractErrorMessage(err, "Failed to download ZIP archive."));
+                        } finally {
+                          setDownloadingEntityKey("");
+                        }
+                      }}
+                      className="w-full px-3 py-2.5 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 border border-emerald-300/50 text-white text-xs font-bold inline-flex items-center justify-center gap-2 disabled:opacity-50"
+                    >
+                      <Download className="w-4 h-4" />
+                      {downloadingEntityKey === "zip"
+                        ? "Preparing ZIP (Data + Photos)..."
+                        : "Download ZIP (Data + Photos)"}
+                    </button>
                   </div>
                 </div>
 

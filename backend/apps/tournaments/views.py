@@ -25,6 +25,7 @@ from .reports import (
     export_report_pdf,
     export_registered_players_pdf,
     export_all_teams_pdf,
+    export_tournament_zip,
 )
 
 
@@ -124,6 +125,7 @@ class TournamentViewSet(viewsets.ModelViewSet):
             "export_pdf",
             "export_players_pdf",
             "export_teams_pdf",
+            "export_zip",
         ):
             return [permissions.AllowAny()]
         return [IsOrganizerOrAdmin()]
@@ -266,6 +268,15 @@ class TournamentViewSet(viewsets.ModelViewSet):
     def export_teams_pdf(self, request, pk=None):
         tournament = self.get_object()
         return export_all_teams_pdf(tournament)
+
+    @action(detail=True, methods=["get"], url_path="export/zip")
+    def export_zip(self, request, pk=None):
+        tournament = self.get_object()
+        include_contact = bool(
+            request.user.is_authenticated
+            and (request.user.is_superuser or request.user.role in ("ADMIN", "ORGANIZER", "OPERATOR"))
+        )
+        return export_tournament_zip(tournament, include_contact=include_contact)
 
 
 class PlayerCategoryViewSet(viewsets.ModelViewSet):

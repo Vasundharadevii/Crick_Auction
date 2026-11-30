@@ -7,6 +7,7 @@ import {
   formatCurrency,
   formatPlayerSerial,
   resolveApiUrl,
+  resolveMediaUrl,
 } from "../../services/api";
 import { Tournament } from "../../types";
 
@@ -95,6 +96,19 @@ export const ReportsTab: React.FC<Props> = ({ tournament }) => {
             className="px-4 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-xs font-semibold text-amber-900 inline-flex items-center gap-1.5"
           >
             <FileText className="w-3.5 h-3.5" /> Auction Results PDF
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              downloadApiFile(
+                `/tournaments/${tournament.id}/export/zip/`,
+                `${tournament.slug || "tournament"}-complete-export.zip`
+              ).catch((err) => alert(extractErrorMessage(err, "Failed to download ZIP archive.")))
+            }
+            className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold text-white inline-flex items-center gap-1.5"
+            title="Download complete ZIP containing player photos, CSVs, PDFs, and Excel"
+          >
+            <Download className="w-3.5 h-3.5" /> Download ZIP (Data + Photos)
           </button>
         </div>
       </div>
@@ -210,26 +224,44 @@ export const ReportsTab: React.FC<Props> = ({ tournament }) => {
             {t.players.length === 0 ? (
               <p className="text-xs text-slate-400 pt-3">No players acquired yet.</p>
             ) : (
-              <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                {t.players.map((p: any) => (
-                  <div
-                    key={p.id}
-                    className="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs"
-                  >
-                    <div>
-                      <div className="font-bold text-slate-900">
-                        <span className="font-mono text-blue-700 mr-1.5">
-                          {formatPlayerSerial(p.player_code, p.id)}
-                        </span>
-                        {p.full_name}
+              <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {t.players.map((p: any) => {
+                  const pPhoto = resolveMediaUrl(p.photo);
+                  return (
+                    <div
+                      key={p.id}
+                      className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 text-xs"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-16 h-20 rounded-xl bg-white border border-slate-200 overflow-hidden shrink-0 shadow-xs">
+                          {pPhoto ? (
+                            <img
+                              src={pPhoto}
+                              alt={p.full_name}
+                              className="w-full h-full object-cover object-top"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center font-bold text-blue-700 text-base">
+                              {p.full_name?.[0] || "?"}
+                            </div>
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-bold text-slate-900 truncate text-sm">
+                            <span className="font-mono text-xs text-blue-700 mr-1.5">
+                              {formatPlayerSerial(p.player_code, p.id)}
+                            </span>
+                            {p.full_name}
+                          </div>
+                          <div className="text-slate-500 truncate">{p.role_display}</div>
+                        </div>
                       </div>
-                      <div className="text-slate-500">{p.role_display}</div>
+                      <div className="font-display font-bold text-slate-900 text-sm shrink-0">
+                        {formatCurrency(p.sold_price, sym)}
+                      </div>
                     </div>
-                    <div className="font-display font-bold text-slate-900">
-                      {formatCurrency(p.sold_price, sym)}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
