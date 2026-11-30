@@ -7,7 +7,6 @@ import {
   Users,
   Search,
   Play,
-  Pause,
   SkipForward,
   Shuffle,
   CheckCircle2,
@@ -302,9 +301,12 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
 
       if (q) {
         const serial = formatPlayerSerial(p.player_code, p.id).toLowerCase();
+        const numericQ = /^\d+$/.test(q) ? parseInt(q, 10) : null;
+        const serialNum = parseInt(serial, 10);
         return (
           p.full_name.toLowerCase().includes(q) ||
           serial.includes(q) ||
+          (numericQ !== null && !Number.isNaN(serialNum) && serialNum === numericQ) ||
           (p.player_code || "").toLowerCase().includes(q) ||
           p.role_display.toLowerCase().includes(q) ||
           (p.city || "").toLowerCase().includes(q) ||
@@ -1062,7 +1064,7 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                     </span>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
-                    {!isLive ? (
+                    {!isLive && (
                       <button
                         type="button"
                         disabled={busy}
@@ -1077,21 +1079,14 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                       >
                         <Play className="w-4 h-4" /> {isPaused ? "Resume" : "Start Auction"}
                       </button>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => onRunAction("pause", {}, "Auction paused")}
-                        className="px-3 py-2.5 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/45 text-amber-200 text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-40"
-                      >
-                        <Pause className="w-4 h-4" /> Pause Auction
-                      </button>
                     )}
                     <button
                       type="button"
                       disabled={busy || state.session.status === "COMPLETED"}
                       onClick={onRequestConfirmEnd}
-                      className="px-3 py-2.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 text-rose-200 text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-40"
+                      className={`${
+                        isLive ? "col-span-2" : ""
+                      } px-3 py-2.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 text-rose-200 text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-40`}
                     >
                       <Power className="w-4 h-4" /> End Auction
                     </button>
@@ -1485,9 +1480,9 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                     </span>
                     <span>
                       <kbd className="px-1 py-0.5 rounded bg-blue-950 border border-blue-400/30 font-mono text-[10px]">
-                        CSK
+                        R / MB
                       </kbd>{" "}
-                      Type Team Code
+                      Instant Team Bid
                     </span>
                     <span>
                       <kbd className="px-1 py-0.5 rounded bg-blue-950 border border-blue-400/30 font-mono text-[10px]">
@@ -1499,7 +1494,7 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                       <kbd className="px-1 py-0.5 rounded bg-blue-950 border border-blue-400/30 font-mono text-[10px]">
                         Enter
                       </kbd>{" "}
-                      Bid / Confirm Sold
+                      Confirm / Raise Bid
                     </span>
                   </div>
                 </div>
