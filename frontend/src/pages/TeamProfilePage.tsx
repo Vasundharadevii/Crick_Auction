@@ -11,6 +11,7 @@ import {
 } from "../services/api";
 import { Team } from "../types";
 import { MainLayout } from "../layouts/MainLayout";
+import { PLAYER_GRID_CLASS, PlayerCard } from "../components/shared/PlayerCard";
 
 export const TeamProfilePage: React.FC = () => {
   const { teamId } = useParams<{ teamId: string }>();
@@ -50,7 +51,7 @@ export const TeamProfilePage: React.FC = () => {
 
   return (
     <MainLayout>
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+      <div className="w-full max-w-[1800px] mx-auto px-3 sm:px-5 lg:px-6 py-6 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
             to={`/tournaments/${team.tournament}`}
@@ -135,82 +136,32 @@ export const TeamProfilePage: React.FC = () => {
           </div>
         </div>
 
-        <div className="surface-card rounded-2xl overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-200">
-            <h2 className="font-display text-lg font-bold text-slate-900">
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-xl font-bold text-slate-900">
               Purchased Squad ({team.squad?.length || 0} Players)
             </h2>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left">
-              <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-600 font-semibold">
-                <tr>
-                  <th className="px-4 py-3.5">Player</th>
-                  <th className="px-4 py-3.5">Role</th>
-                  <th className="px-4 py-3.5">Acquisition</th>
-                  <th className="px-4 py-3.5">Base Price</th>
-                  <th className="px-4 py-3.5 text-right">Purchase Price</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200">
-                {!team.squad || team.squad.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="px-4 py-10 text-center text-slate-500">
-                      No players purchased by this team yet.
-                    </td>
-                  </tr>
-                ) : (
-                  team.squad.map((p) => {
-                    const serial = formatPlayerSerial(p.player_code, p.id);
-                    const pPhoto = resolveMediaUrl(p.photo);
-                    return (
-                      <tr key={p.id} className="hover:bg-slate-50/70">
-                        <td className="px-4 py-3 font-semibold text-slate-900">
-                          <div className="flex items-center gap-3.5">
-                            <div className="w-24 h-28 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden shrink-0 shadow-xs">
-                              {pPhoto ? (
-                                <img
-                                  src={pPhoto}
-                                  alt={p.full_name}
-                                  className="w-full h-full object-cover object-top"
-                                />
-                              ) : (
-                                <div className="w-full h-full flex items-center justify-center font-bold text-xl text-blue-800">
-                                  {p.full_name[0]}
-                                </div>
-                              )}
-                            </div>
-                            <div>
-                              <span className="font-mono text-xs text-blue-700 mr-2">{serial}</span>
-                              <span className="text-base">{p.full_name}</span>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 text-slate-700">{p.role_display}</td>
-                        <td className="px-4 py-3">
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
-                              p.is_pre_purchased
-                                ? "bg-amber-50 text-amber-800 border border-amber-200"
-                                : "bg-blue-50 text-blue-800 border border-blue-200"
-                            }`}
-                          >
-                            {p.is_pre_purchased ? "Pre-Purchased" : "Live Auction"}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-slate-600">
-                          {formatCurrency(p.base_price, sym)}
-                        </td>
-                        <td className="px-4 py-3 text-right font-display font-bold text-slate-900">
-                          {formatCurrency(p.sold_price, sym)}
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
+          {!team.squad || team.squad.length === 0 ? (
+            <div className="surface-card rounded-2xl p-10 text-center text-slate-500">
+              No players purchased by this team yet.
+            </div>
+          ) : (
+            <div className={PLAYER_GRID_CLASS}>
+              {team.squad.map((p) => (
+                <PlayerCard
+                  key={p.id}
+                  player={{
+                    ...p,
+                    auction_status: "SOLD",
+                    sold_to_team_short_name: team.short_name,
+                  }}
+                  currencySymbol={sym}
+                  theme="light"
+                />
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </MainLayout>

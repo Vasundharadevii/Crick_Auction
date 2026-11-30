@@ -16,8 +16,13 @@ from rest_framework.views import APIView
 from apps.tournaments.models import Tournament, PlayerCategory
 from apps.teams.models import Team
 from apps.payments.models import Payment
-from apps.users.permissions import IsOrganizerOrAdmin
-from .models import Player
+from apps.users.permissions import (
+    IsOrganizerOrAdmin,
+    is_platform_admin,
+    organizer_visible_tournaments_q,
+    user_can_access_tournament,
+)
+from .models import Player, normalize_player_serial
 from .serializers import PlayerSerializer, PublicPlayerRegistrationSerializer
 
 
@@ -48,6 +53,11 @@ class PlayerViewSet(viewsets.ModelViewSet):
         qs = Player.objects.select_related(
             "tournament", "category", "sold_to_team"
         ).prefetch_related("payments")
+        user = self.request.user
+        if user and user.is_authenticated and not is_platform_admin(user):
+            qs = qs.filter(organizer_visible_tournaments_q(user, prefix="tournament")).distinct()
+        elif not (user and user.is_authenticated):
+            qs = qs.filter(tournament__approval_status=Tournament.ApprovalStatus.APPROVED)
         tournament_id = self.request.query_params.get("tournament")
         if tournament_id:
             qs = qs.filter(tournament_id=tournament_id)
@@ -78,6 +88,10 @@ class PlayerViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         tournament = serializer.validated_data["tournament"]
+        if not user_can_access_tournament(self.request.user, tournament):
+            raise drf_serializers.ValidationError(
+                {"detail": "You do not have permission to manage players for this tournament."}
+            )
         if tournament.approval_status != Tournament.ApprovalStatus.APPROVED:
             raise drf_serializers.ValidationError(
                 {
@@ -241,6 +255,11 @@ class PlayerViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         tournament = get_object_or_404(Tournament, pk=tournament_id)
+        if not user_can_access_tournament(request.user, tournament):
+            return Response(
+                {"detail": "You do not have permission to import players into this tournament."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         categories = {c.name.lower(): c for c in tournament.categories.all()}
         default_base = (
             tournament.settings.default_base_price
@@ -463,45 +482,102 @@ class PublicRegistrationStatusView(APIView):
 
     def get(self, request):
         query = (request.query_params.get("q") or "").strip()
+        token = (request.query_params.get("token") or "").strip()
+        tournament_id = (request.query_params.get("tournament") or "").strip()
         if not query:
             return Response(
                 {"detail": "Provide registration code, email, or phone as ?q=..."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        players = Player.objects.filter(
+        scoped_tournament = None
+        if token:
+            scoped_tournament = Tournament.objects.filter(
+                Q(player_registration_token=token) | Q(team_registration_token=token)
+            ).first()
+            if not scoped_tournament:
+                return Response(
+                    {"players": [], "teams": [], "scoped_tournament": None}
+                )
+        elif tournament_id and tournament_id.isdigit():
+            scoped_tournament = Tournament.objects.filter(pk=int(tournament_id)).first()
+
+        player_qs = Player.objects.filter(
             Q(registration_code__iexact=query)
             | Q(player_code__iexact=query)
             | Q(email__iexact=query)
             | Q(phone__iexact=query)
             | Q(payments__registration_id__iexact=query)
-        ).select_related("tournament", "category", "sold_to_team").distinct()[:10]
+        ).select_related("tournament", "category", "sold_to_team").distinct()
 
-        teams = Team.objects.filter(
+        team_qs = Team.objects.filter(
             Q(registration_code__iexact=query)
             | Q(email__iexact=query)
             | Q(phone__iexact=query)
-        ).select_related("tournament")[:10]
+        ).select_related("tournament")
+
+        # Never expose registrations from other tournaments/organizations when scoped
+        if scoped_tournament is not None:
+            player_qs = player_qs.filter(tournament=scoped_tournament)
+            team_qs = team_qs.filter(tournament=scoped_tournament)
+        else:
+            player_qs = player_qs.filter(tournament__approval_status=Tournament.ApprovalStatus.APPROVED)
+            team_qs = team_qs.filter(tournament__approval_status=Tournament.ApprovalStatus.APPROVED)
+
+        players = player_qs[:10]
+        teams = team_qs[:10]
+
+        def _photo_url(field):
+            if not field:
+                return None
+            try:
+                return request.build_absolute_uri(field.url)
+            except Exception:
+                return None
 
         return Response(
             {
+                "scoped_tournament": (
+                    {
+                        "id": scoped_tournament.id,
+                        "name": scoped_tournament.name,
+                        "season": scoped_tournament.season,
+                    }
+                    if scoped_tournament
+                    else None
+                ),
                 "players": [
                     {
                         "id": p.id,
                         "registration_code": p.registration_code,
-                        "player_code": p.player_code,
+                        "player_code": normalize_player_serial(p.player_code) or f"{p.id:03d}",
                         "full_name": p.full_name,
+                        "photo": _photo_url(p.photo),
+                        "city": p.city,
+                        "age": p.age,
+                        "tournament_id": p.tournament_id,
                         "tournament_name": p.tournament.name,
+                        "tournament_season": p.tournament.season,
+                        "currency_symbol": p.tournament.currency_symbol,
                         "role": p.get_role_display(),
+                        "batting_style": p.get_batting_style_display(),
+                        "category_tier": p.category_tier,
+                        "base_price": float(p.base_price or 0),
                         "registration_status": p.registration_status,
                         "auction_status": p.auction_status,
                         "sold_to_team": p.sold_to_team.name if p.sold_to_team else None,
                         "sold_price": float(p.sold_price) if p.sold_price else None,
+                        "payment_registration_id": (
+                            p.payments.order_by("-created_at").first().registration_id
+                            if p.payments.exists()
+                            else None
+                        ),
                         "payment_status": (
                             p.payments.order_by("-created_at").first().status
                             if p.payments.exists()
                             else "NONE"
                         ),
+                        "created_at": p.created_at.isoformat() if p.created_at else None,
                     }
                     for p in players
                 ],
@@ -510,7 +586,10 @@ class PublicRegistrationStatusView(APIView):
                         "id": t.id,
                         "registration_code": t.registration_code,
                         "name": t.name,
+                        "short_name": t.short_name,
+                        "tournament_id": t.tournament_id,
                         "tournament_name": t.tournament.name,
+                        "tournament_season": t.tournament.season,
                         "owner_name": t.owner_name,
                         "registration_status": t.registration_status,
                     }

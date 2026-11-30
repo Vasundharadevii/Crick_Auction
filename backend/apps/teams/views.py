@@ -12,7 +12,12 @@ from rest_framework.views import APIView
 from apps.auction.models import TeamSquadEntry
 from apps.players.models import Player
 from apps.tournaments.models import Tournament
-from apps.users.permissions import IsOrganizerOrAdmin
+from apps.users.permissions import (
+    IsOrganizerOrAdmin,
+    is_platform_admin,
+    organizer_visible_tournaments_q,
+    user_can_access_tournament,
+)
 from .models import Team
 from .serializers import TeamSerializer, TeamDetailSerializer, PublicTeamRegistrationSerializer
 
@@ -32,6 +37,11 @@ class TeamViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = Team.objects.select_related("tournament", "tournament__settings")
+        user = self.request.user
+        if user and user.is_authenticated and not is_platform_admin(user):
+            qs = qs.filter(organizer_visible_tournaments_q(user, prefix="tournament")).distinct()
+        elif not (user and user.is_authenticated):
+            qs = qs.filter(tournament__approval_status=Tournament.ApprovalStatus.APPROVED)
         tournament_id = self.request.query_params.get("tournament")
         if tournament_id:
             qs = qs.filter(tournament_id=tournament_id)
@@ -53,6 +63,10 @@ class TeamViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         tournament = serializer.validated_data["tournament"]
+        if not user_can_access_tournament(self.request.user, tournament):
+            raise drf_serializers.ValidationError(
+                {"detail": "You do not have permission to manage teams for this tournament."}
+            )
         if tournament.approval_status != Tournament.ApprovalStatus.APPROVED:
             raise drf_serializers.ValidationError(
                 {
@@ -115,6 +129,11 @@ class TeamViewSet(viewsets.ModelViewSet):
 
         with transaction.atomic():
             team = Team.objects.select_for_update().select_related("tournament", "tournament__settings").get(pk=pk)
+            if not user_can_access_tournament(request.user, team.tournament):
+                return Response(
+                    {"detail": "You do not have permission to manage teams for this tournament."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
             if team.registration_status != Team.RegistrationStatus.APPROVED:
                 return Response(
                     {"detail": "Approve this team first before pre-purchasing players."},
@@ -217,6 +236,11 @@ class TeamViewSet(viewsets.ModelViewSet):
 
         with transaction.atomic():
             team = Team.objects.select_for_update().select_related("tournament").get(pk=pk)
+            if not user_can_access_tournament(request.user, team.tournament):
+                return Response(
+                    {"detail": "You do not have permission to manage teams for this tournament."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
             player = (
                 Player.objects.select_for_update()
                 .filter(pk=player_id, tournament=team.tournament, sold_to_team=team)

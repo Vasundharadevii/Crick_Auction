@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Gavel, Trophy, Users, UserPlus, Shield, Award, ExternalLink } from "lucide-react";
-import { api, formatCurrency, formatPlayerSerial, resolveMediaUrl } from "../services/api";
+import { Gavel, Trophy, Users, UserPlus, Shield, Award, ExternalLink, Download, FileText } from "lucide-react";
+import { api, downloadApiFile, extractErrorMessage, formatCurrency, resolveMediaUrl } from "../services/api";
 import { Player, Team, Tournament } from "../types";
 import { MainLayout } from "../layouts/MainLayout";
+import { PLAYER_GRID_CLASS, PlayerCard } from "../components/shared/PlayerCard";
 
 export const TournamentPublicPage: React.FC = () => {
   const { tournamentId } = useParams<{ tournamentId: string }>();
@@ -12,6 +13,7 @@ export const TournamentPublicPage: React.FC = () => {
   const [players, setPlayers] = useState<Player[]>([]);
   const [tab, setTab] = useState<"TEAMS" | "PLAYERS" | "RESULTS">("TEAMS");
   const [loading, setLoading] = useState(true);
+  const [downloadingKey, setDownloadingKey] = useState<string>("");
 
   useEffect(() => {
     if (!tournamentId) return;
@@ -54,7 +56,7 @@ export const TournamentPublicPage: React.FC = () => {
 
   return (
     <MainLayout>
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+      <div className="w-full max-w-[1800px] mx-auto px-3 sm:px-5 lg:px-6 py-6 space-y-6">
         <div className="surface-card rounded-2xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="flex items-center gap-4">
             <div className="w-16 h-16 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
@@ -99,27 +101,76 @@ export const TournamentPublicPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Navigation Tabs */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
-          {(
-            [
-              ["TEAMS", `Teams (${teams.length})`, Users],
-              ["PLAYERS", `Players (${players.length})`, Shield],
-              ["RESULTS", `Auction Results (${soldPlayers.length} Sold)`, Award],
-            ] as const
-          ).map(([key, label, Icon]) => (
+        {/* Navigation Tabs + Card-Format Player & Team Downloads */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                ["TEAMS", `Teams (${teams.length})`, Users],
+                ["PLAYERS", `Players (${players.length})`, Shield],
+                ["RESULTS", `Auction Results (${soldPlayers.length} Sold)`, Award],
+              ] as const
+            ).map(([key, label, Icon]) => (
+              <button
+                key={key}
+                onClick={() => setTab(key)}
+                className={`px-4 py-2 rounded-lg text-sm font-semibold inline-flex items-center gap-2 transition ${
+                  tab === key
+                    ? "bg-blue-700 text-white"
+                    : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                <Icon className="w-4 h-4" /> {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
             <button
-              key={key}
-              onClick={() => setTab(key)}
-              className={`px-4 py-2 rounded-lg text-sm font-semibold inline-flex items-center gap-2 transition ${
-                tab === key
-                  ? "bg-blue-700 text-white"
-                  : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
-              }`}
+              type="button"
+              disabled={downloadingKey === "players-pdf"}
+              onClick={async () => {
+                setDownloadingKey("players-pdf");
+                try {
+                  await downloadApiFile(
+                    `/tournaments/${tournament.id}/players/pdf/`,
+                    `${tournament.slug || "tournament"}-registered-players.pdf`
+                  );
+                } catch (err: any) {
+                  alert(extractErrorMessage(err, "Failed to download Players PDF."));
+                } finally {
+                  setDownloadingKey("");
+                }
+              }}
+              className="px-3.5 py-2 rounded-lg surface-gold hover:bg-amber-100 text-amber-900 text-xs font-bold inline-flex items-center gap-1.5 transition disabled:opacity-50"
+              title="Download registered players PDF"
             >
-              <Icon className="w-4 h-4" /> {label}
+              <FileText className="w-3.5 h-3.5" />
+              {downloadingKey === "players-pdf" ? "Preparing..." : "Download Players PDF"}
             </button>
-          ))}
+            <button
+              type="button"
+              disabled={downloadingKey === "teams-pdf"}
+              onClick={async () => {
+                setDownloadingKey("teams-pdf");
+                try {
+                  await downloadApiFile(
+                    `/tournaments/${tournament.id}/teams/pdf/`,
+                    `${tournament.slug || "tournament"}-all-teams.pdf`
+                  );
+                } catch (err: any) {
+                  alert(extractErrorMessage(err, "Failed to download Teams PDF."));
+                } finally {
+                  setDownloadingKey("");
+                }
+              }}
+              className="px-3.5 py-2 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-900 text-xs font-bold inline-flex items-center gap-1.5 transition disabled:opacity-50"
+              title="Download teams & squads PDF"
+            >
+              <Download className="w-3.5 h-3.5" />
+              {downloadingKey === "teams-pdf" ? "Preparing..." : "Download Teams PDF"}
+            </button>
+          </div>
         </div>
 
         {tab === "TEAMS" && (
@@ -191,134 +242,30 @@ export const TournamentPublicPage: React.FC = () => {
         )}
 
         {tab === "PLAYERS" && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className={PLAYER_GRID_CLASS}>
             {players.length === 0 ? (
               <div className="col-span-full surface-card rounded-2xl p-10 text-center text-slate-500">
                 No approved players yet.
               </div>
             ) : (
-              players.map((p) => {
-                const pPhoto = resolveMediaUrl(p.photo);
-                const serial = formatPlayerSerial(p.player_code, p.id);
-                return (
-                  <div
-                    key={p.id}
-                    className="surface-card rounded-2xl overflow-hidden flex flex-col justify-between"
-                  >
-                    <div>
-                      <div className="relative w-full h-56 bg-slate-100 border-b border-slate-200 overflow-hidden flex items-center justify-center">
-                        {pPhoto ? (
-                          <img
-                            src={pPhoto}
-                            alt={p.full_name}
-                            className="w-full h-full object-contain bg-slate-100"
-                          />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center font-display text-4xl font-bold text-blue-800">
-                            {p.full_name[0]}
-                          </div>
-                        )}
-                        <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-md bg-white/95 border border-slate-200 font-mono text-xs font-bold text-blue-800 shadow-xs">
-                          {serial}
-                        </span>
-                      </div>
-                      <div className="p-4 pb-2 min-w-0">
-                        <h4 className="font-display text-base font-bold text-slate-900 truncate">
-                          {p.full_name}
-                        </h4>
-                        <div className="text-xs text-slate-500 mt-0.5">{p.role_display}</div>
-                      </div>
-                    </div>
-
-                    <div className="mx-4 mb-4 mt-2 pt-3 border-t border-slate-200 flex items-center justify-between text-xs">
-                      <span className="text-slate-600">
-                        Base: <strong className="text-slate-900">{formatCurrency(p.base_price, sym)}</strong>
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                          p.auction_status === "SOLD"
-                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                            : p.auction_status === "UNSOLD"
-                            ? "bg-red-50 text-red-700 border border-red-200"
-                            : "bg-slate-100 text-slate-700"
-                        }`}
-                      >
-                        {p.auction_status}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })
+              players.map((p) => (
+                <PlayerCard key={p.id} player={p} currencySymbol={sym} theme="light" />
+              ))
             )}
           </div>
         )}
 
         {tab === "RESULTS" && (
-          <div className="surface-card rounded-2xl overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-600 font-semibold">
-                  <tr>
-                    <th className="px-4 py-3.5">Player</th>
-                    <th className="px-4 py-3.5">Role</th>
-                    <th className="px-4 py-3.5">Base Price</th>
-                    <th className="px-4 py-3.5">Sold To</th>
-                    <th className="px-4 py-3.5 text-right">Sold Price</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {soldPlayers.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="px-4 py-10 text-center text-slate-500">
-                        No players sold yet.
-                      </td>
-                    </tr>
-                  ) : (
-                    soldPlayers.map((p) => {
-                      const pPhoto = resolveMediaUrl(p.photo);
-                      const serial = formatPlayerSerial(p.player_code, p.id);
-                      return (
-                        <tr key={p.id} className="hover:bg-slate-50/70">
-                          <td className="px-4 py-3 font-semibold text-slate-900">
-                            <div className="flex items-center gap-3">
-                              <div className="w-16 h-20 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden shrink-0">
-                                {pPhoto ? (
-                                  <img
-                                    src={pPhoto}
-                                    alt={p.full_name}
-                                    className="w-full h-full object-cover object-top"
-                                  />
-                                ) : (
-                                  <div className="w-full h-full flex items-center justify-center font-bold text-blue-800">
-                                    {p.full_name[0]}
-                                  </div>
-                                )}
-                              </div>
-                              <div>
-                                <span className="text-blue-700 font-mono text-xs mr-2">
-                                  {serial}
-                                </span>
-                                {p.full_name}
-                              </div>
-                            </div>
-                          </td>
-                          <td className="px-4 py-3 text-slate-700">{p.role_display}</td>
-                          <td className="px-4 py-3 text-slate-600">
-                            {formatCurrency(p.base_price, sym)}
-                          </td>
-                          <td className="px-4 py-3 font-semibold text-slate-900">
-                            {p.sold_to_team_name}
-                          </td>
-                          <td className="px-4 py-3 text-right font-display font-bold text-emerald-700">
-                            {formatCurrency(p.sold_price, sym)}
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
+          <div className={PLAYER_GRID_CLASS}>
+            {soldPlayers.length === 0 ? (
+              <div className="col-span-full surface-card rounded-2xl p-10 text-center text-slate-500">
+                No players sold yet.
+              </div>
+            ) : (
+              soldPlayers.map((p) => (
+                <PlayerCard key={p.id} player={p} currencySymbol={sym} theme="light" />
+              ))
+            )}
           </div>
         )}
       </div>

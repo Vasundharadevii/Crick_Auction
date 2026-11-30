@@ -86,7 +86,7 @@ export const CreateTournamentPage: React.FC = () => {
 
   return (
     <MainLayout>
-      <div className="max-w-4xl mx-auto px-4 py-8">
+      <div className="w-full max-w-[1400px] mx-auto px-3 sm:px-5 lg:px-6 py-6">
         <div className="surface-elevated rounded-2xl p-6 sm:p-8">
           <div className="flex items-center gap-3.5 pb-5 border-b border-slate-200">
             <div className="w-12 h-12 rounded-xl bg-blue-700 flex items-center justify-center ring-1 ring-amber-400/50">

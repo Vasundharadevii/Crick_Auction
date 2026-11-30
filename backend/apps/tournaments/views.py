@@ -6,7 +6,13 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.users.models import User
-from apps.users.permissions import IsOrganizerOrAdmin
+from apps.users.permissions import (
+    IsOrganizerOrAdmin,
+    is_platform_admin,
+    organizer_owned_tournaments_q,
+    organizer_visible_tournaments_q,
+    user_can_access_tournament,
+)
 from apps.users.serializers import UserSerializer
 from apps.teams.models import Team
 from apps.players.models import Player
@@ -33,19 +39,28 @@ class DashboardOverviewView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        is_platform_admin = bool(request.user.is_superuser or request.user.role == "ADMIN")
-        if is_platform_admin:
+        admin_user = is_platform_admin(request.user)
+        if admin_user:
             tournaments = Tournament.objects.all()
+            demo_tournaments = Tournament.objects.filter(is_demo=True)
         else:
-            # Show strictly the organizer's own tournaments (never expose other organizers' tournaments)
-            tournaments = Tournament.objects.filter(created_by=request.user)
+            # Show strictly the organizer's own/assigned real tournaments (never mix demo or other organizers' data)
+            tournaments = (
+                Tournament.objects.filter(organizer_owned_tournaments_q(request.user))
+                .filter(is_demo=False)
+                .distinct()
+            )
+            demo_tournaments = Tournament.objects.filter(
+                is_demo=True,
+                approval_status=Tournament.ApprovalStatus.APPROVED,
+            )
 
         teams = Team.objects.filter(tournament__in=tournaments)
         players = Player.objects.filter(tournament__in=tournaments)
         payments = Payment.objects.filter(tournament__in=tournaments)
         pending_approvals = (
             Tournament.objects.filter(approval_status=Tournament.ApprovalStatus.PENDING_APPROVAL)
-            if is_platform_admin
+            if admin_user
             else Tournament.objects.none()
         )
         pending_organizers = (
@@ -53,13 +68,13 @@ class DashboardOverviewView(APIView):
                 role=User.Role.ORGANIZER,
                 approval_status=User.ApprovalStatus.PENDING,
             ).order_by("-created_at")
-            if is_platform_admin
+            if admin_user
             else User.objects.none()
         )
 
         return Response(
             {
-                "is_platform_admin": is_platform_admin,
+                "is_platform_admin": admin_user,
                 "active_tournaments": tournaments.filter(
                     approval_status=Tournament.ApprovalStatus.APPROVED,
                     status__in=["REGISTRATION_OPEN", "AUCTION_READY", "LIVE"],
@@ -87,7 +102,10 @@ class DashboardOverviewView(APIView):
                     pending_approvals, many=True, context={"request": request}
                 ).data,
                 "recent_tournaments": TournamentSerializer(
-                    tournaments[:25], many=True, context={"request": request}
+                    tournaments[:50], many=True, context={"request": request}
+                ).data,
+                "demo_tournaments": TournamentSerializer(
+                    demo_tournaments[:5], many=True, context={"request": request}
                 ).data,
             }
         )
@@ -103,17 +121,18 @@ class TournamentViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         qs = super().get_queryset()
         user = self.request.user
+        if is_platform_admin(user):
+            return qs
+        if user and user.is_authenticated:
+            if self.action == "list":
+                # Logged-in organizers see ONLY tournaments created by / assigned to them
+                return qs.filter(organizer_owned_tournaments_q(user), is_demo=False).distinct()
+            # Detail/export actions allow own tournaments + Demo sandbox (strictly blocking other organizers)
+            return qs.filter(organizer_visible_tournaments_q(user)).distinct()
         if self.action == "list":
-            if user.is_authenticated and (user.is_superuser or user.role == "ADMIN"):
-                return qs
-            if user.is_authenticated:
-                from django.db.models import Q
-                return qs.filter(
-                    Q(approval_status=Tournament.ApprovalStatus.APPROVED)
-                    | Q(created_by=user)
-                )
-            return qs.filter(approval_status=Tournament.ApprovalStatus.APPROVED)
-        return qs
+            # Anonymous visitors see ONLY the Demo Tournament in the public listing
+            return qs.filter(is_demo=True, approval_status=Tournament.ApprovalStatus.APPROVED)
+        return qs.filter(approval_status=Tournament.ApprovalStatus.APPROVED)
 
     def get_permissions(self):
         if self.action in (
@@ -301,6 +320,9 @@ class OperatorPermissionViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = OperatorPermission.objects.select_related("user", "tournament")
+        user = self.request.user
+        if not is_platform_admin(user):
+            qs = qs.filter(organizer_owned_tournaments_q(user, prefix="tournament")).distinct()
         tournament_id = self.request.query_params.get("tournament")
         if tournament_id:
             qs = qs.filter(tournament_id=tournament_id)

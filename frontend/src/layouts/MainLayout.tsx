@@ -26,10 +26,15 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
     navigate("/");
   };
 
+  const isHomePage = location.pathname === "/";
+  const containerClass = isHomePage
+    ? "max-w-7xl mx-auto px-4 sm:px-6"
+    : "w-full max-w-[1800px] mx-auto px-3 sm:px-5 lg:px-6";
+
   return (
     <div className="min-h-screen flex flex-col bg-[#f7f3ea] text-[#0f2147]">
       <header className="sticky top-0 z-40 bg-[#fdfaf2]/95 backdrop-blur-md border-b border-[#d9cfbd] shadow-xs">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+        <div className={`${containerClass} h-16 flex items-center justify-between gap-4`}>
           <Link to="/" className="flex items-center gap-2.5 shrink-0">
             <div className="w-10 h-10 rounded-xl bg-[#163d8a] flex items-center justify-center shadow-sm ring-1 ring-amber-400/60">
               <Trophy className="w-5 h-5 text-amber-300" />
@@ -126,7 +131,7 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
       <main className="flex-1">{children}</main>
 
       <footer className="border-t border-[#d9cfbd] bg-[#fdfaf2] py-5 mt-12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-sm text-[#354c73]">
+        <div className={`${containerClass} flex flex-col sm:flex-row items-center justify-between gap-2 text-sm text-[#354c73]`}>
           <div>
             <strong className="text-[#0f2147]">CricBid</strong> — Cricket Player Auction Platform
           </div>

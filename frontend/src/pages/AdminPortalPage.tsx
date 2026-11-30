@@ -171,7 +171,7 @@ export const AdminPortalPage: React.FC = () => {
 
   return (
     <MainLayout>
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-7">
+      <div className="w-full max-w-[1800px] mx-auto px-3 sm:px-5 lg:px-6 py-6 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-800 mb-1">
@@ -476,6 +476,11 @@ export const AdminPortalPage: React.FC = () => {
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-display text-lg font-bold text-[#0f2147]">{t.name}</span>
+                      {t.is_demo && (
+                        <span className="px-2 py-0.5 rounded-full surface-gold text-amber-900 text-[10px] font-extrabold uppercase">
+                          DEMO
+                        </span>
+                      )}
                       <span
                         className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
                           t.approval_status === "APPROVED"
@@ -488,17 +493,52 @@ export const AdminPortalPage: React.FC = () => {
                         {t.approval_status.replace("_", " ")}
                       </span>
                     </div>
-                    <div className="text-xs text-[#4a5d80] mt-0.5">
-                      {t.season} • Teams: {t.stats?.approved_teams ?? 0} • Increment:{" "}
-                      {formatCurrency(t.settings?.min_bid_increment, t.currency_symbol)}
+                    <div className="text-xs text-[#4a5d80] mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                      <span>{t.season}</span>
+                      <span>•</span>
+                      <span>
+                        Organizer: <strong className="text-[#0f2147]">{t.organizer_name || "Platform"}</strong>
+                        {t.organizer_email ? ` (${t.organizer_email})` : ""}
+                      </span>
+                      <span>•</span>
+                      <span>
+                        Teams: <strong className="text-[#0f2147]">{t.stats?.approved_teams ?? 0}</strong>
+                      </span>
+                      <span>•</span>
+                      <span>
+                        Players:{" "}
+                        <strong className="text-[#0f2147]">
+                          {t.stats?.approved_players ?? 0} / {t.stats?.total_players ?? 0}
+                        </strong>
+                      </span>
+                      <span>•</span>
+                      <span>
+                        Purse:{" "}
+                        <strong className="text-[#0f2147]">
+                          {formatCurrency(t.settings?.team_purse, t.currency_symbol)}
+                        </strong>
+                      </span>
+                      <span>•</span>
+                      <span>
+                        Increment:{" "}
+                        <strong className="text-[#8a5d07]">
+                          {formatCurrency(t.settings?.min_bid_increment, t.currency_symbol)}
+                        </strong>
+                      </span>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Link
                       to={`/dashboard/tournaments/${t.id}`}
                       className="px-3.5 py-2 rounded-lg btn-secondary text-xs inline-flex items-center gap-1.5"
                     >
-                      <Settings className="w-3.5 h-3.5 text-blue-800" /> Manage
+                      <Settings className="w-3.5 h-3.5 text-blue-800" /> Manage All Details
+                    </Link>
+                    <Link
+                      to={`/tournaments/${t.id}`}
+                      className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-semibold text-xs inline-flex items-center gap-1.5"
+                    >
+                      Teams &amp; Results
                     </Link>
                     {t.approval_status === "APPROVED" && (
                       <Link

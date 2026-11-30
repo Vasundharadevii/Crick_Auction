@@ -9,7 +9,11 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.users.permissions import IsOrganizerOrAdmin
+from apps.users.permissions import (
+    IsOrganizerOrAdmin,
+    is_platform_admin,
+    organizer_visible_tournaments_q,
+)
 from .models import Payment
 from .serializers import PaymentSerializer
 
@@ -37,6 +41,10 @@ class PaymentViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = Payment.objects.select_related("tournament", "player", "verified_by")
+        user = self.request.user
+        if self.action not in ("create_razorpay_order", "verify_razorpay_payment", "submit_manual_reference"):
+            if user and user.is_authenticated and not is_platform_admin(user):
+                qs = qs.filter(organizer_visible_tournaments_q(user, prefix="tournament")).distinct()
         tournament_id = self.request.query_params.get("tournament")
         if tournament_id:
             qs = qs.filter(tournament_id=tournament_id)

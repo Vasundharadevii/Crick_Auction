@@ -806,3 +806,142 @@ class MaxBidAndAuctionEngineTests(TestCase):
         finally:
             if p0.photo:
                 p0.photo.delete(save=False)
+
+    def test_tournament_access_control_and_registration_status_scoping(self):
+        from django.contrib.auth import get_user_model
+        from rest_framework.authtoken.models import Token
+        from rest_framework.test import APIClient
+        from apps.payments.models import Payment
+
+        User = get_user_model()
+        admin_user = User.objects.create_superuser(
+            username="acl_admin",
+            email="acl_admin@test.local",
+            password="Password123!",
+            role=User.Role.ADMIN,
+        )
+        org_a = User.objects.create_user(
+            username="org_alpha",
+            email="org_alpha@test.local",
+            password="Password123!",
+            role=User.Role.ORGANIZER,
+            approval_status=User.ApprovalStatus.APPROVED,
+            organization_name="Alpha Cricket Org",
+        )
+        org_b = User.objects.create_user(
+            username="org_beta",
+            email="org_beta@test.local",
+            password="Password123!",
+            role=User.Role.ORGANIZER,
+            approval_status=User.ApprovalStatus.APPROVED,
+            organization_name="Beta Cricket Org",
+        )
+
+        # Create 3 tournaments: Org A's, Org B's, and a Demo Tournament
+        t_a = Tournament.objects.create(
+            name="Alpha Premier Cup",
+            season="2026",
+            created_by=org_a,
+            approval_status=Tournament.ApprovalStatus.APPROVED,
+            is_demo=False,
+        )
+        t_b = Tournament.objects.create(
+            name="Beta Champions Trophy",
+            season="2026",
+            created_by=org_b,
+            approval_status=Tournament.ApprovalStatus.APPROVED,
+            is_demo=False,
+        )
+        t_demo = Tournament.objects.create(
+            name="ArenaOS Demo Cup",
+            season="2026",
+            created_by=admin_user,
+            approval_status=Tournament.ApprovalStatus.APPROVED,
+            is_demo=True,
+        )
+
+        # Players in Org A and Org B sharing the same phone to test strict tournament scoping
+        p_a = Player.objects.create(
+            tournament=t_a,
+            full_name="Alpha Player",
+            phone="9998887776",
+            role=Player.Role.BATTER,
+            registration_status=Player.RegistrationStatus.PENDING,
+        )
+        p_b = Player.objects.create(
+            tournament=t_b,
+            full_name="Beta Player",
+            phone="9998887776",
+            role=Player.Role.BOWLER,
+            registration_status=Player.RegistrationStatus.APPROVED,
+        )
+        Payment.objects.create(
+            tournament=t_b,
+            player=p_b,
+            amount=Decimal("500.00"),
+            status=Payment.Status.PAID,
+        )
+
+        def _client_for(u):
+            tok, _ = Token.objects.get_or_create(user=u)
+            c = APIClient()
+            c.credentials(HTTP_AUTHORIZATION=f"Token {tok.key}")
+            return c
+
+        c_a = _client_for(org_a)
+        c_admin = _client_for(admin_user)
+
+        # 0. Anonymous visitor lists tournaments -> ONLY sees Demo Tournament (NEVER t_a or t_b!)
+        anon = APIClient()
+        list_anon = anon.get("/api/tournaments/")
+        self.assertEqual(list_anon.status_code, 200)
+        ids_anon = {item["id"] for item in list_anon.data}
+        self.assertIn(t_demo.id, ids_anon)
+        self.assertNotIn(t_a.id, ids_anon)
+        self.assertNotIn(t_b.id, ids_anon)
+
+        # 1. Organizer A lists tournaments -> ONLY sees tournaments created by Organizer A (NEVER t_b or demo!)
+        list_a = c_a.get("/api/tournaments/")
+        self.assertEqual(list_a.status_code, 200)
+        ids_a = {item["id"] for item in list_a.data}
+        self.assertEqual(ids_a, {t_a.id})
+        self.assertNotIn(t_b.id, ids_a)
+
+        # 2. Organizer A Dashboard Overview -> own tournaments separate from demo_tournaments, NEVER t_b
+        ov_a = c_a.get("/api/dashboard/overview/")
+        self.assertEqual(ov_a.status_code, 200)
+        own_ids = {item["id"] for item in ov_a.data["recent_tournaments"]}
+        demo_ids = {item["id"] for item in ov_a.data["demo_tournaments"]}
+        self.assertEqual(own_ids, {t_a.id})
+        self.assertIn(t_demo.id, demo_ids)
+        self.assertNotIn(t_b.id, own_ids)
+
+        # 3. Organizer A CANNOT retrieve, inspect players/payments, or control auction of Org B's tournament
+        self.assertEqual(c_a.get(f"/api/tournaments/{t_b.id}/").status_code, 404)
+        self.assertEqual(c_a.get(f"/api/players/?tournament={t_b.id}").data, [])
+        self.assertEqual(c_a.get(f"/api/payments/?tournament={t_b.id}").data, [])
+        self.assertEqual(c_a.get(f"/api/auction/{t_b.id}/state/").status_code, 403)
+        self.assertEqual(c_a.post(f"/api/auction/{t_b.id}/start/").status_code, 403)
+
+        # 4. Platform Admin sees ALL tournaments (t_a, t_b, t_demo)
+        list_admin = c_admin.get("/api/tournaments/")
+        self.assertEqual(list_admin.status_code, 200)
+        ids_admin = {item["id"] for item in list_admin.data}
+        self.assertTrue({t_a.id, t_b.id, t_demo.id}.issubset(ids_admin))
+
+        # 5. Registration status scoped by tournament token shows ONLY that tournament's registration & live status updates
+        st_before = anon.get(
+            f"/api/public/registration-status/?q=9998887776&token={t_a.player_registration_token}"
+        )
+        self.assertEqual(st_before.status_code, 200)
+        self.assertEqual(len(st_before.data["players"]), 1)
+        self.assertEqual(st_before.data["players"][0]["id"], p_a.id)
+        self.assertEqual(st_before.data["players"][0]["registration_status"], "PENDING")
+
+        # Organizer A approves p_a -> status lookup immediately reflects APPROVED
+        app_resp = c_a.post(f"/api/players/{p_a.id}/approve/")
+        self.assertEqual(app_resp.status_code, 200)
+        st_after = anon.get(
+            f"/api/public/registration-status/?q=9998887776&token={t_a.player_registration_token}"
+        )
+        self.assertEqual(st_after.data["players"][0]["registration_status"], "APPROVED")

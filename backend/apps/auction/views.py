@@ -6,7 +6,7 @@ from rest_framework.views import APIView
 from apps.auction.models import AuctionEvent, AuctionSession
 from apps.auction.services import engine
 from apps.tournaments.models import Tournament
-from apps.users.permissions import IsOperatorOrAbove
+from apps.users.permissions import IsOperatorOrAbove, user_can_access_tournament
 
 
 class AuctionStateView(APIView):
@@ -16,6 +16,18 @@ class AuctionStateView(APIView):
 
     def get(self, request, tournament_id):
         try:
+            tournament = Tournament.objects.select_related("organization").get(pk=tournament_id)
+            if request.user and request.user.is_authenticated:
+                if not user_can_access_tournament(request.user, tournament):
+                    return Response(
+                        {"detail": "You do not have permission to access this tournament's auction."},
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
+            elif tournament.approval_status != Tournament.ApprovalStatus.APPROVED:
+                return Response(
+                    {"detail": "Tournament not found."},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
             state = engine.get_full_auction_state(tournament_id)
             return Response(state)
         except Tournament.DoesNotExist:
@@ -25,7 +37,23 @@ class AuctionStateView(APIView):
 class AuctionActionBaseView(APIView):
     permission_classes = [IsOperatorOrAbove]
 
+    def _check_tournament_access(self, request, tournament_id):
+        tournament = Tournament.objects.select_related("organization").filter(pk=tournament_id).first()
+        if tournament is None:
+            return Response({"detail": "Tournament not found."}, status=status.HTTP_404_NOT_FOUND)
+        if not user_can_access_tournament(request.user, tournament):
+            return Response(
+                {"detail": "You do not have permission to control this tournament's auction."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return None
+
     def handle_action(self, fn, *args, **kwargs):
+        request = getattr(self, "request", None)
+        if request is not None and args:
+            denied = self._check_tournament_access(request, args[0])
+            if denied is not None:
+                return denied
         try:
             state = fn(*args, **kwargs)
             return Response(state)

@@ -10,6 +10,7 @@ interface OverviewData {
   is_platform_admin: boolean;
   total_tournaments: number;
   recent_tournaments: Tournament[];
+  demo_tournaments?: Tournament[];
 }
 
 export const DashboardPage: React.FC = () => {
@@ -37,7 +38,7 @@ export const DashboardPage: React.FC = () => {
 
   return (
     <MainLayout>
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-7">
+      <div className="w-full max-w-[1800px] mx-auto px-3 sm:px-5 lg:px-6 py-6 space-y-7">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="font-display text-3xl font-extrabold text-[#0f2147]">
@@ -179,6 +180,75 @@ export const DashboardPage: React.FC = () => {
                     </div>
                   );
                 })}
+              </div>
+            )}
+
+            {/* Separate Demo Tournament Showcase (Never Mixed with Organizer's Real Tournament Data) */}
+            {data.demo_tournaments && data.demo_tournaments.length > 0 && (
+              <div className="mt-8 pt-6 border-t border-[#d9cfbd] space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full surface-gold text-amber-900 text-[11px] font-bold uppercase tracking-wider mb-1">
+                      Sandbox / Demo Environment
+                    </div>
+                    <h2 className="font-display text-xl font-bold text-[#0f2147]">
+                      Demo Tournament
+                    </h2>
+                    <p className="text-xs text-[#4a5d80]">
+                      Explore live auction controls, bidding shortcuts, and squad exports using sample demo data. Demo data is strictly isolated from your organization&apos;s tournaments.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  {data.demo_tournaments.map((t) => {
+                    const logo = resolveMediaUrl(t.logo);
+                    return (
+                      <div
+                        key={t.id}
+                        className="rounded-2xl p-5 bg-[#fffdf8] border-2 border-amber-300/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                      >
+                        <div className="flex items-center gap-3.5 min-w-0">
+                          <div className="w-14 h-14 rounded-xl bg-amber-50 border border-amber-300 flex items-center justify-center overflow-hidden shrink-0">
+                            {logo ? (
+                              <img src={logo} alt={t.name} className="w-full h-full object-cover" />
+                            ) : (
+                              <Trophy className="w-6 h-6 text-amber-700" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h3 className="font-display text-lg font-bold text-[#0f2147] truncate">
+                                {t.name}
+                              </h3>
+                              <span className="px-2 py-0.5 rounded-full surface-gold text-amber-900 text-[10px] font-extrabold uppercase">
+                                DEMO
+                              </span>
+                            </div>
+                            <div className="text-xs text-[#4a5d80] mt-0.5">
+                              {t.season} • Teams: {t.stats?.approved_teams ?? 0} • Purse:{" "}
+                              {formatCurrency(t.settings?.team_purse, t.currency_symbol)}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <Link
+                            to={`/dashboard/tournaments/${t.id}`}
+                            className="px-3.5 py-2 rounded-lg btn-secondary text-xs inline-flex items-center gap-1.5"
+                          >
+                            <Settings className="w-3.5 h-3.5 text-[#163d8a]" /> Explore Demo
+                          </Link>
+                          <Link
+                            to={`/auction/${t.id}`}
+                            className="px-3.5 py-2 rounded-lg btn-primary text-xs inline-flex items-center gap-1.5"
+                          >
+                            <Gavel className="w-3.5 h-3.5" /> Open Demo Auction
+                          </Link>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </div>

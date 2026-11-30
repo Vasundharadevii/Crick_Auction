@@ -141,6 +141,21 @@ export const PlayerRegisterPage: React.FC = () => {
 
       const res = await api.post(`/public/register/player/${token}/`, fd);
       setReceipt(res.data);
+      try {
+        const lookupCode =
+          res.data?.player?.registration_code || res.data?.payment?.registration_id || form.phone.trim();
+        localStorage.setItem(
+          "cricbid_last_registration",
+          JSON.stringify({
+            q: lookupCode,
+            token,
+            tournamentName: tournament.name,
+            playerName: res.data?.player?.full_name || form.full_name.trim(),
+          })
+        );
+      } catch {
+        // ignore storage quota errors
+      }
     } catch (err: any) {
       setError(extractErrorMessage(err, "Player registration failed."));
     } finally {
@@ -150,7 +165,7 @@ export const PlayerRegisterPage: React.FC = () => {
 
   return (
     <MainLayout>
-      <div className="max-w-2xl mx-auto px-4 py-10">
+      <div className="w-full max-w-4xl mx-auto px-3 sm:px-5 lg:px-6 py-8">
         {loading ? (
           <div className="text-center py-12 text-slate-600 font-medium">
             Loading player registration form...
@@ -167,48 +182,86 @@ export const PlayerRegisterPage: React.FC = () => {
             <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 mt-4">
               Registration Submitted!
             </h1>
-            <p className="text-sm text-slate-600 mt-2">{receipt.detail}</p>
+            <p className="text-sm text-slate-600 mt-1">{receipt.detail}</p>
 
-            <div className="mt-6 bg-slate-50 border border-slate-200 rounded-xl p-5 text-sm space-y-2 text-left max-w-md mx-auto">
-              <div className="flex justify-between">
+            {/* Clear Registration Status Pill */}
+            <div className="mt-4 inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-50 border border-amber-300 text-amber-900 text-xs font-extrabold uppercase tracking-wider">
+              Registration Status: {receipt.player.registration_status || "PENDING"}
+            </div>
+
+            <div className="mt-5 bg-slate-50 border border-slate-200 rounded-xl p-5 text-sm space-y-2 text-left max-w-lg mx-auto">
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500">Tournament:</span>
+                <strong className="text-slate-900 text-right">{tournament.name}</strong>
+              </div>
+              <div className="flex justify-between gap-2">
                 <span className="text-slate-500">Player Name:</span>
                 <strong className="text-slate-900">{receipt.player.full_name}</strong>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span className="text-slate-500">Player Serial:</span>
                 <strong className="text-blue-700 font-mono">{receipt.player.player_code}</strong>
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Registration ID:</span>
+              {receipt.player.registration_code && (
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">Registration Code:</span>
+                  <strong className="text-blue-800 font-mono">
+                    {receipt.player.registration_code}
+                  </strong>
+                </div>
+              )}
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500">Payment Reference ID:</span>
                 <strong className="text-blue-700 font-mono">
                   {receipt.payment.registration_id}
                 </strong>
               </div>
               {receipt.payment.transaction_id && (
-                <div className="flex justify-between">
+                <div className="flex justify-between gap-2">
                   <span className="text-slate-500">Transaction ID:</span>
                   <strong className="text-slate-900 font-mono">
                     {receipt.payment.transaction_id}
                   </strong>
                 </div>
               )}
-              <div className="flex justify-between">
-                <span className="text-slate-500">Payment Proof:</span>
-                <strong className="text-emerald-700">Screenshot Uploaded</strong>
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500">Registration Status:</span>
+                <strong className="text-amber-800">
+                  {receipt.player.registration_status || "PENDING"}
+                </strong>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span className="text-slate-500">Payment Status:</span>
                 <strong className="text-amber-700">{receipt.payment.status}</strong>
               </div>
             </div>
 
-            <div className="mt-6 flex justify-center">
+            <p className="text-xs text-slate-500 mt-4">
+              Save your Registration Code or bookmark the link below to check approval updates anytime.
+            </p>
+
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
               <Link
-                to="/registration-status"
+                to={`/registration-status?q=${encodeURIComponent(
+                  receipt.player.registration_code || receipt.payment.registration_id
+                )}&token=${encodeURIComponent(token || "")}`}
                 className="px-6 py-2.5 rounded-lg btn-primary text-sm"
               >
-                Check Registration Status
+                Track My Registration Status
               </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  const statusUrl = `${window.location.origin}/registration-status?q=${encodeURIComponent(
+                    receipt.player.registration_code || receipt.payment.registration_id
+                  )}&token=${encodeURIComponent(token || "")}`;
+                  navigator.clipboard.writeText(statusUrl).catch(() => {});
+                  alert("Registration status tracking link copied!");
+                }}
+                className="px-5 py-2.5 rounded-lg btn-secondary text-sm"
+              >
+                Copy Status Link
+              </button>
             </div>
           </div>
         ) : (

@@ -45,6 +45,7 @@ export const TournamentManagePage: React.FC = () => {
   const [players, setPlayers] = useState<Player[]>([]);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [accessError, setAccessError] = useState("");
   const [copiedKey, setCopiedKey] = useState<string>("");
 
   // Quick Edit Star / Gold / Silver Category Base Prices & Bid Increment
@@ -92,6 +93,17 @@ export const TournamentManagePage: React.FC = () => {
       setTeams(tmRes.data);
       setPlayers(pRes.data);
       setPayments(payRes.data);
+      setAccessError("");
+    } catch (err: any) {
+      const code = err?.response?.status;
+      if (code === 403 || code === 404) {
+        setAccessError(
+          "You do not have access to this tournament. Organizers can only view and manage their own tournaments and the Demo Tournament."
+        );
+      } else {
+        setAccessError(extractErrorMessage(err, "Could not load tournament workspace."));
+      }
+      setTournament(null);
     } finally {
       setLoading(false);
     }
@@ -193,11 +205,34 @@ export const TournamentManagePage: React.FC = () => {
     loadAll();
   };
 
-  if (loading || !tournament) {
+  if (loading) {
     return (
       <MainLayout>
-        <div className="max-w-7xl mx-auto px-4 py-16 text-center text-slate-600">
+        <div className="w-full max-w-[1800px] mx-auto px-3 sm:px-5 lg:px-6 py-16 text-center text-slate-600">
           Loading tournament workspace...
+        </div>
+      </MainLayout>
+    );
+  }
+
+  if (!tournament) {
+    return (
+      <MainLayout>
+        <div className="w-full max-w-[1800px] mx-auto px-3 sm:px-5 lg:px-6 py-16">
+          <div className="surface-card rounded-2xl p-8 max-w-xl mx-auto text-center space-y-4">
+            <h2 className="font-display text-2xl font-bold text-slate-900">
+              Tournament Access Restricted
+            </h2>
+            <p className="text-sm text-slate-600">
+              {accessError || "This tournament could not be found or you do not have permission to manage it."}
+            </p>
+            <Link
+              to={user?.role === "ADMIN" ? "/admin-portal" : "/dashboard"}
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl btn-primary text-sm"
+            >
+              <ArrowLeft className="w-4 h-4" /> Back to Dashboard
+            </Link>
+          </div>
         </div>
       </MainLayout>
     );
@@ -240,7 +275,7 @@ export const TournamentManagePage: React.FC = () => {
 
   return (
     <MainLayout>
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+      <div className="w-full max-w-[1800px] mx-auto px-3 sm:px-5 lg:px-6 py-6 space-y-6">
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>

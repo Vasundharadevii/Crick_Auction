@@ -39,6 +39,7 @@ import {
   resolveMediaUrl,
 } from "../../services/api";
 import { AuctionState, Player, PlayerDisplaySettings, Team } from "../../types";
+import { PLAYER_GRID_CLASS, PlayerCard } from "../shared/PlayerCard";
 
 const SafeThumb: React.FC<{
   src: string | null;
@@ -350,7 +351,7 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
         <div
           className={`fixed inset-0 z-50 flex ${
             activeDrawer === "P" || activeDrawer === "T"
-              ? "items-center justify-center p-3 sm:p-6"
+              ? "items-center justify-center p-2 sm:p-4"
               : "items-center justify-end"
           } bg-[#06112b]/70 backdrop-blur-sm`}
           onClick={onClose}
@@ -361,12 +362,12 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
           {activeDrawer === "T" && (
             <motion.div
               key="modal-teams"
-              initial={{ opacity: 0, scale: 0.96, y: 12 }}
+              initial={{ opacity: 0, scale: 0.97, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 12 }}
+              exit={{ opacity: 0, scale: 0.97, y: 10 }}
               transition={{ duration: 0.2 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-5xl max-h-[88vh] bg-[#0c1e46] text-white border border-blue-400/35 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+              className="w-[96vw] max-w-[1680px] h-[92vh] bg-[#0c1e46] text-white border border-blue-400/35 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
             >
               <div className="px-6 py-4 border-b border-blue-400/20 flex flex-wrap items-center justify-between gap-3 bg-[#102759] shrink-0">
                 <div className="flex items-center gap-3 min-w-0">
@@ -572,76 +573,26 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                           No players purchased by this team yet.
                         </div>
                       ) : (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                          {selectedTeamDetail.squad.map((p) => {
-                            const tierInfo =
-                              TIER_BADGES[(p.category_tier || "SILVER").toUpperCase()] ||
-                              TIER_BADGES.SILVER;
-                            const serial = formatPlayerSerial(p.player_code, p.id);
-                            const pPhoto = resolveMediaUrl(p.photo);
-                            return (
-                              <div
-                                key={p.id}
-                                className="rounded-2xl bg-[#132c63] border border-blue-400/30 overflow-hidden flex flex-col justify-between shadow-md"
-                              >
-                                <div>
-                                  {/* Large Prominent Portrait Photo Preserving Original Aspect Ratio */}
-                                  <div className="relative w-full h-56 bg-[#09183a] border-b border-blue-400/25 overflow-hidden flex items-center justify-center">
-                                    <SafeThumb
-                                      src={pPhoto}
-                                      alt={p.full_name}
-                                      className="w-full h-full object-contain bg-[#081533]"
-                                      fallback={
-                                        <div className="w-full h-full flex items-center justify-center font-display text-4xl font-extrabold text-blue-200/75">
-                                          {p.full_name[0]}
-                                        </div>
-                                      }
-                                    />
-                                    <div className="absolute top-2.5 inset-x-2.5 flex items-center justify-between gap-1.5">
-                                      <span className="px-2.5 py-0.5 rounded-md bg-[#061331]/90 border border-amber-400/55 font-mono text-xs font-extrabold text-amber-200 shadow">
-                                        {serial}
-                                      </span>
-                                      <span
-                                        className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold tracking-wide backdrop-blur-sm ${tierInfo.cls}`}
-                                      >
-                                        {tierInfo.short}
-                                      </span>
-                                    </div>
-                                  </div>
-
-                                  <div className="p-3.5 space-y-1">
-                                    <div className="font-display text-base font-extrabold text-white truncate">
-                                      {p.full_name}
-                                    </div>
-                                    <div className="text-xs text-blue-200/85 truncate">
-                                      {p.role_display}
-                                    </div>
-                                  </div>
-                                </div>
-
-                                <div className="px-3.5 pb-3.5 pt-2.5 border-t border-blue-400/20 flex items-center justify-between gap-2">
-                                  <span
-                                    className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide ${
-                                      p.is_pre_purchased
-                                        ? "bg-amber-400/20 text-amber-200 border border-amber-400/50"
-                                        : "bg-blue-500/25 text-blue-100 border border-blue-300/40"
-                                    }`}
-                                  >
-                                    {p.is_pre_purchased ? "Pre-Purchased" : "Sold"}
-                                  </span>
-                                  <div className="font-display text-base font-extrabold text-amber-300 tabular-nums">
-                                    {formatCurrency(p.sold_price, sym)}
-                                  </div>
-                                </div>
-                              </div>
-                            );
-                          })}
+                        <div className={PLAYER_GRID_CLASS}>
+                          {selectedTeamDetail.squad.map((p) => (
+                            <PlayerCard
+                              key={p.id}
+                              player={{
+                                ...p,
+                                auction_status: "SOLD",
+                                sold_to_team_short_name: selectedTeamDetail.short_name,
+                              }}
+                              currencySymbol={sym}
+                              theme="dark"
+                              showBasePrice={false}
+                            />
+                          ))}
                         </div>
                       )}
                     </div>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                     {filteredTeamsWithMatches.map(({ team: t, matchedPlayers }) => {
                       const isLeading = highestBidder?.team_id === t.team_id;
                       return (
@@ -764,12 +715,12 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
           {activeDrawer === "P" && (
             <motion.div
               key="modal-players"
-              initial={{ opacity: 0, scale: 0.96, y: 12 }}
+              initial={{ opacity: 0, scale: 0.97, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 12 }}
+              exit={{ opacity: 0, scale: 0.97, y: 10 }}
               transition={{ duration: 0.2 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-6xl max-h-[90vh] bg-[#0c1e46] text-white border border-blue-400/35 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+              className="w-[96vw] max-w-[1680px] h-[92vh] bg-[#0c1e46] text-white border border-blue-400/35 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
             >
               {/* Modal Header */}
               <div className="px-6 py-4 border-b border-blue-400/20 flex items-center justify-between bg-[#102759] shrink-0">
@@ -926,135 +877,59 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                     No players found matching your current filter.
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                  <div className={PLAYER_GRID_CLASS}>
                     {filteredPlayers.map((p) => {
-                      const tierInfo =
-                        TIER_BADGES[(p.category_tier || "SILVER").toUpperCase()] ||
-                        TIER_BADGES.SILVER;
-                      const stInfo = getAuctionStatusMeta(p.auction_status);
                       const isCurrent = p.id === currentPlayer?.id;
-                      const pPhoto = resolveMediaUrl(p.photo);
-                      const serial = formatPlayerSerial(p.player_code, p.id);
+                      const actionNode = isAuthorizedOperator ? (
+                        p.auction_status === "SOLD" || isCurrent ? null : p.auction_status ===
+                          "UNSOLD" ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => {
+                              onRunAction(
+                                "reauction",
+                                { player_id: p.id, auto_load: !currentPlayer },
+                                `${p.full_name} restored for re-auction`
+                              );
+                              if (!currentPlayer) onClose();
+                            }}
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-amber-400/20 border border-amber-400/50 hover:bg-amber-400/30 text-amber-200 text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" /> Re-Auction
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => {
+                              onRunAction(
+                                "select-player",
+                                { player_id: p.id },
+                                `${p.full_name} brought on stage`
+                              );
+                              onClose();
+                            }}
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                          >
+                            <Play className="w-3.5 h-3.5" /> Present on Block
+                          </button>
+                        )
+                      ) : null;
 
                       return (
-                        <div
+                        <PlayerCard
                           key={p.id}
-                          className={`rounded-2xl border overflow-hidden flex flex-col justify-between transition-all ${
-                            isCurrent
-                              ? "bg-blue-800/75 border-amber-400 shadow-[0_0_20px_rgba(251,191,36,0.22)]"
-                              : "bg-[#12295c]/95 border-blue-400/25 hover:border-blue-300/55"
-                          }`}
-                        >
-                          <div>
-                            {/* Large Prominent Player Portrait */}
-                            <div className="relative w-full h-56 bg-[#081533] border-b border-blue-400/25 overflow-hidden flex items-center justify-center">
-                              <SafeThumb
-                                src={pPhoto}
-                                alt={p.full_name}
-                                className="w-full h-full object-contain bg-[#081533]"
-                                fallback={
-                                  <div className="w-full h-full flex items-center justify-center font-display text-4xl font-extrabold text-blue-200/70">
-                                    {p.full_name[0]}
-                                  </div>
-                                }
-                              />
-                              {/* Overlay Top Serial & Category Badges */}
-                              {(displaySettings.show_serial_number || displaySettings.show_category) && (
-                                <div className="absolute top-2.5 inset-x-2.5 flex items-center justify-between gap-1.5">
-                                  {displaySettings.show_serial_number ? (
-                                    <span className="px-2.5 py-0.5 rounded-md bg-[#061331]/90 border border-amber-400/55 font-mono text-xs font-extrabold text-amber-200 shadow">
-                                      {serial}
-                                    </span>
-                                  ) : (
-                                    <span />
-                                  )}
-                                  {displaySettings.show_category && (
-                                    <span
-                                      className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold tracking-wide backdrop-blur-sm ${tierInfo.cls}`}
-                                    >
-                                      {tierInfo.short}
-                                    </span>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-
-                            {/* Player Identity & Details */}
-                            <div className="p-3.5 space-y-1.5">
-                              <div className="font-display text-base font-extrabold text-white truncate">
-                                {p.full_name}
-                              </div>
-                              {displaySettings.show_role && (
-                                <div className="text-xs text-blue-200/85 truncate">
-                                  {p.role_display}
-                                  {p.batting_style_display ? ` • ${p.batting_style_display}` : ""}
-                                </div>
-                              )}
-                              {displaySettings.show_base_price && (
-                                <div className="text-xs font-bold text-amber-300">
-                                  Base: {formatCurrency(p.base_price, sym)}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* Status, Sold Team Info, Individual PDF & Organizer Quick Action */}
-                          <div className="px-3.5 pb-3.5 pt-2.5 border-t border-blue-400/20 flex items-center justify-between gap-2">
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-1">
-                                <span
-                                  className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${stInfo.cls}`}
-                                >
-                                  {p.is_pre_purchased ? "Pre-Purchased" : stInfo.label}
-                                </span>
-                              </div>
-                              {p.auction_status === "SOLD" && (
-                                <div className="text-[11px] text-amber-200 font-semibold truncate mt-1">
-                                  {p.sold_to_team_name} • {formatCurrency(p.sold_price, sym)}
-                                </div>
-                              )}
-                            </div>
-
-                            {isAuthorizedOperator && (
-                              <div className="shrink-0 flex items-center gap-1.5">
-                                {p.auction_status === "SOLD" || isCurrent ? null : p.auction_status ===
-                                  "UNSOLD" ? (
-                                  <button
-                                    type="button"
-                                    disabled={busy}
-                                    onClick={() => {
-                                      onRunAction(
-                                        "reauction",
-                                        { player_id: p.id, auto_load: !currentPlayer },
-                                        `${p.full_name} restored for re-auction`
-                                      );
-                                      if (!currentPlayer) onClose();
-                                    }}
-                                    className="px-2 py-1 rounded-lg bg-amber-400/20 border border-amber-400/50 hover:bg-amber-400/30 text-amber-200 text-[11px] font-bold inline-flex items-center gap-1"
-                                  >
-                                    <RotateCcw className="w-3 h-3" /> Re-Auction
-                                  </button>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    disabled={busy}
-                                    onClick={() => {
-                                      onRunAction(
-                                        "select-player",
-                                        { player_id: p.id },
-                                        `${p.full_name} brought on stage`
-                                      );
-                                      onClose();
-                                    }}
-                                    className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold inline-flex items-center gap-1"
-                                  >
-                                    <Play className="w-3 h-3" /> Present
-                                  </button>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        </div>
+                          player={p}
+                          currencySymbol={sym}
+                          theme="dark"
+                          highlighted={isCurrent}
+                          showSerial={displaySettings.show_serial_number}
+                          showCategory={displaySettings.show_category}
+                          showRole={displaySettings.show_role}
+                          showBasePrice={displaySettings.show_base_price}
+                          actions={actionNode}
+                        />
                       );
                     })}
                   </div>
@@ -1074,7 +949,7 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
               exit={{ x: "100%" }}
               transition={{ duration: 0.22 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-md h-full bg-[#0c1e46] text-white border-l border-blue-400/30 shadow-2xl flex flex-col"
+              className="w-full max-w-lg h-full bg-[#0c1e46] text-white border-l border-blue-400/30 shadow-2xl flex flex-col"
             >
               <div className="px-5 py-4 border-b border-blue-400/20 flex items-center justify-between bg-[#102759]">
                 <div className="flex items-center gap-3">
@@ -1510,33 +1385,6 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                         </button>
                       </>
                     )}
-                    <button
-                      type="button"
-                      disabled={downloadingEntityKey === "zip"}
-                      onClick={async () => {
-                        setDownloadingEntityKey("zip");
-                        try {
-                          const slug = (state.tournament.name || `tournament-${state.tournament.id}`)
-                            .toLowerCase()
-                            .replace(/[^a-z0-9]+/g, "-")
-                            .replace(/(^-|-$)/g, "");
-                          await downloadApiFile(
-                            `/tournaments/${state.tournament.id}/export/zip/`,
-                            `${slug || "tournament"}-complete-export.zip`
-                          );
-                        } catch (err: any) {
-                          alert(extractErrorMessage(err, "Failed to download ZIP archive."));
-                        } finally {
-                          setDownloadingEntityKey("");
-                        }
-                      }}
-                      className="w-full px-3 py-2.5 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 border border-emerald-300/50 text-white text-xs font-bold inline-flex items-center justify-center gap-2 disabled:opacity-50"
-                    >
-                      <Download className="w-4 h-4" />
-                      {downloadingEntityKey === "zip"
-                        ? "Preparing ZIP (Data + Photos)..."
-                        : "Download ZIP (Data + Photos)"}
-                    </button>
                   </div>
                 </div>
 

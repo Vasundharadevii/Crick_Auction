@@ -137,9 +137,209 @@ def _pdf_photo_cell(image_field, fallback_text: str, max_w: float, max_h: float,
     if rl_img is not None:
         return rl_img
     return Paragraph(
-        f"<font size='8' color='#64748b'><b>{_xml_escape(fallback_text)}</b></font>",
+        f"<font size='16' color='#1e3a8a'><b>{_xml_escape(fallback_text)}</b></font>",
         ParagraphStyle("PhotoFallback", parent=cell_style, alignment=1),
     )
+
+
+def _build_player_card_grid_tables(
+    players,
+    sym: str,
+    styles,
+    include_contact: bool = False,
+    show_sold_price_primary: bool = False,
+    card_width: float = 196.0,
+    gap: float = 6.0,
+):
+    """
+    Renders players in a compact, print-friendly 4-column card grid matching the website PlayerCard layout.
+    Fits 8–12 cards per landscape A4 page with zero split cards and medium-sized aspect-ratio-safe photos.
+    """
+    hdr_left = ParagraphStyle(
+        "CardHdrL",
+        parent=styles["Normal"],
+        fontName="Helvetica-Bold",
+        fontSize=8,
+        leading=9.5,
+        textColor=colors.HexColor("#fde68a"),
+    )
+    hdr_right = ParagraphStyle(
+        "CardHdrR",
+        parent=styles["Normal"],
+        fontName="Helvetica-Bold",
+        fontSize=7,
+        leading=9,
+        alignment=2,
+        textColor=colors.white,
+    )
+    name_style = ParagraphStyle(
+        "CardName",
+        parent=styles["Normal"],
+        fontName="Helvetica-Bold",
+        fontSize=9,
+        leading=10.5,
+        textColor=colors.HexColor("#0f2147"),
+    )
+    meta_style = ParagraphStyle(
+        "CardMeta",
+        parent=styles["Normal"],
+        fontName="Helvetica",
+        fontSize=7.4,
+        leading=9.2,
+        textColor=colors.HexColor("#475569"),
+    )
+    price_style = ParagraphStyle(
+        "CardPrice",
+        parent=styles["Normal"],
+        fontName="Helvetica-Bold",
+        fontSize=8,
+        leading=9.8,
+        textColor=colors.HexColor("#1e3a8a"),
+    )
+    status_style = ParagraphStyle(
+        "CardStatus",
+        parent=styles["Normal"],
+        fontName="Helvetica-Bold",
+        fontSize=7.4,
+        leading=9,
+        alignment=1,
+    )
+
+    def _make_single_card(p):
+        serial = _format_serial(p.player_code, p.id)
+        tier_raw = (getattr(p, "category_tier", None) or "SILVER").upper()
+        tier_short = "STAR" if tier_raw == "STAR" else "GOLD" if tier_raw == "GOLD" else "SILVER"
+        photo_cell = _pdf_photo_cell(p.photo, (p.full_name or serial)[0].upper(), max_w=card_width - 18, max_h=88, cell_style=meta_style)
+
+        bat_short = (p.get_batting_style_display() or "").replace("-Hand Bat", "H Bat")
+        role_line = p.get_role_display() + (f" • {bat_short}" if bat_short else "")
+
+        info_bits = []
+        if p.age:
+            info_bits.append(f"Age {p.age}")
+        if p.city:
+            info_bits.append(p.city)
+        if include_contact and p.phone:
+            info_bits.append(p.phone)
+        sub_meta = " • ".join(info_bits) if info_bits else "-"
+
+        if show_sold_price_primary and p.sold_price is not None:
+            price_line = f"Price: {_pdf_money(p.sold_price, sym)}  (Base {_pdf_money(p.base_price, sym)})"
+        else:
+            price_line = f"Base: {_pdf_money(p.base_price, sym)}"
+
+        if p.auction_status == "SOLD" and p.sold_to_team:
+            tag = "PRE-PURCHASED" if getattr(p, "is_pre_purchased", False) else "SOLD"
+            status_text = f"{tag} • {p.sold_to_team.short_name}"
+            if not show_sold_price_primary and p.sold_price is not None:
+                status_text += f" ({_pdf_money(p.sold_price, sym)})"
+            status_bg = colors.HexColor("#dcfce7") if tag == "SOLD" else colors.HexColor("#fef3c7")
+            status_fg = "#166534" if tag == "SOLD" else "#92400e"
+        elif p.auction_status == "UNSOLD":
+            status_text = "UNSOLD"
+            status_bg = colors.HexColor("#ffe4e6")
+            status_fg = "#9f1239"
+        elif p.registration_status != "APPROVED":
+            status_text = f"REG: {p.registration_status}"
+            status_bg = colors.HexColor("#fef3c7")
+            status_fg = "#92400e"
+        else:
+            status_text = "AVAILABLE"
+            status_bg = colors.HexColor("#e0e7ff")
+            status_fg = "#1e3a8a"
+
+        top_bar = Table(
+            [[Paragraph(f"#{_xml_escape(serial)}", hdr_left), Paragraph(tier_short, hdr_right)]],
+            colWidths=[card_width * 0.5, card_width * 0.5],
+        )
+        top_bar.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#0f294a")),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+                    ("TOPPADDING", (0, 0), (-1, -1), 3),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ]
+            )
+        )
+
+        details_block = [
+            Paragraph(_xml_escape((p.full_name or "")[:30]), name_style),
+            Paragraph(_xml_escape(role_line[:38]), meta_style),
+            Paragraph(_xml_escape(price_line), price_style),
+            Paragraph(_xml_escape(sub_meta[:42]), meta_style),
+        ]
+
+        card = Table(
+            [
+                [top_bar],
+                [photo_cell],
+                [details_block],
+                [Paragraph(f"<font color='{status_fg}'>{_xml_escape(status_text)}</font>", status_style)],
+            ],
+            colWidths=[card_width],
+            rowHeights=[16, 94, 46, 15],
+        )
+        card.setStyle(
+            TableStyle(
+                [
+                    ("BOX", (0, 0), (-1, -1), 0.75, colors.HexColor("#cbd5e1")),
+                    ("BACKGROUND", (0, 1), (0, 1), colors.HexColor("#f1f5f9")),
+                    ("ALIGN", (0, 1), (0, 1), "CENTER"),
+                    ("VALIGN", (0, 1), (0, 1), "MIDDLE"),
+                    ("LINEBELOW", (0, 1), (0, 1), 0.5, colors.HexColor("#e2e8f0")),
+                    ("BACKGROUND", (0, 2), (0, 2), colors.white),
+                    ("VALIGN", (0, 2), (0, 2), "TOP"),
+                    ("LEFTPADDING", (0, 2), (0, 2), 6),
+                    ("RIGHTPADDING", (0, 2), (0, 2), 6),
+                    ("TOPPADDING", (0, 2), (0, 2), 3),
+                    ("BOTTOMPADDING", (0, 2), (0, 2), 2),
+                    ("BACKGROUND", (0, 3), (0, 3), status_bg),
+                    ("LINEABOVE", (0, 3), (0, 3), 0.5, colors.HexColor("#cbd5e1")),
+                    ("VALIGN", (0, 3), (0, 3), "MIDDLE"),
+                    ("TOPPADDING", (0, 0), (0, 0), 0),
+                    ("BOTTOMPADDING", (0, 0), (0, 0), 0),
+                    ("LEFTPADDING", (0, 0), (0, 0), 0),
+                    ("RIGHTPADDING", (0, 0), (0, 0), 0),
+                    ("TOPPADDING", (0, 1), (0, 1), 3),
+                    ("BOTTOMPADDING", (0, 1), (0, 1), 3),
+                    ("TOPPADDING", (0, 3), (0, 3), 2),
+                    ("BOTTOMPADDING", (0, 3), (0, 3), 2),
+                ]
+            )
+        )
+        return card
+
+    grid_rows = []
+    cols = 4
+    for i in range(0, len(players), cols):
+        chunk = players[i : i + cols]
+        row_cells = []
+        for c_idx in range(cols):
+            if c_idx > 0:
+                row_cells.append("")
+            if c_idx < len(chunk):
+                row_cells.append(_make_single_card(chunk[c_idx]))
+            else:
+                row_cells.append("")
+        grid_rows.append(row_cells)
+
+    col_widths = [card_width, gap, card_width, gap, card_width, gap, card_width]
+    outer = Table(grid_rows, colWidths=col_widths)
+    outer.setStyle(
+        TableStyle(
+            [
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                ("TOPPADDING", (0, 0), (-1, -1), 0),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+            ]
+        )
+    )
+    return outer
 
 
 def build_auction_report_data(tournament):
@@ -592,7 +792,7 @@ def export_report_pdf(tournament):
 
     elements.append(Paragraph("<b>2. Team-by-Team Purchased Players & Prices</b>", styles["Heading2"]))
     for t in report["team_reports"]:
-        elements.append(Spacer(1, 10))
+        elements.append(Spacer(1, 8))
         elements.append(
             Paragraph(
                 f"<b>{_xml_escape(t['team_name'])} ({_xml_escape(t['short_name'])})</b> — "
@@ -605,71 +805,35 @@ def export_report_pdf(tournament):
         if not t["players"]:
             elements.append(Paragraph("No players purchased yet.", styles["Normal"]))
             continue
-        p_rows = [["#", "Photo", "Serial", "Player Name", "Role", "Category", "Base Price", "Sold Price"]]
-        for idx, p in enumerate(t["players"], start=1):
-            p_obj = player_obj_map.get(p["id"])
-            p_rows.append([
-                str(idx),
-                _pdf_photo_cell(p_obj.photo if p_obj else None, p["player_code"], 86, 106, cell_style),
-                p["player_code"],
-                Paragraph(f"<b>{_xml_escape(p['full_name'])}</b>", cell_style),
-                Paragraph(_xml_escape(p["role_display"]), cell_style),
-                Paragraph(_xml_escape(p["category"] or "-"), cell_style),
-                _pdf_money(p["base_price"], sym),
-                _pdf_money(p["sold_price"], sym),
-            ])
-        ptable = Table(p_rows, repeatRows=1, colWidths=[26, 96, 48, 184, 114, 92, 98, 98])
-        ptable.setStyle(
-            TableStyle(
-                [
-                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1e3a8a")),
-                    ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-                    ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-                    ("FONTSIZE", (0, 0), (-1, -1), 9),
-                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                    ("ALIGN", (1, 0), (1, -1), "CENTER"),
-                    ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#cbd5e1")),
-                    ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f8fafc")]),
-                    ("ALIGN", (6, 0), (-1, -1), "RIGHT"),
-                    ("PADDING", (0, 0), (-1, -1), 5),
-                ]
+        team_player_objs = [player_obj_map[p["id"]] for p in t["players"] if p["id"] in player_obj_map]
+        elements.append(
+            _build_player_card_grid_tables(
+                team_player_objs,
+                sym=sym,
+                styles=styles,
+                include_contact=False,
+                show_sold_price_primary=True,
+                card_width=190.0,
+                gap=6.0,
             )
         )
-        elements.append(ptable)
 
     if report["unsold_players"]:
-        elements.append(Spacer(1, 16))
+        elements.append(Spacer(1, 12))
         elements.append(Paragraph(f"<b>3. Unsold Players ({len(report['unsold_players'])})</b>", styles["Heading2"]))
         elements.append(Spacer(1, 6))
-        u_rows = [["#", "Photo", "Serial", "Player Name", "Role", "Base Price"]]
-        for idx, p in enumerate(report["unsold_players"], start=1):
-            p_obj = player_obj_map.get(p["id"])
-            u_rows.append([
-                str(idx),
-                _pdf_photo_cell(p_obj.photo if p_obj else None, p["player_code"], 86, 106, cell_style),
-                p["player_code"],
-                Paragraph(f"<b>{_xml_escape(p['full_name'])}</b>", cell_style),
-                Paragraph(_xml_escape(p["role"]), cell_style),
-                _pdf_money(p["base_price"], sym),
-            ])
-        utable = Table(u_rows, repeatRows=1, colWidths=[30, 96, 60, 234, 180, 156])
-        utable.setStyle(
-            TableStyle(
-                [
-                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#9f1239")),
-                    ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-                    ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-                    ("FONTSIZE", (0, 0), (-1, -1), 9),
-                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                    ("ALIGN", (1, 0), (1, -1), "CENTER"),
-                    ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#cbd5e1")),
-                    ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#fff1f2")]),
-                    ("ALIGN", (5, 0), (5, -1), "RIGHT"),
-                    ("PADDING", (0, 0), (-1, -1), 4.5),
-                ]
+        unsold_objs = [player_obj_map[p["id"]] for p in report["unsold_players"] if p["id"] in player_obj_map]
+        elements.append(
+            _build_player_card_grid_tables(
+                unsold_objs,
+                sym=sym,
+                styles=styles,
+                include_contact=False,
+                show_sold_price_primary=False,
+                card_width=190.0,
+                gap=6.0,
             )
         )
-        elements.append(utable)
 
     doc.build(elements)
     buf.seek(0)
@@ -679,7 +843,7 @@ def export_report_pdf(tournament):
 
 
 def _build_registered_players_pdf_bytes(tournament, include_contact: bool = False) -> bytes:
-    """Builds the landscape PDF bytes for all registered tournament players WITH embedded player photos."""
+    """Builds a compact, print-friendly 4-column card-grid PDF for all registered players WITH photos."""
     players = list(
         tournament.players.select_related("category", "sold_to_team").order_by("id")
     )
@@ -689,11 +853,28 @@ def _build_registered_players_pdf_bytes(tournament, include_contact: bool = Fals
         pagesize=landscape(A4),
         rightMargin=14,
         leftMargin=14,
-        topMargin=18,
-        bottomMargin=18,
+        topMargin=14,
+        bottomMargin=14,
     )
     styles = getSampleStyleSheet()
-    cell_style = ParagraphStyle("RegPlayerCell", parent=styles["BodyText"], fontSize=8.5, leading=11)
+    compact_title = ParagraphStyle(
+        "RegGridTitle",
+        parent=styles["Heading2"],
+        fontName="Helvetica-Bold",
+        fontSize=13,
+        leading=15,
+        textColor=colors.HexColor("#0f2147"),
+        spaceAfter=2,
+    )
+    compact_sub = ParagraphStyle(
+        "RegGridSub",
+        parent=styles["Normal"],
+        fontName="Helvetica",
+        fontSize=8.5,
+        leading=10.5,
+        textColor=colors.HexColor("#334155"),
+        spaceAfter=6,
+    )
 
     elements = []
     sym = tournament.currency_symbol
@@ -707,105 +888,31 @@ def _build_registered_players_pdf_bytes(tournament, include_contact: bool = Fals
     elements.append(
         Paragraph(
             f"<b>{_xml_escape(tournament.name)} ({_xml_escape(tournament.season)}) — Registered Players Directory</b>",
-            styles["Title"],
+            compact_title,
         )
     )
     elements.append(
         Paragraph(
             f"Total Registered: <b>{total}</b> | Approved: <b>{approved}</b> | "
             f"Pending: <b>{pending}</b> | Sold: <b>{sold}</b> | Unsold: <b>{unsold}</b>",
-            styles["Normal"],
+            compact_sub,
         )
     )
-    elements.append(Spacer(1, 10))
 
-    if include_contact:
-        headers = [
-            "#",
-            "Photo",
-            "Serial",
-            "Player Name",
-            "Role",
-            "Category",
-            "Base Price",
-            "Age",
-            "City",
-            "Bat / Bowl",
-            "Phone",
-            "Reg.",
-            "Auction Status",
-        ]
-        col_widths = [20, 98, 32, 100, 68, 50, 58, 24, 56, 94, 78, 62, 70]
-        photo_max_w, photo_max_h = 88, 110
-    else:
-        headers = [
-            "#",
-            "Photo",
-            "Serial",
-            "Player Name",
-            "Role",
-            "Category",
-            "Base Price",
-            "Age",
-            "City",
-            "Bat / Bowl",
-            "Reg.",
-            "Auction Status",
-        ]
-        col_widths = [22, 106, 38, 124, 76, 58, 66, 26, 68, 102, 62, 62]
-        photo_max_w, photo_max_h = 96, 118
-
-    rows = [headers]
-    for idx, p in enumerate(players, start=1):
-        serial = _format_serial(p.player_code, p.id)
-        cat_label = p.get_category_tier_display() if hasattr(p, "get_category_tier_display") else (p.category.name if p.category else "Silver")
-        bat_short = (p.get_batting_style_display() or "-").replace("-Hand Bat", "H")
-        bowl_short = p.get_bowling_style_display() or "-"
-        bat_bowl = f"{bat_short} / {bowl_short}"
-        if p.auction_status == "SOLD" and p.sold_to_team:
-            tag = "PRE-PURCHASED" if getattr(p, "is_pre_purchased", False) else "SOLD"
-            auc_str = f"{tag} ({p.sold_to_team.short_name})"
-        else:
-            auc_str = p.get_auction_status_display() if hasattr(p, "get_auction_status_display") else p.auction_status
-
-        row = [
-            str(idx),
-            _pdf_photo_cell(p.photo, serial, photo_max_w, photo_max_h, cell_style),
-            serial,
-            Paragraph(f"<b>{_xml_escape(p.full_name)}</b>", cell_style),
-            Paragraph(_xml_escape(p.get_role_display()), cell_style),
-            Paragraph(_xml_escape(cat_label), cell_style),
-            _pdf_money(p.base_price, sym),
-            str(p.age or "-"),
-            Paragraph(_xml_escape(p.city or "-"), cell_style),
-            Paragraph(_xml_escape(bat_bowl), cell_style),
-        ]
-        if include_contact:
-            row.append(Paragraph(_xml_escape(p.phone or "-"), cell_style))
-        row.extend([Paragraph(_xml_escape(p.registration_status), cell_style), Paragraph(_xml_escape(auc_str), cell_style)])
-        rows.append(row)
-
-    if len(rows) == 1:
+    if not players:
         elements.append(Paragraph("No players registered in this tournament yet.", styles["Normal"]))
     else:
-        ptable = Table(rows, repeatRows=1, colWidths=col_widths)
-        ptable.setStyle(
-            TableStyle(
-                [
-                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0f294a")),
-                    ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-                    ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-                    ("FONTSIZE", (0, 0), (-1, -1), 8.5),
-                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                    ("ALIGN", (1, 0), (1, -1), "CENTER"),
-                    ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#cbd5e1")),
-                    ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f8fafc")]),
-                    ("ALIGN", (6, 0), (7, -1), "RIGHT"),
-                    ("PADDING", (0, 0), (-1, -1), 5),
-                ]
+        elements.append(
+            _build_player_card_grid_tables(
+                players,
+                sym=sym,
+                styles=styles,
+                include_contact=include_contact,
+                show_sold_price_primary=False,
+                card_width=196.0,
+                gap=6.0,
             )
         )
-        elements.append(ptable)
 
     doc.build(elements)
     buf.seek(0)
@@ -1111,47 +1218,17 @@ def _append_team_pdf_section(elements, team, styles, sym: str):
         elements.append(Paragraph("No players assigned or purchased yet.", meta_style))
         return
 
-    p_rows = [["#", "Photo", "Serial", "Player Name", "Role", "Category", "Bat / Bowl", "Acquired", "Base Price", "Purchase Price"]]
-    for idx, p in enumerate(squad, start=1):
-        serial = _format_serial(p.player_code, p.id)
-        cat_label = p.get_category_tier_display() if p.category_tier else (p.category.name if p.category else "Silver")
-        bat = (p.get_batting_style_display() or "-").replace("-Hand Bat", "H")
-        bowl = p.get_bowling_style_display() or "-"
-        acq = "Pre-Purchased" if getattr(p, "is_pre_purchased", False) else "Live Auction"
-        p_rows.append(
-            [
-                str(idx),
-                _pdf_photo_cell(p.photo, serial, 86, 106, cell_style),
-                serial,
-                Paragraph(f"<b>{_xml_escape(p.full_name)}</b>", cell_style),
-                Paragraph(_xml_escape(p.get_role_display()), cell_style),
-                Paragraph(_xml_escape(cat_label), cell_style),
-                Paragraph(_xml_escape(f"{bat} / {bowl}"), cell_style),
-                acq,
-                _pdf_money(p.base_price, sym),
-                _pdf_money(p.sold_price or 0, sym),
-            ]
-        )
-
-    ptable = Table(p_rows, repeatRows=1, colWidths=[22, 96, 38, 126, 72, 62, 114, 72, 74, 80])
-    ptable.setStyle(
-        TableStyle(
-            [
-                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1e3a8a")),
-                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-                ("FONTNAME", (0, 0), (-1, 0), "Times-Bold"),
-                ("FONTNAME", (0, 1), (-1, -1), "Times-Roman"),
-                ("FONTSIZE", (0, 0), (-1, -1), 9),
-                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                ("ALIGN", (1, 0), (1, -1), "CENTER"),
-                ("ALIGN", (8, 0), (9, -1), "RIGHT"),
-                ("GRID", (0, 0), (-1, -1), 0.45, colors.HexColor("#cbd5e1")),
-                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f8fafc")]),
-                ("PADDING", (0, 0), (-1, -1), 5),
-            ]
+    elements.append(
+        _build_player_card_grid_tables(
+            squad,
+            sym=sym,
+            styles=styles,
+            include_contact=False,
+            show_sold_price_primary=True,
+            card_width=190.0,
+            gap=6.0,
         )
     )
-    elements.append(ptable)
 
 
 def export_single_team_pdf(team):

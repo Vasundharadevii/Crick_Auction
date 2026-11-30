@@ -95,7 +95,7 @@ export const TeamRegisterPage: React.FC = () => {
 
   return (
     <MainLayout>
-      <div className="max-w-2xl mx-auto px-4 py-10">
+      <div className="w-full max-w-4xl mx-auto px-3 sm:px-5 lg:px-6 py-8">
         {loading ? (
           <div className="text-center py-12 text-slate-600">Loading registration portal...</div>
         ) : !tournament ? (
