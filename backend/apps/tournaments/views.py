@@ -24,6 +24,7 @@ from .reports import (
     export_report_excel,
     export_report_pdf,
     export_registered_players_pdf,
+    export_all_teams_pdf,
 )
 
 
@@ -122,6 +123,7 @@ class TournamentViewSet(viewsets.ModelViewSet):
             "export_excel",
             "export_pdf",
             "export_players_pdf",
+            "export_teams_pdf",
         ):
             return [permissions.AllowAny()]
         return [IsOrganizerOrAdmin()]
@@ -259,6 +261,11 @@ class TournamentViewSet(viewsets.ModelViewSet):
             and (request.user.is_superuser or request.user.role in ("ADMIN", "ORGANIZER", "OPERATOR"))
         )
         return export_registered_players_pdf(tournament, include_contact=include_contact)
+
+    @action(detail=True, methods=["get"], url_path="teams/pdf")
+    def export_teams_pdf(self, request, pk=None):
+        tournament = self.get_object()
+        return export_all_teams_pdf(tournament)
 
 
 class PlayerCategoryViewSet(viewsets.ModelViewSet):

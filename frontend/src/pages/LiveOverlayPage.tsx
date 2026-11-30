@@ -37,9 +37,9 @@ function getInitials(name?: string | null): string {
 function getLotBadge(code?: string | null, id?: number): string {
   if (code) {
     const m = code.match(/(\d+)$/);
-    return m ? `LOT ${m[1].padStart(3, "0")}` : code;
+    return m ? m[1].padStart(3, "0") : code;
   }
-  return id ? `LOT ${String(id).padStart(3, "0")}` : "";
+  return id ? String(id).padStart(3, "0") : "";
 }
 
 const TIER_STYLES: Record<string, { label: string; cls: string }> = {

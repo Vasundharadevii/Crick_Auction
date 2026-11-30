@@ -1,7 +1,14 @@
 import React, { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Wallet, Users, MapPin, User } from "lucide-react";
-import { api, formatCurrency, resolveMediaUrl } from "../services/api";
+import { ArrowLeft, Wallet, Users, MapPin, User, Download } from "lucide-react";
+import {
+  api,
+  downloadApiFile,
+  extractErrorMessage,
+  formatCurrency,
+  formatPlayerSerial,
+  resolveMediaUrl,
+} from "../services/api";
 import { Team } from "../types";
 import { MainLayout } from "../layouts/MainLayout";
 
@@ -44,12 +51,26 @@ export const TeamProfilePage: React.FC = () => {
   return (
     <MainLayout>
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-6">
-        <Link
-          to={`/tournaments/${team.tournament}`}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-blue-700 hover:text-blue-800"
-        >
-          <ArrowLeft className="w-4 h-4" /> Back to {team.tournament_name || "Tournament"}
-        </Link>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Link
+            to={`/tournaments/${team.tournament}`}
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-blue-700 hover:text-blue-800"
+          >
+            <ArrowLeft className="w-4 h-4" /> Back to {team.tournament_name || "Tournament"}
+          </Link>
+          <button
+            type="button"
+            onClick={() =>
+              downloadApiFile(
+                `/teams/${team.id}/pdf/`,
+                `team-${(team.short_name || String(team.id)).toLowerCase()}.pdf`
+              ).catch((err) => alert(extractErrorMessage(err, "Failed to download Team PDF.")))
+            }
+            className="px-4 py-2 rounded-lg btn-primary text-xs font-semibold inline-flex items-center gap-1.5"
+          >
+            <Download className="w-4 h-4" /> Download Team PDF
+          </button>
+        </div>
 
         <div className="surface-card rounded-2xl p-6 flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-4">
@@ -126,35 +147,83 @@ export const TeamProfilePage: React.FC = () => {
                 <tr>
                   <th className="px-4 py-3.5">Player</th>
                   <th className="px-4 py-3.5">Role</th>
+                  <th className="px-4 py-3.5">Acquisition</th>
                   <th className="px-4 py-3.5">Base Price</th>
                   <th className="px-4 py-3.5 text-right">Purchase Price</th>
+                  <th className="px-4 py-3.5 text-right">Details</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
                 {!team.squad || team.squad.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="px-4 py-10 text-center text-slate-500">
+                    <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
                       No players purchased by this team yet.
                     </td>
                   </tr>
                 ) : (
-                  team.squad.map((p) => (
-                    <tr key={p.id} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3 font-semibold text-slate-900">
-                        <span className="font-mono text-xs text-blue-700 mr-2">
-                          {p.player_code}
-                        </span>
-                        {p.full_name}
-                      </td>
-                      <td className="px-4 py-3 text-slate-700">{p.role_display}</td>
-                      <td className="px-4 py-3 text-slate-600">
-                        {formatCurrency(p.base_price, sym)}
-                      </td>
-                      <td className="px-4 py-3 text-right font-display font-bold text-emerald-700">
-                        {formatCurrency(p.sold_price, sym)}
-                      </td>
-                    </tr>
-                  ))
+                  team.squad.map((p) => {
+                    const serial = formatPlayerSerial(p.player_code, p.id);
+                    const pPhoto = resolveMediaUrl(p.photo);
+                    return (
+                      <tr key={p.id} className="hover:bg-slate-50/70">
+                        <td className="px-4 py-3 font-semibold text-slate-900">
+                          <div className="flex items-center gap-3">
+                            <div className="w-14 h-16 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden shrink-0">
+                              {pPhoto ? (
+                                <img
+                                  src={pPhoto}
+                                  alt={p.full_name}
+                                  className="w-full h-full object-cover object-top"
+                                />
+                              ) : (
+                                <div className="w-full h-full flex items-center justify-center font-bold text-blue-800">
+                                  {p.full_name[0]}
+                                </div>
+                              )}
+                            </div>
+                            <div>
+                              <span className="font-mono text-xs text-blue-700 mr-2">{serial}</span>
+                              {p.full_name}
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-slate-700">{p.role_display}</td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
+                              p.is_pre_purchased
+                                ? "bg-amber-50 text-amber-800 border border-amber-200"
+                                : "bg-blue-50 text-blue-800 border border-blue-200"
+                            }`}
+                          >
+                            {p.is_pre_purchased ? "Pre-Purchased" : "Live Auction"}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-slate-600">
+                          {formatCurrency(p.base_price, sym)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-display font-bold text-slate-900">
+                          {formatCurrency(p.sold_price, sym)}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              downloadApiFile(
+                                `/players/${p.id}/pdf/`,
+                                `player-${serial}.pdf`
+                              ).catch((err) =>
+                                alert(extractErrorMessage(err, "Failed to download Player PDF."))
+                              )
+                            }
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-blue-800 inline-flex items-center gap-1"
+                          >
+                            <Download className="w-3.5 h-3.5" /> PDF
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>

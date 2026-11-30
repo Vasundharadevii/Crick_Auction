@@ -1,11 +1,16 @@
+from decimal import Decimal
+from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import permissions, serializers as drf_serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.auction.models import TeamSquadEntry
+from apps.players.models import Player
 from apps.tournaments.models import Tournament
 from apps.users.permissions import IsOrganizerOrAdmin
 from .models import Team
@@ -16,7 +21,7 @@ class TeamViewSet(viewsets.ModelViewSet):
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def get_permissions(self):
-        if self.action in ("list", "retrieve"):
+        if self.action in ("list", "retrieve", "export_pdf"):
             return [permissions.AllowAny()]
         return [IsOrganizerOrAdmin()]
 
@@ -41,7 +46,9 @@ class TeamViewSet(viewsets.ModelViewSet):
                 | Q(owner_name__icontains=search)
                 | Q(city__icontains=search)
                 | Q(registration_code__icontains=search)
-            )
+                | Q(purchased_players__full_name__icontains=search)
+                | Q(purchased_players__player_code__icontains=search)
+            ).distinct()
         return qs
 
     def perform_create(self, serializer):
@@ -82,6 +89,181 @@ class TeamViewSet(viewsets.ModelViewSet):
         team.registration_status = Team.RegistrationStatus.REJECTED
         team.save(update_fields=["registration_status"])
         return Response(TeamSerializer(team, context={"request": request}).data)
+
+    @action(detail=True, methods=["get"], url_path="pdf")
+    def export_pdf(self, request, pk=None):
+        from apps.tournaments.reports import export_single_team_pdf
+
+        team = self.get_object()
+        return export_single_team_pdf(team)
+
+    @action(detail=True, methods=["post"], url_path="pre-purchase")
+    def pre_purchase(self, request, pk=None):
+        """Pre-purchase / assign a registered player to a team before the live auction."""
+        player_id = request.data.get("player_id")
+        raw_amount = request.data.get("amount")
+        if not player_id:
+            return Response({"detail": "Please select a player to pre-purchase."}, status=status.HTTP_400_BAD_REQUEST)
+        if raw_amount in (None, ""):
+            return Response({"detail": "Please enter a purchase amount."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            amount = Decimal(str(raw_amount))
+        except Exception:
+            return Response({"detail": "Purchase amount must be a valid number."}, status=status.HTTP_400_BAD_REQUEST)
+        if amount < 0:
+            return Response({"detail": "Purchase amount cannot be negative."}, status=status.HTTP_400_BAD_REQUEST)
+
+        with transaction.atomic():
+            team = Team.objects.select_for_update().select_related("tournament", "tournament__settings").get(pk=pk)
+            if team.registration_status != Team.RegistrationStatus.APPROVED:
+                return Response(
+                    {"detail": "Approve this team first before pre-purchasing players."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            player = (
+                Player.objects.select_for_update()
+                .filter(pk=player_id, tournament=team.tournament)
+                .first()
+            )
+            if not player:
+                return Response(
+                    {"detail": "Player not found in this tournament."},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+            if player.registration_status != Player.RegistrationStatus.APPROVED:
+                return Response(
+                    {"detail": "Only approved players can be pre-purchased."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if player.auction_status == Player.AuctionStatus.SOLD or player.sold_to_team_id is not None:
+                owner = player.sold_to_team.name if player.sold_to_team else "another team"
+                return Response(
+                    {"detail": f"{player.full_name} is already owned by {owner} and cannot be purchased again."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if player.auction_status == Player.AuctionStatus.ON_BLOCK:
+                return Response(
+                    {"detail": f"{player.full_name} is currently on the live auction block."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            settings_obj = getattr(team.tournament, "settings", None)
+            max_squad = settings_obj.max_squad_size if settings_obj else 25
+            team.recalculate_financials()
+            if team.players_purchased >= max_squad:
+                return Response(
+                    {"detail": f"{team.name} has already reached maximum squad size ({max_squad})."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if amount > team.remaining_purse:
+                sym = team.tournament.currency_symbol
+                return Response(
+                    {
+                        "detail": (
+                            f"Insufficient remaining budget. {team.name} has {sym}{team.remaining_purse:,.0f} "
+                            f"remaining, cannot deduct {sym}{amount:,.0f}."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            player.auction_status = Player.AuctionStatus.SOLD
+            player.sold_to_team = team
+            player.sold_price = amount
+            player.sold_at = timezone.now()
+            player.is_pre_purchased = True
+            player.save(
+                update_fields=[
+                    "auction_status",
+                    "sold_to_team",
+                    "sold_price",
+                    "sold_at",
+                    "is_pre_purchased",
+                ]
+            )
+
+            TeamSquadEntry.objects.update_or_create(
+                player=player,
+                defaults={
+                    "tournament": team.tournament,
+                    "team": team,
+                    "purchase_price": amount,
+                    "round_number": 0,
+                },
+            )
+            team.recalculate_financials()
+
+        try:
+            from apps.auction.services.engine import broadcast_auction_state
+
+            broadcast_auction_state(team.tournament_id)
+        except Exception:
+            pass
+
+        return Response(
+            {
+                "detail": f"{player.full_name} pre-purchased by {team.name} for {team.tournament.currency_symbol}{amount:,.0f}.",
+                "team": TeamDetailSerializer(team, context={"request": request}).data,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    @action(detail=True, methods=["post"], url_path="remove-pre-purchase")
+    def remove_pre_purchase(self, request, pk=None):
+        """Releases a pre-purchased player back to the available pool and refunds the team's purse."""
+        player_id = request.data.get("player_id")
+        if not player_id:
+            return Response({"detail": "player_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        with transaction.atomic():
+            team = Team.objects.select_for_update().select_related("tournament").get(pk=pk)
+            player = (
+                Player.objects.select_for_update()
+                .filter(pk=player_id, tournament=team.tournament, sold_to_team=team)
+                .first()
+            )
+            if not player:
+                return Response(
+                    {"detail": "Player is not assigned to this team."},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+            if not player.is_pre_purchased:
+                return Response(
+                    {"detail": "Only pre-purchased players can be removed here. Use Undo for live auction sales."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            TeamSquadEntry.objects.filter(player=player).delete()
+            player.auction_status = Player.AuctionStatus.UPCOMING
+            player.sold_to_team = None
+            player.sold_price = None
+            player.sold_at = None
+            player.is_pre_purchased = False
+            player.save(
+                update_fields=[
+                    "auction_status",
+                    "sold_to_team",
+                    "sold_price",
+                    "sold_at",
+                    "is_pre_purchased",
+                ]
+            )
+            team.recalculate_financials()
+
+        try:
+            from apps.auction.services.engine import broadcast_auction_state
+
+            broadcast_auction_state(team.tournament_id)
+        except Exception:
+            pass
+
+        return Response(
+            {
+                "detail": f"{player.full_name} removed from {team.name} and budget restored.",
+                "team": TeamDetailSerializer(team, context={"request": request}).data,
+            },
+            status=status.HTTP_200_OK,
+        )
 
 
 class PublicTeamRegistrationView(APIView):

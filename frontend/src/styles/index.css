@@ -7,9 +7,9 @@
   body {
     background-color: #f7f3ea;
     color: #0f2147;
-    font-family: "Inter", system-ui, -apple-system, sans-serif;
-    font-size: 16px;
-    line-height: 1.6;
+    font-family: "Libre Baskerville", Georgia, "Inter", serif;
+    font-size: 15px;
+    line-height: 1.65;
   }
 
   input,

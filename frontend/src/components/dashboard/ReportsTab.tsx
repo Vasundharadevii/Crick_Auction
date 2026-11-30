@@ -1,6 +1,13 @@
 import React, { useEffect, useState } from "react";
 import { Download, FileSpreadsheet, FileText, Trophy, TrendingUp } from "lucide-react";
-import { api, downloadApiFile, extractErrorMessage, formatCurrency, resolveApiUrl } from "../../services/api";
+import {
+  api,
+  downloadApiFile,
+  extractErrorMessage,
+  formatCurrency,
+  formatPlayerSerial,
+  resolveApiUrl,
+} from "../../services/api";
 import { Tournament } from "../../types";
 
 interface Props {
@@ -64,6 +71,18 @@ export const ReportsTab: React.FC<Props> = ({ tournament }) => {
             className="px-4 py-2 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-xs font-semibold text-blue-900 inline-flex items-center gap-1.5"
           >
             <FileText className="w-3.5 h-3.5" /> Registered Players PDF
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              downloadApiFile(
+                `/tournaments/${tournament.id}/teams/pdf/`,
+                `${tournament.slug || "tournament"}-all-teams.pdf`
+              ).catch((err) => alert(extractErrorMessage(err, "Failed to download All Teams PDF.")))
+            }
+            className="px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-xs font-semibold text-white inline-flex items-center gap-1.5"
+          >
+            <Download className="w-3.5 h-3.5" /> Download All Teams PDF
           </button>
           <button
             type="button"
@@ -162,17 +181,29 @@ export const ReportsTab: React.FC<Props> = ({ tournament }) => {
                   {t.squad_size_target} ({t.remaining_slots} open)
                 </div>
               </div>
-              <div className="flex gap-5 text-xs">
+              <div className="flex items-center gap-5 text-xs">
                 <div>
                   <span className="text-slate-500 block">Spent</span>
                   <strong className="text-slate-900">{formatCurrency(t.total_spent, sym)}</strong>
                 </div>
                 <div>
                   <span className="text-slate-500 block">Remaining</span>
-                  <strong className="text-emerald-700">
+                  <strong className="text-blue-800">
                     {formatCurrency(t.remaining_purse, sym)}
                   </strong>
                 </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadApiFile(
+                      `/teams/${t.team_id}/pdf/`,
+                      `team-${(t.short_name || String(t.team_id)).toLowerCase()}.pdf`
+                    ).catch((err) => alert(extractErrorMessage(err, "Failed to download Team PDF.")))
+                  }
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-blue-800 inline-flex items-center gap-1"
+                >
+                  <Download className="w-3.5 h-3.5" /> Team PDF
+                </button>
               </div>
             </div>
 
@@ -186,10 +217,15 @@ export const ReportsTab: React.FC<Props> = ({ tournament }) => {
                     className="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs"
                   >
                     <div>
-                      <div className="font-bold text-slate-900">{p.full_name}</div>
+                      <div className="font-bold text-slate-900">
+                        <span className="font-mono text-blue-700 mr-1.5">
+                          {formatPlayerSerial(p.player_code, p.id)}
+                        </span>
+                        {p.full_name}
+                      </div>
                       <div className="text-slate-500">{p.role_display}</div>
                     </div>
-                    <div className="font-display font-bold text-emerald-700">
+                    <div className="font-display font-bold text-slate-900">
                       {formatCurrency(p.sold_price, sym)}
                     </div>
                   </div>

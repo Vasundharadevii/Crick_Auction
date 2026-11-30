@@ -571,3 +571,153 @@ class MaxBidAndAuctionEngineTests(TestCase):
             format="json",
         )
         self.assertEqual(forbidden.status_code, 403)
+
+    def test_serial_numbers_pre_purchase_and_pdf_exports(self):
+        import io
+        from PIL import Image as PILImage
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from rest_framework.test import APIClient
+
+        # 1. Verify 3-digit serial format (no alphabet prefix)
+        self.assertEqual(self.players[0].player_code, "001")
+        self.assertEqual(self.players[1].player_code, "002")
+
+        prefixed = Player.objects.create(
+            tournament=self.tournament,
+            player_code="C009",
+            full_name="Serial Prefix Player",
+            age=25,
+            role=Player.Role.BATTER,
+            base_price=Decimal("10000.00"),
+            registration_status=Player.RegistrationStatus.APPROVED,
+        )
+        self.assertEqual(prefixed.player_code, "009")
+
+        # Attach a real portrait image to player 0 for individual PDF photo verification
+        buf = io.BytesIO()
+        PILImage.new("RGB", (300, 400), color=(25, 65, 145)).save(buf, format="PNG")
+        buf.seek(0)
+        self.players[0].photo = SimpleUploadedFile(
+            "test_portrait.png", buf.read(), content_type="image/png"
+        )
+        self.players[0].save()
+
+        # Authenticate as an admin/organizer user
+        from django.contrib.auth import get_user_model
+        User = get_user_model()
+        org_user = User.objects.create_user(
+            username="prepurchase_org_test",
+            email="prepurchase@test.local",
+            password="password123",
+            role=User.Role.ORGANIZER,
+            approval_status=User.ApprovalStatus.APPROVED,
+        )
+        self.tournament.created_by = org_user
+        self.tournament.save(update_fields=["created_by"])
+
+        client = APIClient()
+        client.force_authenticate(user=org_user)
+
+        # 2. Pre-purchase player 0 for Team A at ₹50,000 (Team A purse = ₹15,00,000)
+        pre_res = client.post(
+            f"/api/teams/{self.team_a.id}/pre-purchase/",
+            {"player_id": self.players[0].id, "amount": "50000"},
+            format="json",
+        )
+        self.assertEqual(pre_res.status_code, 200)
+        self.team_a.refresh_from_db()
+        self.players[0].refresh_from_db()
+        self.assertEqual(self.team_a.amount_spent, Decimal("50000.00"))
+        self.assertEqual(self.team_a.remaining_purse, Decimal("1450000.00"))
+        self.assertEqual(self.team_a.players_purchased, 1)
+        self.assertEqual(self.players[0].auction_status, Player.AuctionStatus.SOLD)
+        self.assertTrue(self.players[0].is_pre_purchased)
+        self.assertEqual(self.players[0].sold_to_team_id, self.team_a.id)
+
+        # 3. Duplicate pre-purchase by Team B must be rejected
+        dup_res = client.post(
+            f"/api/teams/{self.team_b.id}/pre-purchase/",
+            {"player_id": self.players[0].id, "amount": "20000"},
+            format="json",
+        )
+        self.assertEqual(dup_res.status_code, 400)
+
+        # 4. Pre-purchased player must be excluded from live auction pool
+        engine.start_auction(self.tournament.id)
+        next_state = engine.next_player(self.tournament.id)
+        self.assertIsNotNone(next_state["current_player"])
+        self.assertNotEqual(next_state["current_player"]["id"], self.players[0].id)
+
+        # 5. Smart search API: find player by team name and find team by player name/serial
+        p_search = client.get(
+            f"/api/players/?tournament={self.tournament.id}&search=Alpha"
+        )
+        self.assertEqual(p_search.status_code, 200)
+        self.assertTrue(any(item["id"] == self.players[0].id for item in p_search.data))
+
+        t_search = client.get(
+            f"/api/teams/?tournament={self.tournament.id}&search=001"
+        )
+        self.assertEqual(t_search.status_code, 200)
+        self.assertTrue(any(item["id"] == self.team_a.id for item in t_search.data))
+
+        # 6. Individual Player PDF (with photo), Individual Team PDF, and All Teams PDF
+        player_pdf = client.get(f"/api/players/{self.players[0].id}/pdf/")
+        self.assertEqual(player_pdf.status_code, 200)
+        self.assertEqual(player_pdf["Content-Type"], "application/pdf")
+        self.assertTrue(player_pdf.content.startswith(b"%PDF"))
+
+        team_pdf = client.get(f"/api/teams/{self.team_a.id}/pdf/")
+        self.assertEqual(team_pdf.status_code, 200)
+        self.assertEqual(team_pdf["Content-Type"], "application/pdf")
+        self.assertTrue(team_pdf.content.startswith(b"%PDF"))
+
+        all_teams_pdf = client.get(f"/api/tournaments/{self.tournament.id}/teams/pdf/")
+        self.assertEqual(all_teams_pdf.status_code, 200)
+        self.assertEqual(all_teams_pdf["Content-Type"], "application/pdf")
+        self.assertTrue(all_teams_pdf.content.startswith(b"%PDF"))
+
+        # 7. Remove pre-purchase refunds purse and restores player to UPCOMING
+        rem_res = client.post(
+            f"/api/teams/{self.team_a.id}/remove-pre-purchase/",
+            {"player_id": self.players[0].id},
+            format="json",
+        )
+        self.assertEqual(rem_res.status_code, 200)
+        self.team_a.refresh_from_db()
+        self.players[0].refresh_from_db()
+        self.assertEqual(self.team_a.amount_spent, Decimal("0.00"))
+        self.assertEqual(self.team_a.remaining_purse, Decimal("1500000.00"))
+        self.assertEqual(self.players[0].auction_status, Player.AuctionStatus.UPCOMING)
+        self.assertFalse(self.players[0].is_pre_purchased)
+
+    def test_rtm_undo_and_redo_budget_consistency(self):
+        engine.start_auction(self.tournament.id)
+        engine.select_player(self.tournament.id, self.players[0].id)
+        engine.place_bid(self.tournament.id, self.team_a.id, custom_amount=Decimal("25000.00"))
+
+        # Team B exercises RTM at ₹25,000
+        rtm_state = engine.apply_rtm(self.tournament.id, self.team_b.id)
+        self.assertTrue(rtm_state["session"]["last_action_payload"]["is_rtm"])
+        self.team_b.refresh_from_db()
+        self.team_a.refresh_from_db()
+        self.assertEqual(self.team_b.amount_spent, Decimal("25000.00"))
+        self.assertEqual(self.team_a.amount_spent, Decimal("0.00"))
+
+        # Undo restores player on block with Team A still highest bidder & Team B refunded
+        undo_state = engine.undo_last_action(self.tournament.id)
+        self.team_b.refresh_from_db()
+        self.players[0].refresh_from_db()
+        self.assertEqual(self.team_b.amount_spent, Decimal("0.00"))
+        self.assertEqual(self.players[0].auction_status, Player.AuctionStatus.ON_BLOCK)
+        self.assertEqual(undo_state["highest_bidder"]["team_id"], self.team_a.id)
+        self.assertTrue(undo_state["session"]["can_redo"])
+
+        # Redo re-applies RTM cleanly to Team B without duplicates
+        redo_state = engine.redo_last_action(self.tournament.id)
+        self.team_b.refresh_from_db()
+        self.players[0].refresh_from_db()
+        self.assertEqual(self.team_b.amount_spent, Decimal("25000.00"))
+        self.assertEqual(self.players[0].auction_status, Player.AuctionStatus.SOLD)
+        self.assertEqual(self.players[0].sold_to_team_id, self.team_b.id)
+        self.assertTrue(redo_state["session"]["last_action_payload"]["is_rtm"])

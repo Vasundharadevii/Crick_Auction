@@ -15,6 +15,7 @@ class TeamSquadPlayerMiniSerializer(serializers.Serializer):
     base_price = serializers.DecimalField(max_digits=12, decimal_places=2)
     sold_price = serializers.DecimalField(max_digits=12, decimal_places=2)
     sold_at = serializers.DateTimeField()
+    is_pre_purchased = serializers.BooleanField(default=False)
 
     def get_photo(self, obj):
         if obj.photo:

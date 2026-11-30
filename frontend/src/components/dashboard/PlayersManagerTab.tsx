@@ -18,6 +18,7 @@ import {
   downloadApiFile,
   extractErrorMessage,
   formatCurrency,
+  formatPlayerSerial,
   resolveApiUrl,
   resolveMediaUrl,
 } from "../../services/api";
@@ -83,12 +84,16 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
     if (statusFilter && p.registration_status !== statusFilter) return false;
     if (roleFilter && p.role !== roleFilter) return false;
     if (tierFilter && (p.category_tier || "SILVER") !== tierFilter) return false;
-    if (search) {
-      const q = search.toLowerCase();
+    if (search.trim()) {
+      const q = search.trim().toLowerCase();
+      const serial = formatPlayerSerial(p.player_code, p.id).toLowerCase();
       return (
         p.full_name.toLowerCase().includes(q) ||
-        p.player_code.toLowerCase().includes(q) ||
-        p.city.toLowerCase().includes(q) ||
+        serial.includes(q) ||
+        (p.player_code || "").toLowerCase().includes(q) ||
+        (p.sold_to_team_name || "").toLowerCase().includes(q) ||
+        (p.sold_to_team_short_name || "").toLowerCase().includes(q) ||
+        (p.city || "").toLowerCase().includes(q) ||
         (p.payment_transaction_id || "").toLowerCase().includes(q)
       );
     }
@@ -269,8 +274,8 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search name, serial, txn ID..."
-              className="field-input pl-9 py-2 text-sm w-56"
+              placeholder="Search by Player Name, Player ID or Team Name"
+              className="field-input pl-9 py-2 text-sm w-72 sm:w-80"
             />
           </div>
           <select
@@ -639,11 +644,12 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
                   const photo = resolveMediaUrl(p.photo);
                   const ssUrl = resolveMediaUrl(p.payment_screenshot);
                   const tierInfo = TIER_BADGE[p.category_tier || "SILVER"] || TIER_BADGE.SILVER;
+                  const serial = formatPlayerSerial(p.player_code, p.id);
                   return (
                     <tr key={p.id} className="hover:bg-slate-50">
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-12 rounded-lg surface-muted overflow-hidden shrink-0">
+                      <td className="px-4 py-3.5">
+                        <div className="flex items-center gap-3.5">
+                          <div className="w-16 h-20 rounded-xl surface-muted border border-slate-200 overflow-hidden shrink-0 shadow-xs">
                             {photo ? (
                               <img
                                 src={photo}
@@ -651,7 +657,7 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
                                 className="w-full h-full object-cover object-top"
                               />
                             ) : (
-                              <div className="w-full h-full flex items-center justify-center text-xs font-bold text-blue-700">
+                              <div className="w-full h-full flex items-center justify-center text-base font-bold text-blue-700">
                                 {p.full_name[0]}
                               </div>
                             )}
@@ -659,11 +665,11 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
                           <div>
                             <div className="font-bold text-slate-900">
                               <span className="font-mono text-xs text-blue-700 mr-1.5">
-                                {p.player_code}
+                                {serial}
                               </span>
                               {p.full_name}
                             </div>
-                            <div className="text-xs text-slate-500">
+                            <div className="text-xs text-slate-500 mt-0.5">
                               Age {p.age} • {p.city || "—"} • {p.phone}
                             </div>
                           </div>
@@ -732,14 +738,16 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
                       <td className="px-4 py-3 text-xs">
                         <span
                           className={`px-2.5 py-0.5 rounded-full font-semibold ${
-                            p.auction_status === "SOLD"
-                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                            p.is_pre_purchased
+                              ? "bg-amber-50 text-amber-800 border border-amber-200"
+                              : p.auction_status === "SOLD"
+                              ? "bg-blue-50 text-blue-800 border border-blue-200"
                               : p.auction_status === "UNSOLD"
                               ? "bg-red-50 text-red-700 border border-red-200"
                               : "bg-slate-100 text-slate-600 border border-slate-200"
                           }`}
                         >
-                          {p.auction_status}
+                          {p.is_pre_purchased ? "PRE-PURCHASED" : p.auction_status}
                         </span>
                         {p.sold_to_team_name && (
                           <div className="text-xs text-blue-700 font-semibold mt-1">
@@ -749,6 +757,24 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="inline-flex items-center gap-1.5 flex-wrap justify-end">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              downloadApiFile(
+                                `/players/${p.id}/pdf/`,
+                                `player-${serial}-${p.full_name
+                                  .toLowerCase()
+                                  .replace(/[^a-z0-9]+/g, "-")
+                                  .replace(/^-|-$/g, "")}.pdf`
+                              ).catch((err) =>
+                                alert(extractErrorMessage(err, "Failed to download Player PDF."))
+                              )
+                            }
+                            title="Download Individual Player Details PDF (with large photo)"
+                            className="px-2.5 py-1.5 rounded-lg surface-gold hover:bg-amber-100 text-amber-900 text-xs font-semibold inline-flex items-center gap-1"
+                          >
+                            <Download className="w-3.5 h-3.5" /> PDF
+                          </button>
                           <button
                             type="button"
                             onClick={() => openEditForm(p)}

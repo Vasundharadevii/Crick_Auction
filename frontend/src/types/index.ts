@@ -153,6 +153,7 @@ export interface Team {
     base_price: number;
     sold_price: number;
     sold_at: string;
+    is_pre_purchased?: boolean;
   }>;
 }
 
@@ -196,9 +197,11 @@ export interface Player {
   auction_status: "UPCOMING" | "ON_BLOCK" | "SOLD" | "UNSOLD" | "SKIPPED";
   sold_to_team: number | null;
   sold_to_team_name: string | null;
+  sold_to_team_short_name?: string | null;
   sold_to_team_logo: string | null;
   sold_price: number | null;
   sold_at: string | null;
+  is_pre_purchased?: boolean;
   auction_order: number;
   payment_status: string;
   payment_id: number | null;

@@ -40,7 +40,7 @@ class PlayerViewSet(viewsets.ModelViewSet):
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def get_permissions(self):
-        if self.action in ("list", "retrieve", "csv_template"):
+        if self.action in ("list", "retrieve", "csv_template", "export_pdf"):
             return [permissions.AllowAny()]
         return [IsOrganizerOrAdmin()]
 
@@ -71,6 +71,8 @@ class PlayerViewSet(viewsets.ModelViewSet):
                 | Q(city__icontains=search)
                 | Q(registration_code__icontains=search)
                 | Q(phone__icontains=search)
+                | Q(sold_to_team__name__icontains=search)
+                | Q(sold_to_team__short_name__icontains=search)
             )
         return qs
 
@@ -151,6 +153,17 @@ class PlayerViewSet(viewsets.ModelViewSet):
             new_base = instance.base_price
 
         serializer.save(category_tier=new_tier, base_price=new_base)
+
+    @action(detail=True, methods=["get"], url_path="pdf")
+    def export_pdf(self, request, pk=None):
+        from apps.tournaments.reports import export_single_player_pdf
+
+        player = self.get_object()
+        include_contact = bool(
+            request.user.is_authenticated
+            and (request.user.is_superuser or request.user.role in ("ADMIN", "ORGANIZER", "OPERATOR"))
+        )
+        return export_single_player_pdf(player, include_contact=include_contact)
 
     @action(detail=True, methods=["post"])
     def approve(self, request, pk=None):

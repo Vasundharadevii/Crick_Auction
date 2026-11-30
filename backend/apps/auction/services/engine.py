@@ -11,7 +11,7 @@ from apps.auction.services.max_bid import (
     calculate_team_max_bid,
     get_remaining_eligible_pool,
 )
-from apps.players.models import Player
+from apps.players.models import Player, normalize_player_serial
 from apps.teams.models import Team
 from apps.tournaments.models import Tournament
 
@@ -28,9 +28,10 @@ def _abs_media(field_file) -> Optional[str]:
 def _serialize_player(player: Optional[Player]) -> Optional[Dict[str, Any]]:
     if not player:
         return None
+    formatted_code = normalize_player_serial(player.player_code) or f"{player.id:03d}"
     return {
         "id": player.id,
-        "player_code": player.player_code,
+        "player_code": formatted_code,
         "full_name": player.full_name,
         "photo": _abs_media(player.photo),
         "age": player.age,
@@ -42,6 +43,7 @@ def _serialize_player(player: Optional[Player]) -> Optional[Dict[str, Any]]:
         "bowling_style": player.bowling_style,
         "bowling_style_display": player.get_bowling_style_display(),
         "is_overseas": player.is_overseas,
+        "is_pre_purchased": bool(player.is_pre_purchased),
         "category_id": player.category_id,
         "category_tier": player.category_tier,
         "category_tier_display": player.get_category_tier_display(),
@@ -62,6 +64,7 @@ def _serialize_player(player: Optional[Player]) -> Optional[Dict[str, Any]]:
         "sold_price": float(player.sold_price) if player.sold_price is not None else None,
         "sold_to_team_id": player.sold_to_team_id,
         "sold_to_team_name": player.sold_to_team.name if player.sold_to_team else None,
+        "sold_to_team_short_name": player.sold_to_team.short_name if player.sold_to_team else None,
         "sold_to_team_logo": _abs_media(player.sold_to_team.logo) if player.sold_to_team else None,
         "auction_order": player.auction_order,
     }
@@ -996,19 +999,44 @@ def undo_last_action(tournament_id: int, operator=None) -> Dict[str, Any]:
 
     player = Player.objects.select_for_update().get(pk=last_event.player_id)
     if last_event.event_type == AuctionEvent.EventType.PLAYER_SOLD:
+        if player.auction_status != Player.AuctionStatus.SOLD:
+            raise ValueError("The most recent sale has already been reversed.")
         team = player.sold_to_team
         prev_price = player.sold_price or Decimal("0.00")
+        was_rtm = bool(last_event.note.startswith("RTM SOLD!"))
         TeamSquadEntry.objects.filter(player=player).delete()
         player.auction_status = Player.AuctionStatus.ON_BLOCK
         player.sold_to_team = None
         player.sold_price = None
         player.sold_at = None
-        player.save(update_fields=["auction_status", "sold_to_team", "sold_price", "sold_at"])
+        player.is_pre_purchased = False
+        player.save(
+            update_fields=[
+                "auction_status",
+                "sold_to_team",
+                "sold_price",
+                "sold_at",
+                "is_pre_purchased",
+            ]
+        )
         if team:
             team.recalculate_financials()
+
+        # Restore exact highest bidder before sale (handles RTM where winning team != highest bidder)
+        last_active_bid = (
+            Bid.objects.filter(session=session, player=player, is_undone=False)
+            .select_related("team")
+            .order_by("-created_at", "-id")
+            .first()
+        )
         session.current_player = player
-        session.highest_bidder = team
-        session.current_bid = prev_price
+        if last_active_bid:
+            session.highest_bidder = last_active_bid.team
+            session.current_bid = last_active_bid.amount
+        else:
+            session.highest_bidder = team if not was_rtm else None
+            session.current_bid = prev_price if not was_rtm else Decimal("0.00")
+
         session.last_action_type = "UNDO"
         session.last_action_payload = {
             "reversed_sale": player.full_name,
@@ -1016,7 +1044,7 @@ def undo_last_action(tournament_id: int, operator=None) -> Dict[str, Any]:
             "player_id": player.id,
             "team_id": team.id if team else None,
             "price": float(prev_price),
-            "is_rtm": bool(last_event.note.startswith("RTM SOLD!")),
+            "is_rtm": was_rtm,
         }
         session.save()
 

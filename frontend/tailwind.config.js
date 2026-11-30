@@ -4,9 +4,9 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        display: ['"Plus Jakarta Sans"', '"Inter"', "system-ui", "sans-serif"],
-        broadcast: ['"Plus Jakarta Sans"', '"Inter"', "system-ui", "sans-serif"],
-        sans: ['"Inter"', "system-ui", "sans-serif"],
+        display: ['"Libre Baskerville"', "Georgia", '"Inter"', "serif"],
+        broadcast: ['"Libre Baskerville"', "Georgia", '"Inter"', "serif"],
+        sans: ['"Libre Baskerville"', "Georgia", '"Inter"', "serif"],
       },
       colors: {
         pitch: {

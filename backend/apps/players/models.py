@@ -1,8 +1,19 @@
+import re
 import uuid
 from decimal import Decimal
 from django.db import models
 from apps.tournaments.models import Tournament, PlayerCategory
 from apps.teams.models import Team
+
+
+def normalize_player_serial(raw_code: str, fallback_num: int = 1) -> str:
+    """Normalizes player serial numbers to 3-digit numeric format: 001, 002, 003."""
+    text = str(raw_code or "").strip()
+    if text:
+        match = re.search(r"(\d+)$", text)
+        if match:
+            return f"{int(match.group(1)):03d}"
+    return f"{max(1, int(fallback_num)):03d}"
 
 
 class Player(models.Model):
@@ -118,6 +129,7 @@ class Player(models.Model):
     )
     sold_price = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
     sold_at = models.DateTimeField(null=True, blank=True)
+    is_pre_purchased = models.BooleanField(default=False)
     auction_order = models.PositiveIntegerField(default=0)
     is_demo = models.BooleanField(default=False)
 
@@ -136,8 +148,23 @@ class Player(models.Model):
         if not self.registration_code:
             self.registration_code = f"PL-{uuid.uuid4().hex[:8].upper()}"
         if not self.player_code:
-            count = Player.objects.filter(tournament=self.tournament).count() + 1
-            self.player_code = f"CB-{count:03d}"
+            existing_codes = (
+                Player.objects.filter(tournament=self.tournament)
+                .exclude(pk=self.pk)
+                .values_list("player_code", flat=True)
+            )
+            max_num = 0
+            for code in existing_codes:
+                m = re.search(r"(\d+)$", str(code or ""))
+                if m:
+                    max_num = max(max_num, int(m.group(1)))
+            next_num = max(max_num + 1, Player.objects.filter(tournament=self.tournament).exclude(pk=self.pk).count() + 1)
+            self.player_code = f"{next_num:03d}"
+        else:
+            # Strip any alphabet prefix (e.g. C001 / CB-001 -> 001)
+            m = re.search(r"(\d+)$", str(self.player_code).strip())
+            if m:
+                self.player_code = f"{int(m.group(1)):03d}"
         if self.category and self.base_price == Decimal("10000.00") and not self.pk:
             self.base_price = self.category.base_price
         if not self.auction_order:

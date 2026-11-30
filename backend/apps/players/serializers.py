@@ -10,6 +10,7 @@ class PlayerSerializer(serializers.ModelSerializer):
     category_name = serializers.SerializerMethodField()
     category_color = serializers.SerializerMethodField()
     sold_to_team_name = serializers.SerializerMethodField()
+    sold_to_team_short_name = serializers.SerializerMethodField()
     sold_to_team_logo = serializers.SerializerMethodField()
     payment_status = serializers.SerializerMethodField()
     payment_id = serializers.SerializerMethodField()
@@ -61,9 +62,11 @@ class PlayerSerializer(serializers.ModelSerializer):
             "auction_status",
             "sold_to_team",
             "sold_to_team_name",
+            "sold_to_team_short_name",
             "sold_to_team_logo",
             "sold_price",
             "sold_at",
+            "is_pre_purchased",
             "auction_order",
             "payment_status",
             "payment_id",
@@ -97,6 +100,9 @@ class PlayerSerializer(serializers.ModelSerializer):
 
     def get_sold_to_team_name(self, obj):
         return obj.sold_to_team.name if obj.sold_to_team else None
+
+    def get_sold_to_team_short_name(self, obj):
+        return obj.sold_to_team.short_name if obj.sold_to_team else None
 
     def get_sold_to_team_logo(self, obj):
         if obj.sold_to_team and obj.sold_to_team.logo:

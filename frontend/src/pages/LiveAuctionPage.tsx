@@ -35,6 +35,7 @@ import {
   downloadApiFile,
   extractErrorMessage,
   formatCurrency,
+  formatPlayerSerial,
   resolveMediaUrl,
 } from "../services/api";
 import { useAuth } from "../hooks/useAuth";
@@ -99,9 +100,9 @@ export const LiveAuctionPage: React.FC = () => {
   const [selectedTeamIndex, setSelectedTeamIndex] = useState<number | null>(null);
   const [manualStepInput, setManualStepInput] = useState<string>("");
   const [exactBidInput, setExactBidInput] = useState<string>("");
-  const [downloadingPdf, setDownloadingPdf] = useState<"" | "results" | "players">("");
+  const [downloadingPdf, setDownloadingPdf] = useState<"" | "results" | "players" | "teams">("");
   const [pnoInput, setPnoInput] = useState<string>("");
-  const [footerPopover, setFooterPopover] = useState<"PNO" | "POINTS" | null>(null);
+  const [footerPopover, setFooterPopover] = useState<"PNO" | null>(null);
   const [rtmModalOpen, setRtmModalOpen] = useState<boolean>(false);
   const [rtmTeamId, setRtmTeamId] = useState<number | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
@@ -210,7 +211,6 @@ export const LiveAuctionPage: React.FC = () => {
     setExactBidInput("");
     setTeamSearchBuffer("");
     setTeamSearchMatchedName("");
-    setFooterPopover((prev) => (prev === "POINTS" ? null : prev));
   }, [canOperate, clearRemoteSelectedTeam, broadcastSelectedTeam]);
 
   useEffect(() => {
@@ -386,6 +386,7 @@ export const LiveAuctionPage: React.FC = () => {
         );
         return;
       }
+      setManualStepInput("");
       runAction(
         "bid",
         { team_id: selectedTeam.team_id, amount: openingAmt },
@@ -411,6 +412,7 @@ export const LiveAuctionPage: React.FC = () => {
         );
         return;
       }
+      setManualStepInput("");
       runAction(
         "bid",
         { team_id: selectedTeam.team_id, amount: nextAmt },
@@ -430,6 +432,7 @@ export const LiveAuctionPage: React.FC = () => {
       return;
     }
 
+    setManualStepInput("");
     runAction(
       "adjust-bid",
       { direction: "UP", step: activeIncrement },
@@ -757,10 +760,7 @@ export const LiveAuctionPage: React.FC = () => {
   const featuredTeam = (canOperate ? selectedTeam : remoteSelectedTeam) || highestBidder;
   const bidsPlacedCount = state.current_player_bids?.length || 0;
   const lotLabel = currentPlayer
-    ? (() => {
-        const m = (currentPlayer.player_code || "").match(/(\d+)$/);
-        return m ? `LOT ${m[1].padStart(3, "0")}` : currentPlayer.player_code || `LOT ${String(currentPlayer.id).padStart(3, "0")}`;
-      })()
+    ? formatPlayerSerial(currentPlayer.player_code, currentPlayer.id)
     : "";
 
   const tierInfo =
@@ -812,6 +812,7 @@ export const LiveAuctionPage: React.FC = () => {
       return;
     }
     setExactBidInput("");
+    setManualStepInput("");
     runAction(
       "bid",
       { team_id: selectedTeam.team_id, amount: targetBidAmount },
@@ -819,7 +820,7 @@ export const LiveAuctionPage: React.FC = () => {
     );
   };
 
-  // Team Click = Bid Action (respects activeIncrement entered in POINTS or saved tournament step!)
+  // Team Click = Bid Action (custom points in Points box apply ONLY to this single bid, then reset to default!)
   const handleTeamClickBid = (idx: number) => {
     if (!canOperate) return;
     const clickedTeam = teams[idx];
@@ -869,8 +870,9 @@ export const LiveAuctionPage: React.FC = () => {
       return;
     }
 
-    // Same action as manual bid-increment when already leading
+    // Same action as manual bid-increment when already leading — reset custom points immediately after
     if (!isOpeningBid && highestBidder?.team_id === clickedTeam.team_id) {
+      setManualStepInput("");
       runAction(
         "adjust-bid",
         { direction: "UP", step: activeIncrement },
@@ -883,6 +885,7 @@ export const LiveAuctionPage: React.FC = () => {
     }
 
     setExactBidInput("");
+    setManualStepInput("");
     runAction(
       "bid",
       { team_id: clickedTeam.team_id, amount: nextAmount },
@@ -911,13 +914,15 @@ export const LiveAuctionPage: React.FC = () => {
     );
   };
 
-  const handleDownloadPdf = async (kind: "results" | "players") => {
+  const handleDownloadPdf = async (kind: "results" | "players" | "teams") => {
     if (downloadingPdf) return;
     setDownloadingPdf(kind);
     try {
       const path =
         kind === "results"
           ? `/tournaments/${tournament.id}/report/pdf/`
+          : kind === "teams"
+          ? `/tournaments/${tournament.id}/teams/pdf/`
           : `/tournaments/${tournament.id}/players/pdf/`;
       const safeName = (tournament.name || "tournament")
         .toLowerCase()
@@ -926,11 +931,17 @@ export const LiveAuctionPage: React.FC = () => {
       const fallback =
         kind === "results"
           ? `${safeName}-auction-results.pdf`
+          : kind === "teams"
+          ? `${safeName}-all-teams.pdf`
           : `${safeName}-registered-players.pdf`;
       await downloadApiFile(path, fallback);
       showToast(
         "ok",
-        kind === "results" ? "Auction Results PDF downloaded" : "Registered Players PDF downloaded"
+        kind === "results"
+          ? "Auction Results PDF downloaded"
+          : kind === "teams"
+          ? "All Teams PDF downloaded"
+          : "Registered Players PDF downloaded"
       );
     } catch (err: any) {
       showToast("err", extractErrorMessage(err, "Failed to download PDF."));
@@ -1075,12 +1086,12 @@ export const LiveAuctionPage: React.FC = () => {
       <div className="pointer-events-none fixed inset-0 ipl-arena-overlay" />
 
       {/* ===================================================================== */}
-      {/* REGAL CHAMPIONSHIP HEADER (No Countdown Timer)                        */}
+      {/* REGAL CHAMPIONSHIP HEADER — PERFECTLY CENTERED AUCTION HEADING        */}
       {/* ===================================================================== */}
       <header className="relative z-20 ipl-header-clean shrink-0">
-        <div className="w-full max-w-[1640px] mx-auto px-5 sm:px-8 xl:px-12 pt-3.5 pb-2 flex items-center justify-between gap-4">
-          {/* Left: Tournament Emblem + Vertical Gold Divider + Uppercase Title */}
-          <div className="flex items-center gap-3.5 min-w-0">
+        <div className="w-full max-w-[1640px] mx-auto px-4 sm:px-8 xl:px-12 pt-3.5 pb-2 grid grid-cols-[auto_1fr_auto] lg:grid-cols-[1fr_auto_1fr] items-center gap-3">
+          {/* Left Column: Back Navigation (Operators) */}
+          <div className="flex items-center justify-start gap-2 min-w-0">
             {canOperate && (
               <Link
                 to={`/dashboard/tournaments/${tournament.id}`}
@@ -1090,7 +1101,10 @@ export const LiveAuctionPage: React.FC = () => {
                 <ArrowLeft className="w-4 h-4" />
               </Link>
             )}
+          </div>
 
+          {/* Center Column: Perfectly Centered Main Auction Heading */}
+          <div className="flex items-center justify-center gap-3.5 min-w-0 text-center">
             <div className="w-11 h-11 rounded-xl bg-gradient-to-b from-[#173678] to-[#08173b] border border-amber-400/70 p-0.5 flex items-center justify-center overflow-hidden shrink-0 shadow-[0_0_18px_rgba(245,185,42,0.3)]">
               <SafeImage
                 src={tournamentLogo}
@@ -1111,11 +1125,11 @@ export const LiveAuctionPage: React.FC = () => {
 
             <span className="h-9 w-px bg-gradient-to-b from-transparent via-amber-400/70 to-transparent shrink-0" />
 
-            <div className="min-w-0">
-              <h1 className="font-display text-lg sm:text-2xl xl:text-[1.75rem] font-extrabold uppercase tracking-[0.12em] text-white truncate drop-shadow-[0_2px_12px_rgba(4,12,32,0.9)]">
+            <div className="min-w-0 text-center">
+              <h1 className="font-display text-lg sm:text-2xl xl:text-[1.7rem] font-extrabold uppercase tracking-[0.1em] text-white truncate drop-shadow-[0_2px_12px_rgba(4,12,32,0.9)]">
                 {tournament.name}
               </h1>
-              <div className="text-[11px] font-semibold uppercase tracking-[0.28em] text-amber-200/90 truncate">
+              <div className="text-[11px] font-semibold uppercase tracking-[0.24em] text-amber-200/90 truncate">
                 {tournament.season}
                 {tournament.venue || tournament.location
                   ? ` • ${tournament.venue || tournament.location}`
@@ -1124,8 +1138,8 @@ export const LiveAuctionPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Right: Sleek LIVE AUCTION Pill (No Timer) + Sound Toggle + Share */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Right Column: LIVE AUCTION Pill + Sound Toggle + Share */}
+          <div className="flex items-center justify-end gap-2 shrink-0">
             <span
               title={connected ? "Real-time sync connected" : "Reconnecting..."}
               className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-extrabold uppercase tracking-[0.16em] backdrop-blur-md border shadow-lg ${
@@ -1596,7 +1610,10 @@ export const LiveAuctionPage: React.FC = () => {
                         {[
                           displaySettings.show_serial_number &&
                             session.last_action_payload?.player?.player_code &&
-                            `P.No ${session.last_action_payload.player.player_code}`,
+                            formatPlayerSerial(
+                              session.last_action_payload.player.player_code,
+                              session.last_action_payload.player.id
+                            ),
                           displaySettings.show_role &&
                             session.last_action_payload?.player?.role_display,
                         ]
@@ -1669,7 +1686,11 @@ export const LiveAuctionPage: React.FC = () => {
                   <p className="relative z-10 mt-2 text-base text-blue-100">
                     {[
                       displaySettings.show_serial_number &&
-                        session.last_action_payload?.player?.player_code,
+                        session.last_action_payload?.player?.player_code &&
+                        formatPlayerSerial(
+                          session.last_action_payload.player.player_code,
+                          session.last_action_payload.player.id
+                        ),
                       displaySettings.show_role &&
                         session.last_action_payload?.player?.role_display,
                     ]
@@ -1816,10 +1837,10 @@ export const LiveAuctionPage: React.FC = () => {
       </main>
 
       {/* ===================================================================== */}
-      {/* COMPACT DOCKED BAR ABOVE FOOTER FOR "PNO" & "POINTS" (NON-OVERLAPPING) */}
+      {/* COMPACT DOCKED BAR ABOVE FOOTER FOR "PNO" JUMP ONLY                   */}
       {/* ===================================================================== */}
       <AnimatePresence>
-        {canOperate && footerPopover && (
+        {canOperate && footerPopover === "PNO" && (
           <motion.div
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
@@ -1828,122 +1849,39 @@ export const LiveAuctionPage: React.FC = () => {
             className="relative z-20 shrink-0 bg-[#08173c]/95 border-t border-amber-400/40 backdrop-blur-md text-white"
           >
             <div className="w-full max-w-[1680px] mx-auto px-3 sm:px-5 py-1.5">
-              {footerPopover === "PNO" ? (
-                <form
-                  onSubmit={handleLoadByPno}
-                  className="flex flex-wrap items-center justify-between gap-2"
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-display text-[11px] font-extrabold uppercase tracking-[0.14em] text-amber-300">
-                      Load P.No
-                    </span>
-                    <input
-                      type="text"
-                      autoFocus
-                      value={pnoInput}
-                      onChange={(e) => setPnoInput(e.target.value)}
-                      placeholder="e.g. 5 or CPL-005"
-                      className="w-40 sm:w-48 h-7 px-2.5 rounded-md bg-[#05102b] border border-blue-300/35 text-xs font-mono font-bold text-white placeholder:text-blue-200/50 focus:outline-none focus:border-amber-400"
-                    />
-                    <button
-                      type="submit"
-                      disabled={busy || !pnoInput.trim()}
-                      className="h-7 px-3 rounded-md ipl-gold-btn font-display text-[11px] font-black uppercase tracking-wider disabled:opacity-40"
-                    >
-                      Load
-                    </button>
-                  </div>
+              <form
+                onSubmit={handleLoadByPno}
+                className="flex flex-wrap items-center justify-between gap-2"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-display text-[11px] font-extrabold uppercase tracking-[0.14em] text-amber-300">
+                    Load P.No
+                  </span>
+                  <input
+                    type="text"
+                    autoFocus
+                    value={pnoInput}
+                    onChange={(e) => setPnoInput(e.target.value)}
+                    placeholder="e.g. 001, 005"
+                    className="w-36 sm:w-44 h-7 px-2.5 rounded-md bg-[#05102b] border border-blue-300/35 text-xs font-mono font-bold text-white placeholder:text-blue-200/50 focus:outline-none focus:border-amber-400"
+                  />
                   <button
-                    type="button"
-                    onClick={() => setFooterPopover(null)}
-                    aria-label="Close PNO bar"
-                    className="p-1 rounded-md hover:bg-white/10 text-blue-200"
+                    type="submit"
+                    disabled={busy || !pnoInput.trim()}
+                    className="h-7 px-3 rounded-md ipl-gold-btn font-display text-[11px] font-black uppercase tracking-wider disabled:opacity-40"
                   >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </form>
-              ) : (
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                    <span className="font-display text-[11px] font-extrabold uppercase tracking-[0.14em] text-amber-300 whitespace-nowrap">
-                      Points
-                    </span>
-                    <span className="px-2 py-0.5 rounded bg-[#0d204d] border border-amber-400/40 font-mono text-[11px] font-extrabold text-white whitespace-nowrap">
-                      +{formatCurrency(activeIncrement, sym)}
-                    </span>
-
-                    {/* Per-player quick increment presets (auto-reset on Next Player) */}
-                    <div className="flex items-center gap-1">
-                      {[5000, 10000, 25000, 50000].map((preset) => {
-                        const isSelected = hasManualStep && activeIncrement === preset;
-                        return (
-                          <button
-                            key={preset}
-                            type="button"
-                            disabled={busy}
-                            onClick={() =>
-                              setManualStepInput(isSelected ? "" : String(preset))
-                            }
-                            title={`Use +${formatCurrency(preset, sym)} for current player only`}
-                            className={`h-7 px-2 rounded-md font-mono text-[11px] font-bold border transition ${
-                              isSelected
-                                ? "bg-amber-400 text-slate-950 border-amber-200"
-                                : "bg-[#0d1f49] hover:bg-[#173373] text-blue-100 border-blue-300/30"
-                            }`}
-                          >
-                            +{preset / 1000}K
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* Custom bid step input (current player only) */}
-                    <div className="flex items-center gap-1">
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        pattern="[0-9]*"
-                        autoFocus
-                        value={manualStepInput}
-                        onChange={(e) => setManualStepInput(e.target.value.replace(/[^\d]/g, ""))}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            setFooterPopover(null);
-                          }
-                        }}
-                        placeholder={`Custom (${tournamentIncrement})`}
-                        className="w-28 sm:w-32 h-7 px-2 rounded-md bg-[#05102b] border border-amber-400/50 text-xs font-mono font-bold text-white placeholder:text-blue-200/50 focus:outline-none focus:border-amber-300"
-                      />
-                      {hasManualStep && (
-                        <button
-                          type="button"
-                          onClick={() => setManualStepInput("")}
-                          title="Reset to default tournament increment"
-                          className="h-7 px-2 rounded-md bg-[#0e2352] hover:bg-blue-800 border border-blue-300/30 text-[10px] font-bold uppercase tracking-wider text-blue-100"
-                        >
-                          Reset
-                        </button>
-                      )}
-                    </div>
-
-                    <span className="hidden md:inline text-[10px] font-semibold text-blue-200/75 whitespace-nowrap">
-                      {hasManualStep
-                        ? "Current player only • Resets on Next Player"
-                        : `Default +${formatCurrency(tournamentIncrement, sym)}`}
-                    </span>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setFooterPopover(null)}
-                    aria-label="Close Points bar"
-                    className="p-1 rounded-md hover:bg-white/10 text-blue-200 shrink-0"
-                  >
-                    <X className="w-3.5 h-3.5" />
+                    Load
                   </button>
                 </div>
-              )}
+                <button
+                  type="button"
+                  onClick={() => setFooterPopover(null)}
+                  aria-label="Close PNO bar"
+                  className="p-1 rounded-md hover:bg-white/10 text-blue-200"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </form>
             </div>
           </motion.div>
         )}
@@ -1951,11 +1889,11 @@ export const LiveAuctionPage: React.FC = () => {
 
       {/* ===================================================================== */}
       {/* ONE SINGLE UNIFIED CHAMPIONSHIP BOTTOM COMMAND BAR                    */}
-      {/* [▲/▼] [PNO] [NEW PLAYER] [POINTS] | [TEAMS] | [SOLD][UNSOLD][RTM][START][UNDO][REDO] | [T][P][M][F] */}
+      {/* [▲/▼] [PNO] [NEW PLAYER] | [TEAMS] | [POINTS INPUT][SOLD][UNSOLD][RTM][START][UNDO][REDO] | [T][P][M][F] */}
       {/* ===================================================================== */}
       <footer className="relative z-20 ipl-single-footer shrink-0">
         <div className="w-full max-w-[1680px] mx-auto px-2.5 sm:px-4 xl:px-6 py-2 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2">
-          {/* SEGMENT 1 (Organizer Only): ▲/▼ Bid Arrows + PNO + NEW PLAYER (Gold) + POINTS */}
+          {/* SEGMENT 1 (Organizer Only): ▲/▼ Bid Arrows + PNO + NEW PLAYER (Gold) */}
           {canOperate && (
             <div className="flex items-center gap-1 xl:gap-1.5 shrink-0 pr-2 border-r border-blue-300/20">
               {/* Compact Stacked Bid Up / Down Arrows */}
@@ -1964,7 +1902,7 @@ export const LiveAuctionPage: React.FC = () => {
                   type="button"
                   disabled={busy || !currentPlayer}
                   onClick={handleBidUpAction}
-                  title={`Raise Bid +${formatCurrency(tournamentIncrement, sym)} (↑)`}
+                  title={`Raise Bid +${formatCurrency(activeIncrement, sym)} (↑)`}
                   className="w-6 h-[16px] rounded bg-[#102554] hover:bg-blue-700 border border-amber-400/50 text-amber-300 flex items-center justify-center transition disabled:opacity-35"
                 >
                   <ChevronUp className="w-3 h-3" />
@@ -1983,7 +1921,7 @@ export const LiveAuctionPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setFooterPopover(footerPopover === "PNO" ? null : "PNO")}
-                title="Jump to player by Player Number (P.No)"
+                title="Jump to player by Player Number (e.g. 001)"
                 className={`h-8 xl:h-9 px-2 xl:px-3 rounded-md font-display text-[10px] xl:text-[11px] font-extrabold uppercase tracking-wider border transition shrink-0 ${
                   footerPopover === "PNO"
                     ? "bg-blue-600 text-white border-amber-400"
@@ -2001,25 +1939,6 @@ export const LiveAuctionPage: React.FC = () => {
                 className="h-8 xl:h-9 px-2.5 xl:px-3.5 rounded-md ipl-gold-btn font-display text-[10px] xl:text-[11px] font-black uppercase tracking-wider transition shrink-0 disabled:opacity-40 whitespace-nowrap"
               >
                 NEW PLAYER
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setFooterPopover(footerPopover === "POINTS" ? null : "POINTS")}
-                title={`Bid Points / Increase Amount (+${formatCurrency(activeIncrement, sym)} per click)`}
-                className={`h-8 xl:h-9 px-2 xl:px-3 rounded-md font-display text-[10px] xl:text-[11px] font-extrabold uppercase tracking-wider border transition shrink-0 whitespace-nowrap ${
-                  footerPopover === "POINTS" || hasManualStep
-                    ? "bg-blue-600 text-white border-[#f4ca44]"
-                    : "bg-[#0d1f49] hover:bg-[#16316e] text-blue-100 border-blue-300/30"
-                }`}
-              >
-                {hasManualStep
-                  ? `POINTS +${
-                      activeIncrement >= 1000 && activeIncrement % 1000 === 0
-                        ? `${activeIncrement / 1000}K`
-                        : activeIncrement
-                    }`
-                  : "POINTS"}
               </button>
             </div>
           )}
@@ -2086,9 +2005,46 @@ export const LiveAuctionPage: React.FC = () => {
             )}
           </div>
 
-          {/* SEGMENT 3 (Organizer Only): SOLD | UNSOLD | RTM | START/PAUSE | UNDO | REDO */}
+          {/* SEGMENT 3 (Organizer Only): POINTS (Inline One-Shot) | SOLD | UNSOLD | RTM | START/PAUSE | UNDO | REDO */}
           {canOperate && (
             <div className="flex items-center gap-1 xl:gap-1.5 shrink-0 pl-2 border-l border-blue-300/20">
+              {/* Single Inline Points Input Box (applies only to the next bid, then auto-resets to default) */}
+              <div
+                title={`Points box — enter custom increment for next bid only (auto-resets to default +${formatCurrency(
+                  tournamentIncrement,
+                  sym
+                )} after that bid)`}
+                className={`flex items-center h-8 xl:h-9 rounded-md px-2 gap-1 border transition shrink-0 ${
+                  hasManualStep
+                    ? "bg-[#0b2358] border-[#f4ca44] ring-1 ring-[#f4ca44]/50"
+                    : "bg-[#061331] border-blue-300/35 focus-within:border-[#f4ca44]"
+                }`}
+              >
+                <span className="text-[9px] font-extrabold uppercase tracking-wider text-amber-300 select-none">
+                  PTS
+                </span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  value={manualStepInput}
+                  onChange={(e) => setManualStepInput(e.target.value.replace(/[^\d]/g, ""))}
+                  placeholder={`${tournamentIncrement}`}
+                  aria-label="Points"
+                  className="w-16 xl:w-[74px] bg-transparent text-xs font-mono font-bold text-white placeholder:text-blue-200/55 focus:outline-none"
+                />
+                {hasManualStep && (
+                  <button
+                    type="button"
+                    onClick={() => setManualStepInput("")}
+                    title="Clear custom points"
+                    className="text-blue-200 hover:text-white"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+
               <button
                 type="button"
                 disabled={busy || !isLive || !currentPlayer || !highestBidder}
@@ -2302,7 +2258,8 @@ export const LiveAuctionPage: React.FC = () => {
                       Right To Match (RTM)
                     </h3>
                     <p className="text-xs text-blue-200">
-                      {currentPlayer.full_name} ({currentPlayer.player_code}) • Match at{" "}
+                      {currentPlayer.full_name} (
+                      {formatPlayerSerial(currentPlayer.player_code, currentPlayer.id)}) • Match at{" "}
                       <strong className="text-amber-300">
                         {formatCurrency(rtmMatchPrice, sym)}
                       </strong>

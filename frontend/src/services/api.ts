@@ -56,6 +56,18 @@ export function resolveMediaUrl(path?: string | null): string | null {
   return `${MEDIA_BASE}${normalized}`;
 }
 
+export function formatPlayerSerial(code?: string | null, fallbackId?: number): string {
+  const text = String(code || "").trim();
+  const match = text.match(/(\d+)$/);
+  if (match) {
+    return String(parseInt(match[1], 10)).padStart(3, "0");
+  }
+  if (fallbackId != null && !Number.isNaN(Number(fallbackId))) {
+    return String(Math.max(1, Number(fallbackId))).padStart(3, "0");
+  }
+  return text || "001";
+}
+
 export function formatCurrency(amount: number | string | null | undefined, symbol = "₹"): string {
   const num = Number(amount || 0);
   if (Number.isNaN(num)) return `${symbol}0`;
