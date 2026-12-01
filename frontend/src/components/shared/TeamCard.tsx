@@ -1,5 +1,5 @@
-import React from "react";
-import { formatCurrency, resolveMediaUrl } from "../../services/api";
+import React, { useEffect, useState } from "react";
+import { CRICKET_TEAM_FALLBACK, formatCurrency, resolveMediaUrl } from "../../services/api";
 
 export const TEAM_GRID_CLASS = "grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4";
 
@@ -41,15 +41,19 @@ export const TeamCard: React.FC<TeamCardProps> = ({
 }) => {
   const isDark = theme === "dark";
   const logoUrl = resolveMediaUrl(team.logo);
+  const [logoFailed, setLogoFailed] = useState(false);
+  useEffect(() => {
+    setLogoFailed(false);
+  }, [logoUrl]);
   const showMaxBid = typeof team.max_bid_allowed === "number";
 
   return (
     <div
       onClick={onClick}
-      className={`rounded-2xl border p-4 flex flex-col justify-between gap-3.5 transition-all ${
+      className={`rounded-2xl p-4 flex flex-col justify-between gap-3.5 transition-all ${
         isDark
-          ? "bg-[#12295c]/95 border-blue-400/25 hover:border-amber-400/65 text-white"
-          : "surface-card hover:border-blue-300 text-slate-900"
+          ? "bg-[#12295c]/95 border border-blue-400/25 hover:border-amber-400/65 text-white"
+          : "bg-[#dbeafe] border-2 border-[#7aa7e8] hover:border-[#163d8a] shadow-md shadow-[#0f2147]/10 hover:shadow-lg text-[#0f2147]"
       } ${onClick ? "cursor-pointer" : ""}`}
     >
       <div className="space-y-3">
@@ -58,25 +62,16 @@ export const TeamCard: React.FC<TeamCardProps> = ({
             <div
               className={`w-14 h-14 rounded-full border-2 p-0.5 flex items-center justify-center overflow-hidden shrink-0 ${
                 isDark
-                  ? "bg-[#0a193a] border-amber-400/70"
-                  : "bg-slate-100 border-blue-200"
+                  ? "bg-white border-amber-400/80"
+                  : "bg-white border-blue-200 shadow-xs"
               }`}
             >
-              {logoUrl ? (
-                <img
-                  src={logoUrl}
-                  alt={team.short_name}
-                  className="w-full h-full object-cover rounded-full"
-                />
-              ) : (
-                <span
-                  className={`font-display text-sm font-extrabold ${
-                    isDark ? "text-amber-300" : "text-blue-800"
-                  }`}
-                >
-                  {team.short_name}
-                </span>
-              )}
+              <img
+                src={!logoUrl || logoFailed ? CRICKET_TEAM_FALLBACK : logoUrl}
+                alt={team.short_name}
+                onError={() => setLogoFailed(true)}
+                className="w-full h-full object-contain rounded-full"
+              />
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -117,7 +112,7 @@ export const TeamCard: React.FC<TeamCardProps> = ({
           className={`grid grid-cols-3 gap-2 rounded-xl p-2.5 text-center border ${
             isDark
               ? "bg-[#09183a]/90 border-blue-400/20"
-              : "bg-slate-50 border-slate-200"
+              : "bg-white border-[#9ec0f0]"
           }`}
         >
           <div>

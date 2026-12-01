@@ -47,14 +47,6 @@ export const ReportsTab: React.FC<Props> = ({ tournament }) => {
         </div>
         <div className="flex flex-wrap gap-2">
           <a
-            href={resolveApiUrl(`/tournaments/${tournament.id}/report/csv/`)}
-            target="_blank"
-            rel="noreferrer"
-            className="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5"
-          >
-            <Download className="w-3.5 h-3.5 text-blue-700" /> Export CSV
-          </a>
-          <a
             href={resolveApiUrl(`/tournaments/${tournament.id}/report/excel/`)}
             target="_blank"
             rel="noreferrer"

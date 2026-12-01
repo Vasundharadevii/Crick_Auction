@@ -370,7 +370,8 @@ export const AdminPortalPage: React.FC = () => {
                       {org.organization_name || org.full_name}
                     </div>
                     <div className="text-sm text-[#354c73] mt-0.5">
-                      Contact: <strong>{org.full_name}</strong> • Email:{" "}
+                      Contact: <strong>{org.full_name}</strong> • Phone:{" "}
+                      <strong className="font-mono">{org.phone || "—"}</strong> • Email:{" "}
                       <strong>{org.email || "—"}</strong>
                     </div>
                   </div>
@@ -428,8 +429,12 @@ export const AdminPortalPage: React.FC = () => {
                   <div>
                     <div className="font-display text-lg font-bold text-[#0f2147]">{t.name}</div>
                     <div className="text-sm text-[#354c73] mt-0.5">
-                      {t.season} • Organizer: <strong>{t.organizer_name || "Organizer"}</strong> (
-                      {t.organizer_email || t.organizer_phone || "—"}) • Purse:{" "}
+                      {t.season} • Creator:{" "}
+                      <strong>{t.creator_name || t.organizer_name || "Organizer"}</strong> • Phone:{" "}
+                      <strong className="font-mono">
+                        {t.creator_phone || t.organizer_phone || "—"}
+                      </strong>{" "}
+                      • Purse:{" "}
                       <strong>{formatCurrency(t.settings?.team_purse, t.currency_symbol)}</strong>
                     </div>
                   </div>
@@ -467,90 +472,108 @@ export const AdminPortalPage: React.FC = () => {
               No tournaments on the platform yet.
             </div>
           ) : (
-            <div className="space-y-3">
-              {data.recent_tournaments.map((t) => (
-                <div
-                  key={t.id}
-                  className="p-4 rounded-xl bg-[#fffdf8] border border-[#d8cfbe] flex flex-wrap items-center justify-between gap-3"
-                >
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-display text-lg font-bold text-[#0f2147]">{t.name}</span>
-                      {t.is_demo && (
-                        <span className="px-2 py-0.5 rounded-full surface-gold text-amber-900 text-[10px] font-extrabold uppercase">
-                          DEMO
-                        </span>
-                      )}
-                      <span
-                        className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                          t.approval_status === "APPROVED"
-                            ? "bg-emerald-50 border border-emerald-200 text-emerald-800"
-                            : t.approval_status === "REJECTED"
-                            ? "bg-red-50 border border-red-200 text-red-800"
-                            : "surface-gold text-amber-900"
-                        }`}
-                      >
-                        {t.approval_status.replace("_", " ")}
-                      </span>
-                    </div>
-                    <div className="text-xs text-[#4a5d80] mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
-                      <span>{t.season}</span>
-                      <span>•</span>
-                      <span>
-                        Organizer: <strong className="text-[#0f2147]">{t.organizer_name || "Platform"}</strong>
-                        {t.organizer_email ? ` (${t.organizer_email})` : ""}
-                      </span>
-                      <span>•</span>
-                      <span>
-                        Teams: <strong className="text-[#0f2147]">{t.stats?.approved_teams ?? 0}</strong>
-                      </span>
-                      <span>•</span>
-                      <span>
-                        Players:{" "}
-                        <strong className="text-[#0f2147]">
-                          {t.stats?.approved_players ?? 0} / {t.stats?.total_players ?? 0}
-                        </strong>
-                      </span>
-                      <span>•</span>
-                      <span>
-                        Purse:{" "}
-                        <strong className="text-[#0f2147]">
-                          {formatCurrency(t.settings?.team_purse, t.currency_symbol)}
-                        </strong>
-                      </span>
-                      <span>•</span>
-                      <span>
-                        Increment:{" "}
-                        <strong className="text-[#8a5d07]">
-                          {formatCurrency(t.settings?.min_bid_increment, t.currency_symbol)}
-                        </strong>
-                      </span>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Link
-                      to={`/dashboard/tournaments/${t.id}`}
-                      className="px-3.5 py-2 rounded-lg btn-secondary text-xs inline-flex items-center gap-1.5"
-                    >
-                      <Settings className="w-3.5 h-3.5 text-blue-800" /> Manage All Details
-                    </Link>
-                    <Link
-                      to={`/tournaments/${t.id}`}
-                      className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-semibold text-xs inline-flex items-center gap-1.5"
-                    >
-                      Teams &amp; Results
-                    </Link>
-                    {t.approval_status === "APPROVED" && (
-                      <Link
-                        to={`/auction/${t.id}`}
-                        className="px-3.5 py-2 rounded-lg btn-primary text-xs inline-flex items-center gap-1.5"
-                      >
-                        <Gavel className="w-3.5 h-3.5" /> Live Auction
-                      </Link>
-                    )}
-                  </div>
-                </div>
-              ))}
+            <div className="overflow-x-auto rounded-xl border border-[#d8cfbe]">
+              <table className="w-full text-sm text-left">
+                <thead className="bg-[#eaf2fd] border-b border-[#b6cae8] text-xs uppercase text-[#0f2147] font-extrabold tracking-wider">
+                  <tr>
+                    <th className="px-4 py-3">Tournament</th>
+                    <th className="px-4 py-3">Auction Creator &amp; Phone</th>
+                    <th className="px-4 py-3">Teams &amp; Players</th>
+                    <th className="px-4 py-3">Purse &amp; Step</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#e4dccb] bg-[#fffdf8]">
+                  {data.recent_tournaments.map((t) => (
+                    <tr key={t.id} className="hover:bg-[#f4f8fe] transition">
+                      <td className="px-4 py-3.5 align-top">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-display text-base font-bold text-[#0f2147]">
+                            {t.name}
+                          </span>
+                          {t.is_demo && (
+                            <span className="px-2 py-0.5 rounded-full surface-gold text-amber-900 text-[10px] font-extrabold uppercase">
+                              DEMO
+                            </span>
+                          )}
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                              t.approval_status === "APPROVED"
+                                ? "bg-emerald-50 border border-emerald-200 text-emerald-800"
+                                : t.approval_status === "REJECTED"
+                                ? "bg-red-50 border border-red-200 text-red-800"
+                                : "surface-gold text-amber-900"
+                            }`}
+                          >
+                            {t.approval_status.replace("_", " ")}
+                          </span>
+                        </div>
+                        <div className="text-xs text-[#4a5d80] mt-0.5">{t.season}</div>
+                      </td>
+                      <td className="px-4 py-3.5 align-top">
+                        <div className="font-bold text-[#0f2147]">
+                          {t.creator_name || t.organizer_name || "Platform"}
+                        </div>
+                        <div className="text-xs font-mono font-semibold text-[#163d8a] mt-0.5">
+                          {t.creator_phone || t.organizer_phone || "No phone provided"}
+                        </div>
+                        {t.organizer_email && (
+                          <div className="text-[11px] text-[#4a5d80]">{t.organizer_email}</div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3.5 align-top text-xs text-[#354c73] whitespace-nowrap">
+                        <div>
+                          Teams: <strong className="text-[#0f2147]">{t.stats?.approved_teams ?? 0}</strong>
+                        </div>
+                        <div className="mt-0.5">
+                          Players:{" "}
+                          <strong className="text-[#0f2147]">
+                            {t.stats?.approved_players ?? 0} / {t.stats?.total_players ?? 0}
+                          </strong>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3.5 align-top text-xs text-[#354c73] whitespace-nowrap">
+                        <div>
+                          Purse:{" "}
+                          <strong className="text-[#0f2147]">
+                            {formatCurrency(t.settings?.team_purse, t.currency_symbol)}
+                          </strong>
+                        </div>
+                        <div className="mt-0.5">
+                          Step:{" "}
+                          <strong className="text-[#8a5d07]">
+                            {formatCurrency(t.settings?.min_bid_increment, t.currency_symbol)}
+                          </strong>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3.5 align-top text-right">
+                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                          <Link
+                            to={`/dashboard/tournaments/${t.id}`}
+                            className="px-3 py-1.5 rounded-lg btn-secondary text-xs inline-flex items-center gap-1"
+                          >
+                            <Settings className="w-3.5 h-3.5 text-blue-800" /> Manage
+                          </Link>
+                          <Link
+                            to={`/tournaments/${t.id}`}
+                            className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-semibold text-xs inline-flex items-center gap-1"
+                          >
+                            Teams &amp; Results
+                          </Link>
+                          {t.approval_status === "APPROVED" && (
+                            <Link
+                              to={`/auction/${t.id}`}
+                              className="px-3 py-1.5 rounded-lg btn-primary text-xs inline-flex items-center gap-1"
+                            >
+                              <Gavel className="w-3.5 h-3.5" /> Live
+                            </Link>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
         </section>

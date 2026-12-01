@@ -1,6 +1,12 @@
 import React, { useState } from "react";
 import { CheckCircle2, CreditCard, Image as ImageIcon, X } from "lucide-react";
-import { api, formatCurrency, formatPlayerSerial, resolveMediaUrl } from "../../services/api";
+import {
+  api,
+  CRICKET_PLAYER_FALLBACK,
+  formatCurrency,
+  formatPlayerSerial,
+  resolveMediaUrl,
+} from "../../services/api";
 import { PaymentRecord, Tournament } from "../../types";
 
 interface Props {
@@ -91,17 +97,17 @@ export const PaymentsManagerTab: React.FC<Props> = ({ tournament, payments, onRe
                           title={playerPhotoUrl ? "Click to enlarge player photo" : undefined}
                           className="w-20 h-24 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden shrink-0 shadow-xs flex items-center justify-center disabled:cursor-default"
                         >
-                          {playerPhotoUrl ? (
-                            <img
-                              src={playerPhotoUrl}
-                              alt={p.player_name}
-                              className="w-full h-full object-cover object-top"
-                            />
-                          ) : (
-                            <span className="font-display text-xl font-bold text-blue-800">
-                              {p.player_name?.[0] || "?"}
-                            </span>
-                          )}
+                          <img
+                            src={playerPhotoUrl || CRICKET_PLAYER_FALLBACK}
+                            alt={p.player_name}
+                            className="w-full h-full object-cover object-top"
+                            onError={(e) => {
+                              const img = e.currentTarget;
+                              if (img.src !== CRICKET_PLAYER_FALLBACK) {
+                                img.src = CRICKET_PLAYER_FALLBACK;
+                              }
+                            }}
+                          />
                         </button>
                         <div className="min-w-0">
                           <div className="font-bold text-slate-900 text-sm">

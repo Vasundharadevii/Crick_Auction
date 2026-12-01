@@ -907,13 +907,14 @@ class MaxBidAndAuctionEngineTests(TestCase):
         self.assertEqual(ids_a, {t_a.id})
         self.assertNotIn(t_b.id, ids_a)
 
-        # 2. Organizer A Dashboard Overview -> own tournaments separate from demo_tournaments, NEVER t_b
+        # 2. Organizer A Dashboard Overview -> own tournaments separate from personal isolated demo_tournaments, NEVER t_b
         ov_a = c_a.get("/api/dashboard/overview/")
         self.assertEqual(ov_a.status_code, 200)
         own_ids = {item["id"] for item in ov_a.data["recent_tournaments"]}
-        demo_ids = {item["id"] for item in ov_a.data["demo_tournaments"]}
+        demo_items = ov_a.data["demo_tournaments"]
         self.assertEqual(own_ids, {t_a.id})
-        self.assertIn(t_demo.id, demo_ids)
+        self.assertEqual(len(demo_items), 1)
+        self.assertTrue(demo_items[0]["is_demo"])
         self.assertNotIn(t_b.id, own_ids)
 
         # 3. Organizer A CANNOT retrieve, inspect players/payments, or control auction of Org B's tournament
@@ -945,3 +946,188 @@ class MaxBidAndAuctionEngineTests(TestCase):
             f"/api/public/registration-status/?q=9998887776&token={t_a.player_registration_token}"
         )
         self.assertEqual(st_after.data["players"][0]["registration_status"], "APPROVED")
+
+    def test_per_operator_demo_isolation_reset_purse_duplicate_email_and_downloads(self):
+        """
+        Verifies:
+        1. Per-operator isolated demos (Vasundhara vs Hanu): sales & purse edits by Vasundhara NEVER appear in Hanu's demo.
+        2. Reset Demo restores Vasundhara's demo to exact starting state (NOT_STARTED, 7 teams, 24 players, 3 retained) without touching Hanu or real tournaments.
+        3. Duplicate player registration by email is blocked (HTTP 409) within the same tournament, while the same email succeeds in a different tournament.
+        4. Team purse editing updates total/remaining purse without resetting squads or history.
+        5. All download endpoints (players PDF, teams PDF, single team PDF, results PDF, CSV, Excel, CSV template) return HTTP 200 non-empty bytes.
+        """
+        from io import BytesIO
+        from PIL import Image
+        from django.contrib.auth import get_user_model
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from rest_framework.test import APIClient
+
+        User = get_user_model()
+
+        def make_img(name="pic.png"):
+            buf = BytesIO()
+            Image.new("RGB", (120, 120), color=(22, 61, 138)).save(buf, format="PNG")
+            buf.seek(0)
+            return SimpleUploadedFile(name, buf.read(), content_type="image/png")
+
+        vasundhara = User.objects.create_user(
+            username="vasundhara_op",
+            email="vasundhara@test.com",
+            password="Password123!",
+            role=User.Role.ORGANIZER,
+            approval_status=User.ApprovalStatus.APPROVED,
+        )
+        hanu = User.objects.create_user(
+            username="hanu_op",
+            email="hanu@test.com",
+            password="Password123!",
+            role=User.Role.ORGANIZER,
+            approval_status=User.ApprovalStatus.APPROVED,
+        )
+
+        # Create a real tournament for Vasundhara to prove Reset Demo never touches real data
+        real_t = Tournament.objects.create(
+            name="Real League Championship",
+            season="2026",
+            created_by=vasundhara,
+            approval_status=Tournament.ApprovalStatus.APPROVED,
+            status=Tournament.Status.REGISTRATION_OPEN,
+            is_demo=False,
+        )
+        TournamentSettings.objects.create(tournament=real_t)
+        real_t2 = Tournament.objects.create(
+            name="Real League Cup Two",
+            season="2026",
+            created_by=hanu,
+            approval_status=Tournament.ApprovalStatus.APPROVED,
+            status=Tournament.Status.REGISTRATION_OPEN,
+            is_demo=False,
+        )
+        TournamentSettings.objects.create(tournament=real_t2)
+
+        c_v = APIClient()
+        c_v.force_authenticate(user=vasundhara)
+        c_h = APIClient()
+        c_h.force_authenticate(user=hanu)
+
+        # 1. Vasundhara and Hanu get distinct isolated demo tournaments
+        d_v = c_v.get("/api/auction/my-demo/")
+        d_h = c_h.get("/api/auction/my-demo/")
+        self.assertEqual(d_v.status_code, 200)
+        self.assertEqual(d_h.status_code, 200)
+        v_id = d_v.data["id"]
+        h_id = d_h.data["id"]
+        self.assertNotEqual(v_id, h_id)
+
+        # Neither operator can access the other's personal demo
+        self.assertEqual(c_v.get(f"/api/auction/{h_id}/state/").status_code, 403)
+        self.assertEqual(c_h.get(f"/api/auction/{v_id}/state/").status_code, 403)
+
+        # Fresh state verification: NOT_STARTED, 7 teams, 22 approved auction players (24 total w/ 2 pending), 3 pre-retained sold
+        v_state_init = c_v.get(f"/api/auction/{v_id}/state/").data
+        self.assertEqual(v_state_init["session"]["status"], "NOT_STARTED")
+        self.assertEqual(len(v_state_init["teams"]), 7)
+        self.assertEqual(v_state_init["counts"]["total_players"], 22)
+        self.assertEqual(v_state_init["counts"]["sold_count"], 3)
+        self.assertEqual(len(v_state_init["sold_players_ticker"]), 3)
+
+        # 2. Vasundhara edits a team purse, starts auction, loads a player, bids, and sells
+        mtb = next(t for t in v_state_init["teams"] if t["short_name"] == "MTB")
+        purse_res = c_v.post(
+            f"/api/auction/{v_id}/team-purse/",
+            {"team_id": mtb["team_id"], "total_purse": 2000000},
+            format="json",
+        )
+        self.assertEqual(purse_res.status_code, 200)
+        mtb_after_purse = next(t for t in purse_res.data["teams"] if t["team_id"] == mtb["team_id"])
+        self.assertEqual(mtb_after_purse["total_purse"], 2000000.0)
+        self.assertEqual(mtb_after_purse["players_purchased"], 1)  # retained player preserved!
+
+        self.assertEqual(c_v.post(f"/api/auction/{v_id}/start/").status_code, 200)
+        nxt = c_v.post(f"/api/auction/{v_id}/next-player/")
+        self.assertEqual(nxt.status_code, 200)
+        self.assertIsNotNone(nxt.data["current_player"])
+        self.assertEqual(
+            c_v.post(f"/api/auction/{v_id}/bid/", {"team_id": mtb["team_id"]}, format="json").status_code,
+            200,
+        )
+        sold = c_v.post(f"/api/auction/{v_id}/sold/")
+        self.assertEqual(sold.status_code, 200)
+        self.assertEqual(sold.data["counts"]["sold_count"], 4)
+        self.assertEqual(len(sold.data["sold_players_ticker"]), 4)
+
+        # 3. Verify Hanu's demo is 100% untouched (fresh NOT_STARTED, 3 sold, ₹15L purses)
+        h_state = c_h.get(f"/api/auction/{h_id}/state/").data
+        self.assertEqual(h_state["session"]["status"], "NOT_STARTED")
+        self.assertEqual(h_state["counts"]["sold_count"], 3)
+        h_mtb = next(t for t in h_state["teams"] if t["short_name"] == "MTB")
+        self.assertEqual(h_mtb["total_purse"], 1500000.0)
+
+        # 4. Vasundhara resets ONLY her demo -> returns to pristine NOT_STARTED, ₹15L purses, 3 retained; real_t untouched
+        reset_res = c_v.post(f"/api/auction/{v_id}/reset-demo/")
+        self.assertEqual(reset_res.status_code, 200)
+        self.assertEqual(reset_res.data["session"]["status"], "NOT_STARTED")
+        self.assertEqual(reset_res.data["counts"]["sold_count"], 3)
+        self.assertEqual(reset_res.data["counts"]["total_players"], 22)
+        v_mtb_reset = next(t for t in reset_res.data["teams"] if t["short_name"] == "MTB")
+        self.assertEqual(v_mtb_reset["total_purse"], 1500000.0)
+        self.assertTrue(Tournament.objects.filter(id=real_t.id).exists())
+        # Non-demo reset must be rejected
+        self.assertEqual(c_v.post(f"/api/auction/{real_t.id}/reset-demo/").status_code, 400)
+
+        # 5. Duplicate email prevention per tournament (409 on same tournament, 201 on different tournament)
+        anon = APIClient()
+        payload1 = {
+            "full_name": "Test Striker",
+            "age": 24,
+            "phone": "9876500111",
+            "email": "striker@example.com",
+            "city": "Bengaluru",
+            "role": "BATTER",
+            "batting_style": "RIGHT_HAND",
+            "bowling_style": "NONE",
+            "transaction_id": "UTR12345678",
+            "photo": make_img("p1.png"),
+            "payment_screenshot": make_img("pay1.png"),
+        }
+        reg1 = anon.post(f"/api/public/register/player/{real_t.player_registration_token}/", payload1)
+        self.assertEqual(reg1.status_code, 201)
+
+        # Check-email endpoint reports registered=True
+        chk = anon.get(
+            f"/api/public/registration/player/{real_t.player_registration_token}/check-email/?email=STRIKER@example.com"
+        )
+        self.assertEqual(chk.status_code, 200)
+        self.assertTrue(chk.data["registered"])
+
+        # Same email in SAME tournament -> HTTP 409 Conflict
+        payload_dup = dict(payload1)
+        payload_dup["photo"] = make_img("p2.png")
+        payload_dup["payment_screenshot"] = make_img("pay2.png")
+        reg_dup = anon.post(f"/api/public/register/player/{real_t.player_registration_token}/", payload_dup)
+        self.assertEqual(reg_dup.status_code, 409)
+        self.assertTrue(reg_dup.data["already_registered"])
+        self.assertIn("already registered", reg_dup.data["detail"].lower())
+
+        # Same email in DIFFERENT tournament -> HTTP 201 Created!
+        payload_other = dict(payload1)
+        payload_other["photo"] = make_img("p3.png")
+        payload_other["payment_screenshot"] = make_img("pay3.png")
+        reg_other = anon.post(f"/api/public/register/player/{real_t2.player_registration_token}/", payload_other)
+        self.assertEqual(reg_other.status_code, 201)
+
+        # 6. Verify ALL download endpoints return valid non-empty HTTP 200 responses
+        v_team_id = reset_res.data["teams"][0]["team_id"]
+        download_urls = [
+            f"/api/tournaments/{v_id}/players/pdf/",
+            f"/api/tournaments/{v_id}/teams/pdf/",
+            f"/api/teams/{v_team_id}/pdf/",
+            f"/api/tournaments/{v_id}/report/pdf/",
+            f"/api/tournaments/{v_id}/report/csv/",
+            f"/api/tournaments/{v_id}/report/excel/",
+            "/api/players/csv-template/",
+        ]
+        for url in download_urls:
+            resp = c_v.get(url)
+            self.assertEqual(resp.status_code, 200, f"Download failed for {url}")
+            self.assertGreater(len(resp.content), 100, f"Empty download content for {url}")

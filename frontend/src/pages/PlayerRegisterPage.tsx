@@ -1,7 +1,23 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
-import { User, Upload, CheckCircle2, Trophy, CreditCard, Image as ImageIcon, Crop } from "lucide-react";
-import { api, extractErrorMessage, formatCurrency, resolveMediaUrl } from "../services/api";
+import {
+  User,
+  Upload,
+  CheckCircle2,
+  Trophy,
+  CreditCard,
+  Image as ImageIcon,
+  Crop,
+  RefreshCw,
+  AlertCircle,
+} from "lucide-react";
+import {
+  api,
+  CRICKET_PLAYER_FALLBACK,
+  extractErrorMessage,
+  formatCurrency,
+  resolveMediaUrl,
+} from "../services/api";
 import { Tournament } from "../types";
 import { MainLayout } from "../layouts/MainLayout";
 import { ImageCropModal } from "../components/ImageCropModal";
@@ -22,6 +38,8 @@ export const PlayerRegisterPage: React.FC = () => {
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [receipt, setReceipt] = useState<any>(null);
+  const [alreadyRegistered, setAlreadyRegistered] = useState<any>(null);
+  const [checkingEmail, setCheckingEmail] = useState(false);
 
   const [form, setForm] = useState({
     full_name: "",
@@ -44,6 +62,32 @@ export const PlayerRegisterPage: React.FC = () => {
   const [paymentScreenshot, setPaymentScreenshot] = useState<File | null>(null);
   const [paymentScreenshotPreview, setPaymentScreenshotPreview] = useState<string | null>(null);
 
+  const checkExistingByEmail = useCallback(
+    async (emailToCheck: string) => {
+      const clean = emailToCheck.trim().toLowerCase();
+      if (!token || !clean || !EMAIL_REGEX.test(clean)) return;
+      setCheckingEmail(true);
+      try {
+        const res = await api.get(
+          `/public/registration/player/${token}/check-email/?email=${encodeURIComponent(clean)}`
+        );
+        if (res.data?.registered && res.data?.player) {
+          setAlreadyRegistered(res.data.player);
+          try {
+            localStorage.setItem(`cricbid_reg_email_${token}`, clean);
+          } catch {
+            // ignore
+          }
+        }
+      } catch {
+        // non-fatal
+      } finally {
+        setCheckingEmail(false);
+      }
+    },
+    [token]
+  );
+
   useEffect(() => {
     if (!token) return;
     api
@@ -51,7 +95,16 @@ export const PlayerRegisterPage: React.FC = () => {
       .then((res) => setTournament(res.data))
       .catch(() => setError("Invalid or expired player registration link."))
       .finally(() => setLoading(false));
-  }, [token]);
+
+    try {
+      const savedEmail = localStorage.getItem(`cricbid_reg_email_${token}`);
+      if (savedEmail) {
+        checkExistingByEmail(savedEmail);
+      }
+    } catch {
+      // ignore
+    }
+  }, [token, checkExistingByEmail]);
 
   const handleDirectPhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0] || null;
@@ -91,10 +144,10 @@ export const PlayerRegisterPage: React.FC = () => {
       errs.phone = "Phone number must be exactly 10 digits (numbers only).";
     }
 
-    // Email is OPTIONAL — validate format only if user enters one
+    // Email is MANDATORY so duplicate registrations per tournament are prevented reliably
     const cleanEmail = form.email.trim();
-    if (cleanEmail && !EMAIL_REGEX.test(cleanEmail)) {
-      errs.email = "Enter a valid email address or leave this field blank.";
+    if (!cleanEmail || !EMAIL_REGEX.test(cleanEmail)) {
+      errs.email = "Enter a valid email address (required).";
     }
 
     if (!form.city.trim()) errs.city = "City is required.";
@@ -144,6 +197,9 @@ export const PlayerRegisterPage: React.FC = () => {
       try {
         const lookupCode =
           res.data?.player?.registration_code || res.data?.payment?.registration_id || form.phone.trim();
+        if (form.email.trim()) {
+          localStorage.setItem(`cricbid_reg_email_${token}`, form.email.trim().toLowerCase());
+        }
         localStorage.setItem(
           "cricbid_last_registration",
           JSON.stringify({
@@ -157,7 +213,19 @@ export const PlayerRegisterPage: React.FC = () => {
         // ignore storage quota errors
       }
     } catch (err: any) {
-      setError(extractErrorMessage(err, "Player registration failed."));
+      if (err?.response?.status === 409 && err?.response?.data?.already_registered && err?.response?.data?.player) {
+        setAlreadyRegistered(err.response.data.player);
+        try {
+          if (form.email.trim()) {
+            localStorage.setItem(`cricbid_reg_email_${token}`, form.email.trim().toLowerCase());
+          }
+        } catch {
+          // ignore
+        }
+        setError("");
+      } else {
+        setError(extractErrorMessage(err, "Player registration failed."));
+      }
     } finally {
       setSubmitting(false);
     }
@@ -173,6 +241,145 @@ export const PlayerRegisterPage: React.FC = () => {
         ) : !tournament ? (
           <div className="surface-card rounded-2xl p-8 text-center text-red-600 font-medium">
             {error}
+          </div>
+        ) : alreadyRegistered ? (
+          <div
+            data-testid="already-registered-card"
+            className="surface-elevated rounded-2xl p-6 sm:p-8 text-center border border-blue-200"
+          >
+            <div className="w-14 h-14 rounded-full bg-blue-50 border border-blue-200 flex items-center justify-center mx-auto">
+              <AlertCircle className="w-8 h-8 text-blue-700" />
+            </div>
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#0f2147] mt-4">
+              You have already registered for this tournament.
+            </h1>
+            <p className="text-sm text-slate-600 mt-1.5 max-w-lg mx-auto">
+              Duplicate registrations with the same email address are not allowed for{" "}
+              <strong className="text-[#0f2147]">{tournament.name}</strong>. Your current
+              registration status is shown below.
+            </p>
+
+            {/* Player Photo + Clear Status Badges */}
+            <div className="mt-5 flex flex-col items-center gap-3">
+              <div className="w-24 h-28 rounded-xl overflow-hidden border-2 border-blue-200 bg-slate-100 shadow-sm">
+                <img
+                  src={resolveMediaUrl(alreadyRegistered.photo) || CRICKET_PLAYER_FALLBACK}
+                  alt={alreadyRegistered.full_name}
+                  className="w-full h-full object-cover object-top"
+                  onError={(e) => {
+                    const img = e.currentTarget;
+                    if (img.src !== CRICKET_PLAYER_FALLBACK) {
+                      img.src = CRICKET_PLAYER_FALLBACK;
+                    }
+                  }}
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <span
+                  className={`px-3.5 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider border ${
+                    alreadyRegistered.registration_status === "APPROVED"
+                      ? "bg-emerald-50 border-emerald-300 text-emerald-800"
+                      : alreadyRegistered.registration_status === "REJECTED"
+                      ? "bg-rose-50 border-rose-300 text-rose-800"
+                      : "bg-amber-50 border-amber-300 text-amber-900"
+                  }`}
+                >
+                  Registration:{" "}
+                  {alreadyRegistered.registration_status === "APPROVED"
+                    ? "Approved"
+                    : alreadyRegistered.registration_status === "REJECTED"
+                    ? "Rejected"
+                    : "Registration Submitted (Pending Approval)"}
+                </span>
+                <span
+                  className={`px-3.5 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider border ${
+                    ["PAID", "MANUALLY_VERIFIED"].includes(alreadyRegistered.payment_status)
+                      ? "bg-emerald-50 border-emerald-300 text-emerald-800"
+                      : "bg-amber-50 border-amber-300 text-amber-900"
+                  }`}
+                >
+                  Payment:{" "}
+                  {["PAID", "MANUALLY_VERIFIED"].includes(alreadyRegistered.payment_status)
+                    ? "Payment Verified"
+                    : "Payment Verification Pending"}
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-5 bg-slate-50 border border-slate-200 rounded-xl p-5 text-sm space-y-2 text-left max-w-lg mx-auto">
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500">Tournament:</span>
+                <strong className="text-slate-900 text-right">{tournament.name}</strong>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500">Player Name:</span>
+                <strong className="text-slate-900">{alreadyRegistered.full_name}</strong>
+              </div>
+              {alreadyRegistered.email && (
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500 shrink-0">Registered Email:</span>
+                  <strong className="text-slate-900 break-all text-right">
+                    {alreadyRegistered.email}
+                  </strong>
+                </div>
+              )}
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500">Player Serial:</span>
+                <strong className="text-blue-700 font-mono">{alreadyRegistered.player_code}</strong>
+              </div>
+              {alreadyRegistered.registration_code && (
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">Registration Code:</span>
+                  <strong className="text-blue-800 font-mono">
+                    {alreadyRegistered.registration_code}
+                  </strong>
+                </div>
+              )}
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500">Auction Status:</span>
+                <strong className="text-slate-900">
+                  {alreadyRegistered.auction_status}
+                  {alreadyRegistered.sold_to_team_name
+                    ? ` (${alreadyRegistered.sold_to_team_name})`
+                    : ""}
+                </strong>
+              </div>
+            </div>
+
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                disabled={checkingEmail}
+                onClick={() => checkExistingByEmail(alreadyRegistered.email || "")}
+                className="px-5 py-2.5 rounded-lg btn-primary text-sm inline-flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <RefreshCw className={`w-4 h-4 ${checkingEmail ? "animate-spin" : ""}`} />
+                {checkingEmail ? "Refreshing..." : "Refresh Status"}
+              </button>
+              <Link
+                to={`/registration-status?q=${encodeURIComponent(
+                  alreadyRegistered.registration_code || alreadyRegistered.email || ""
+                )}&token=${encodeURIComponent(token || "")}`}
+                className="px-5 py-2.5 rounded-lg btn-secondary text-sm"
+              >
+                Full Status Page
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  setAlreadyRegistered(null);
+                  try {
+                    localStorage.removeItem(`cricbid_reg_email_${token}`);
+                  } catch {
+                    // ignore
+                  }
+                }}
+                className="text-xs font-semibold text-blue-700 hover:underline px-2 py-1"
+              >
+                Register with a different email?
+              </button>
+            </div>
           </div>
         ) : receipt ? (
           <div className="surface-elevated rounded-2xl p-8 text-center border-emerald-200">
@@ -268,8 +475,16 @@ export const PlayerRegisterPage: React.FC = () => {
           <div className="surface-elevated rounded-2xl p-6 sm:p-8">
             <div className="flex items-center justify-between gap-4 pb-5 border-b border-slate-200 flex-wrap">
               <div className="flex items-center gap-3.5">
-                <div className="w-12 h-12 rounded-xl bg-blue-700 flex items-center justify-center shrink-0">
-                  <Trophy className="w-6 h-6 text-amber-300" />
+                <div className="w-14 h-14 rounded-xl bg-white border-2 border-amber-400 p-1 flex items-center justify-center shrink-0 overflow-hidden shadow-xs">
+                  {resolveMediaUrl(tournament.logo) ? (
+                    <img
+                      src={resolveMediaUrl(tournament.logo) || ""}
+                      alt={tournament.name}
+                      className="w-full h-full object-contain"
+                    />
+                  ) : (
+                    <Trophy className="w-7 h-7 text-[#163d8a]" />
+                  )}
                 </div>
                 <div>
                   <div className="text-xs font-bold uppercase tracking-wider text-blue-700">
@@ -428,15 +643,23 @@ export const PlayerRegisterPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="field-label">Email Address (Optional)</label>
+                  <label className="field-label">
+                    Email Address <RequiredStar />
+                  </label>
                   <input
                     type="email"
+                    required
                     value={form.email}
                     onChange={(e) => {
                       setForm({ ...form, email: e.target.value });
                       setFieldErrors({ ...fieldErrors, email: "" });
                     }}
-                    placeholder="Optional (player@email.com)"
+                    onBlur={() => {
+                      if (form.email.trim()) {
+                        checkExistingByEmail(form.email);
+                      }
+                    }}
+                    placeholder="player@email.com"
                     className="field-input"
                   />
                   {fieldErrors.email && (

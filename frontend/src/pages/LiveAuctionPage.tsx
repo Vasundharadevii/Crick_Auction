@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Trophy,
@@ -28,11 +28,15 @@ import {
   Download,
   FileText,
   RefreshCw,
+  RotateCcw,
+  Play,
   Search,
 } from "lucide-react";
 import stadiumBg from "../assets/stadium-arena-bg.jpg";
 import {
   api,
+  CRICKET_PLAYER_FALLBACK,
+  CRICKET_TEAM_FALLBACK,
   downloadApiFile,
   extractErrorMessage,
   formatCurrency,
@@ -48,6 +52,8 @@ import {
   DEFAULT_DISPLAY_SETTINGS,
   QuickDrawerType,
 } from "../components/auction/AuctionQuickDrawers";
+import { CelebrationBurst } from "../components/broadcast/CelebrationBurst";
+import { TopTeamLogoBar, BottomSoldPlayerTicker } from "../components/broadcast/BroadcastTickers";
 import { playSoldSound, playUnsoldSound, unlockAuctionAudio } from "../utils/auctionSound";
 
 const SafeImage: React.FC<{
@@ -75,6 +81,7 @@ const TIER_LABEL: Record<string, { text: string; cls: string }> = {
 export const LiveAuctionPage: React.FC = () => {
   const { tournamentId } = useParams<{ tournamentId: string }>();
   const location = useLocation();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { user } = useAuth();
   const {
@@ -111,9 +118,13 @@ export const LiveAuctionPage: React.FC = () => {
   const [busy, setBusy] = useState<boolean>(false);
   const [notice, setNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [activeDrawer, setActiveDrawer] = useState<QuickDrawerType>(null);
+  const [drawerInitialTeamId, setDrawerInitialTeamId] = useState<number | null>(null);
   const [players, setPlayers] = useState<Player[]>([]);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [soldBurstKey, setSoldBurstKey] = useState<number>(0);
+  const lastCelebratedSoldRef = useRef<string>("");
+  const demoRedirectedRef = useRef<boolean>(false);
 
   // Audio control (respects browser autoplay rules; off until enabled by user interaction)
   const [soundEnabled, setSoundEnabled] = useState<boolean>(false);
@@ -163,19 +174,53 @@ export const LiveAuctionPage: React.FC = () => {
     fetchRoster();
   }, [fetchRoster, state?.session.updated_at]);
 
-  // Play short broadcast sound ONCE when a new SOLD or UNSOLD result arrives and sound is ON
+  // Auto-redirect logged-in users from shared public demo template to their own isolated personal demo
+  useEffect(() => {
+    if (
+      !user ||
+      !state?.tournament?.is_demo ||
+      state.tournament.slug !== "cricbid-premier-league-2026-demo" ||
+      demoRedirectedRef.current
+    ) {
+      return;
+    }
+    demoRedirectedRef.current = true;
+    api
+      .get<{ id: number }>("/auction/my-demo/")
+      .then((res) => {
+        if (res.data?.id && String(res.data.id) !== String(tournamentId)) {
+          const nextPath = location.pathname.endsWith("/display")
+            ? `/auction/${res.data.id}/display${location.search}`
+            : `/auction/${res.data.id}${location.search}`;
+          navigate(nextPath, { replace: true });
+        }
+      })
+      .catch(() => {
+        demoRedirectedRef.current = false;
+      });
+  }, [user, state?.tournament?.is_demo, state?.tournament?.slug, tournamentId, location.pathname, location.search, navigate]);
+
+  // Play short broadcast sound & trigger SOLD confetti celebration ONCE per new SOLD event
   useEffect(() => {
     const actionType = state?.session.last_action_type;
     const stamp = state?.session.last_action_payload?.timestamp || state?.session.updated_at || "";
     if (!actionType || !stamp) return;
     const eventKey = `${actionType}:${stamp}`;
     if (lastPlayedEventRef.current === "") {
-      // Seed initial state without firing sound unexpectedly on page load
+      // Seed initial state without firing sound or confetti unexpectedly on initial page load
       lastPlayedEventRef.current = eventKey;
+      if (actionType === "SOLD") {
+        lastCelebratedSoldRef.current = eventKey;
+      }
       return;
     }
     if (lastPlayedEventRef.current === eventKey) return;
     lastPlayedEventRef.current = eventKey;
+
+    if (actionType === "SOLD" && !state?.current_player && lastCelebratedSoldRef.current !== eventKey) {
+      lastCelebratedSoldRef.current = eventKey;
+      setSoldBurstKey((k) => k + 1);
+    }
 
     if (!soundEnabled) return;
     if (actionType === "SOLD") {
@@ -183,7 +228,13 @@ export const LiveAuctionPage: React.FC = () => {
     } else if (actionType === "UNSOLD") {
       playUnsoldSound();
     }
-  }, [state?.session.last_action_type, state?.session.last_action_payload?.timestamp, state?.session.updated_at, soundEnabled]);
+  }, [
+    state?.session.last_action_type,
+    state?.session.last_action_payload?.timestamp,
+    state?.session.updated_at,
+    state?.current_player,
+    soundEnabled,
+  ]);
 
   const toggleSound = () => {
     if (!soundEnabled) {
@@ -279,6 +330,17 @@ export const LiveAuctionPage: React.FC = () => {
         const res = await api.post(`/auction/${tournamentId}/${endpoint}/`, payload);
         if (["next-player", "select-player", "reauction", "skip", "sold", "unsold"].includes(endpoint)) {
           resetPerPlayerControls();
+        }
+        if (endpoint === "sold" || endpoint === "rtm") {
+          const soldStamp =
+            res.data?.session?.last_action_payload?.timestamp ||
+            res.data?.session?.updated_at ||
+            String(Date.now());
+          const soldKey = `SOLD:${soldStamp}`;
+          if (lastCelebratedSoldRef.current !== soldKey) {
+            lastCelebratedSoldRef.current = soldKey;
+            setSoldBurstKey((k) => k + 1);
+          }
         }
         setState(res.data);
         if (okMsg) showToast("ok", okMsg);
@@ -1153,6 +1215,24 @@ export const LiveAuctionPage: React.FC = () => {
     runAction("redo", {}, "Last action redone");
   };
 
+  const openConfirmResetDemo = () => {
+    if (!tournament.is_demo) return;
+    setConfirmState({
+      open: true,
+      title: "Reset Demo Auction",
+      message:
+        "Reset your Demo Auction back to its original fresh starting state? All sold/unsold progress, purse edits, and squads in your demo will be restored to the starting setup. Your real tournaments are never affected.",
+      confirmLabel: "Reset Demo",
+      variant: "gold",
+      action: async () => {
+        setConfirmState(null);
+        setActiveDrawer(null);
+        await runAction("reset-demo", {}, "Demo reset to fresh starting state!");
+        await fetchRoster();
+      },
+    });
+  };
+
   const rtmMatchPrice = currentPlayer
     ? session.current_bid > 0
       ? session.current_bid
@@ -1192,36 +1272,36 @@ export const LiveAuctionPage: React.FC = () => {
       className="min-h-screen lg:h-screen w-full ipl-arena-root relative flex flex-col justify-between text-white overflow-x-hidden lg:overflow-hidden"
       style={{ backgroundImage: `url(${stadiumBg})` }}
     >
+      {/* Festive SOLD Celebration Animation — triggers ONLY on SOLD verdict */}
+      <CelebrationBurst triggerKey={soldBurstKey} />
+
       {/* Balanced Light Stadium Overlay — Stadium Architecture & Floodlights Clearly Visible */}
       <div className="pointer-events-none fixed inset-0 ipl-arena-overlay" />
 
+      {/* Top Team Logo Scrolling Bar on Public / YouTube Live Display Mode */}
+      {forcedPublic && teams.length > 0 && (
+        <div className="relative z-30 shrink-0">
+          <TopTeamLogoBar teams={teams} compact />
+        </div>
+      )}
+
       {/* ===================================================================== */}
-      {/* REGAL CHAMPIONSHIP HEADER — PERFECTLY CENTERED AUCTION HEADING        */}
+      {/* REGAL CHAMPIONSHIP HEADER — BIG LOGO TOP-LEFT + CENTERED HEADING      */}
       {/* ===================================================================== */}
       <header className="relative z-20 ipl-header-clean shrink-0">
-        <div className="w-full max-w-[1640px] mx-auto px-4 sm:px-8 xl:px-12 pt-3.5 pb-2 grid grid-cols-[auto_1fr_auto] lg:grid-cols-[1fr_auto_1fr] items-center gap-3">
-          {/* Left Column: Back Navigation (Operators) */}
-          <div className="flex items-center justify-start gap-2 min-w-0">
-            {canOperate && (
-              <Link
-                to={`/dashboard/tournaments/${tournament.id}`}
-                className="p-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white backdrop-blur-md transition shrink-0"
-                title="Back to Tournament Management"
-              >
-                <ArrowLeft className="w-4 h-4" />
-              </Link>
-            )}
-          </div>
-
-          {/* Center Column: Perfectly Centered Main Auction Heading */}
-          <div className="flex items-center justify-center gap-3.5 min-w-0 text-center">
-            <div className="w-11 h-11 rounded-xl bg-gradient-to-b from-[#173678] to-[#08173b] border border-amber-400/70 p-0.5 flex items-center justify-center overflow-hidden shrink-0 shadow-[0_0_18px_rgba(245,185,42,0.3)]">
+        <div className="w-full max-w-[1640px] mx-auto px-4 sm:px-8 xl:px-12 pt-3 pb-2 grid grid-cols-[auto_1fr_auto] lg:grid-cols-[1fr_auto_1fr] items-center gap-3">
+          {/* Left Top Corner: Big Prominent Tournament Logo + Back & Reset Demo */}
+          <div className="flex items-center justify-start gap-3 min-w-0">
+            <div
+              data-testid="header-tournament-logo"
+              className="w-16 h-16 sm:w-20 sm:h-20 xl:w-24 xl:h-24 rounded-2xl bg-white border-2 border-amber-400 p-1.5 flex items-center justify-center overflow-hidden shrink-0 shadow-[0_8px_28px_rgba(245,185,42,0.42)]"
+            >
               <SafeImage
                 src={tournamentLogo}
                 alt={tournament.name}
-                className="w-full h-full object-cover rounded-[10px]"
+                className="w-full h-full object-contain"
                 fallback={
-                  <span className="font-display text-sm font-black ipl-gold-text tracking-wider">
+                  <span className="font-display text-xl font-black text-[#163d8a] tracking-wider">
                     {tournament.name
                       .split(" ")
                       .map((w) => w[0])
@@ -1232,11 +1312,35 @@ export const LiveAuctionPage: React.FC = () => {
                 }
               />
             </div>
+            {canOperate && (
+              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-1.5">
+                <Link
+                  to={`/dashboard/tournaments/${tournament.id}`}
+                  className="p-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white backdrop-blur-md transition shrink-0"
+                  title="Back to Tournament Management"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </Link>
+                {tournament.is_demo && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={openConfirmResetDemo}
+                    title="Reset your personal Demo Auction to its original starting state"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold shadow-md transition shrink-0 disabled:opacity-45"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Reset Demo</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
 
-            <span className="h-9 w-px bg-gradient-to-b from-transparent via-amber-400/70 to-transparent shrink-0" />
-
+          {/* Center Column: Perfectly Centered Main Auction Heading */}
+          <div className="flex items-center justify-center min-w-0 text-center">
             <div className="min-w-0 text-center">
-              <h1 className="font-display text-lg sm:text-2xl xl:text-[1.7rem] font-extrabold uppercase tracking-[0.1em] text-white truncate drop-shadow-[0_2px_12px_rgba(4,12,32,0.9)]">
+              <h1 className="font-display text-lg sm:text-2xl xl:text-[1.85rem] font-extrabold uppercase tracking-[0.1em] text-white truncate drop-shadow-[0_2px_12px_rgba(4,12,32,0.9)]">
                 {tournament.name}
               </h1>
               <div className="text-[11px] font-semibold uppercase tracking-[0.24em] text-amber-200/90 truncate">
@@ -1436,15 +1540,17 @@ export const LiveAuctionPage: React.FC = () => {
 
                       {highestBidder ? (
                         <div className="flex items-center justify-center gap-3 px-1">
-                          <div className="w-11 h-11 xl:w-12 xl:h-12 rounded-full bg-[#08173b] border-2 border-[#e8bc35] p-0.5 flex items-center justify-center overflow-hidden shrink-0 shadow-md">
+                          <div className="w-12 h-12 rounded-full bg-white border-2 border-[#e8bc35] p-1 flex items-center justify-center overflow-hidden shrink-0 shadow-md">
                             <SafeImage
-                              src={resolveMediaUrl(highestBidder.logo)}
+                              src={resolveMediaUrl(highestBidder.logo) || CRICKET_TEAM_FALLBACK}
                               alt={highestBidder.short_name}
-                              className="w-full h-full object-cover rounded-full"
+                              className="w-full h-full object-contain rounded-full"
                               fallback={
-                                <span className="font-display text-xs font-black text-[#f4ca44]">
-                                  {highestBidder.short_name}
-                                </span>
+                                <img
+                                  src={CRICKET_TEAM_FALLBACK}
+                                  alt={highestBidder.short_name}
+                                  className="w-full h-full object-contain rounded-full"
+                                />
                               }
                             />
                           </div>
@@ -1539,19 +1645,15 @@ export const LiveAuctionPage: React.FC = () => {
                         )}
 
                         <SafeImage
-                          src={playerPhoto}
+                          src={playerPhoto || CRICKET_PLAYER_FALLBACK}
                           alt={currentPlayer.full_name}
                           className="w-full h-full object-cover object-top"
                           fallback={
-                            <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-b from-[#1a408c] via-[#102964] to-[#08173c]">
-                              <span className="font-display text-7xl xl:text-[5.5rem] font-extrabold tracking-tight text-blue-200/55 drop-shadow-[0_6px_22px_rgba(4,12,32,0.7)]">
-                                {currentPlayer.full_name
-                                  .split(" ")
-                                  .map((n) => n[0])
-                                  .slice(0, 2)
-                                  .join("")}
-                              </span>
-                            </div>
+                            <img
+                              src={CRICKET_PLAYER_FALLBACK}
+                              alt={currentPlayer.full_name}
+                              className="w-full h-full object-cover object-top"
+                            />
                           }
                         />
                         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#06122e]/65 to-transparent" />
@@ -1727,13 +1829,18 @@ export const LiveAuctionPage: React.FC = () => {
                       <div className="ipl-gold-rect-inner">
                         <div className="w-40 h-48 rounded-[14px] overflow-hidden bg-blue-950">
                           <SafeImage
-                            src={resolveMediaUrl(session.last_action_payload?.player?.photo)}
+                            src={
+                              resolveMediaUrl(session.last_action_payload?.player?.photo) ||
+                              CRICKET_PLAYER_FALLBACK
+                            }
                             alt={session.last_action_payload?.player?.full_name || "Player"}
                             className="w-full h-full object-cover object-top"
                             fallback={
-                              <div className="w-full h-full flex items-center justify-center font-display text-5xl font-extrabold text-amber-100">
-                                {session.last_action_payload?.player?.full_name?.[0]}
-                              </div>
+                              <img
+                                src={CRICKET_PLAYER_FALLBACK}
+                                alt={session.last_action_payload?.player?.full_name || "Player"}
+                                className="w-full h-full object-cover object-top"
+                              />
                             }
                           />
                         </div>
@@ -1769,15 +1876,20 @@ export const LiveAuctionPage: React.FC = () => {
                     </div>
 
                     <div className="mt-5 inline-flex items-center gap-3.5 px-5 py-3 rounded-2xl bg-[#102759]/90 border border-amber-400/50 shadow-lg">
-                      <div className="w-12 h-12 rounded-full bg-[#0a193a] border border-amber-400/60 p-0.5 overflow-hidden flex items-center justify-center shrink-0">
+                      <div className="w-12 h-12 rounded-full bg-white border border-amber-400 p-1 overflow-hidden flex items-center justify-center shrink-0">
                         <SafeImage
-                          src={resolveMediaUrl(session.last_action_payload?.team?.logo)}
+                          src={
+                            resolveMediaUrl(session.last_action_payload?.team?.logo) ||
+                            CRICKET_TEAM_FALLBACK
+                          }
                           alt={session.last_action_payload?.team?.short_name || "Team"}
-                          className="w-full h-full object-cover rounded-full"
+                          className="w-full h-full object-contain rounded-full"
                           fallback={
-                            <span className="font-display font-extrabold text-amber-300">
-                              {session.last_action_payload?.team?.short_name}
-                            </span>
+                            <img
+                              src={CRICKET_TEAM_FALLBACK}
+                              alt={session.last_action_payload?.team?.short_name || "Team"}
+                              className="w-full h-full object-contain rounded-full"
+                            />
                           }
                         />
                       </div>
@@ -1870,103 +1982,93 @@ export const LiveAuctionPage: React.FC = () => {
               </motion.div>
             ) : (
               /* =========================================================== */
-              /* STANDBY / COMPLETED BROADCAST STAGE                         */
+              /* TOURNAMENT OPENING BANNER — BIG CLEAN LOGO ONLY             */
+              /* (Shows Completed Summary only after auction finishes)       */
               /* =========================================================== */
               <motion.div
                 key="standby-card"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                className="w-full max-w-3xl mx-auto ipl-glass-panel rounded-3xl p-7 sm:p-10 text-center"
+                initial={{ opacity: 0, scale: 0.96 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.3 }}
+                className="w-full max-w-2xl mx-auto flex flex-col items-center justify-center text-center py-2"
               >
-                <div className="w-18 h-18 rounded-full bg-blue-900/75 border-2 border-amber-400/70 flex items-center justify-center mx-auto mb-4 shadow-xl overflow-hidden">
+                <div
+                  data-testid="starting-screen-logo"
+                  className="w-64 h-64 sm:w-80 sm:h-80 rounded-[32px] bg-white border-4 border-amber-400 p-4 flex items-center justify-center mx-auto shadow-[0_20px_60px_rgba(245,185,42,0.45)] overflow-hidden"
+                >
                   <SafeImage
                     src={tournamentLogo}
                     alt={tournament.name}
-                    className="w-full h-full object-cover rounded-full"
-                    fallback={<Trophy className="w-9 h-9 text-amber-300" />}
+                    className="w-full h-full object-contain"
+                    fallback={<Trophy className="w-28 h-28 text-[#163d8a]" />}
                   />
                 </div>
-                <div className="text-xs font-bold uppercase tracking-[0.26em] text-amber-300">
-                  {tournament.season} • Live Cricket Auction
-                </div>
-                <h2 className="mt-2 font-display text-3xl sm:text-4xl font-extrabold text-white">
-                  {tournament.name}
-                </h2>
-                <p className="mt-2.5 text-sm sm:text-base text-blue-100/85 max-w-xl mx-auto">
-                  {session.status === "COMPLETED"
-                    ? "The auction has concluded. Download the complete team-wise results PDF below or re-auction any unsold players."
-                    : counts.remaining_count === 0 && counts.unsold_count > 0
-                    ? `All available players have been presented. ${counts.unsold_count} unsold player(s) are ready for Re-Auction.`
-                    : "Ready for the next player. Click NEW PLAYER or press Enter to bring the next player onto the spotlight."}
-                </p>
-                <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-xl mx-auto">
-                  <div className="ipl-detail-tile rounded-xl py-3 px-2">
-                    <div className="text-[11px] uppercase tracking-wider text-blue-200/75">Teams</div>
-                    <div className="font-display text-2xl font-extrabold text-white">
-                      {teams.length}
-                    </div>
-                  </div>
-                  <div className="ipl-detail-tile rounded-xl py-3 px-2">
-                    <div className="text-[11px] uppercase tracking-wider text-blue-200/75">Sold</div>
-                    <div className="font-display text-2xl font-extrabold text-emerald-300">
-                      {counts.sold_count}
-                    </div>
-                  </div>
-                  <div className="ipl-detail-tile rounded-xl py-3 px-2">
-                    <div className="text-[11px] uppercase tracking-wider text-blue-200/75">
-                      Unsold
-                    </div>
-                    <div className="font-display text-2xl font-extrabold text-rose-300">
-                      {counts.unsold_count}
-                    </div>
-                  </div>
-                  <div className="ipl-detail-tile rounded-xl py-3 px-2">
-                    <div className="text-[11px] uppercase tracking-wider text-blue-200/75">
-                      Remaining
-                    </div>
-                    <div className="font-display text-2xl font-extrabold text-amber-300">
-                      {counts.remaining_count}
-                    </div>
-                  </div>
-                </div>
 
-                {/* Action Row: Re-Auction Unsold + Download Auction Results / Registered Players PDFs */}
-                <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-                  {canOperate && counts.unsold_count > 0 && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={openConfirmReauction}
-                      className="px-5 py-2.5 rounded-xl ipl-gold-btn font-display text-xs font-black uppercase tracking-wider inline-flex items-center gap-2 transition disabled:opacity-40"
-                    >
-                      <RefreshCw className="w-4 h-4" /> Re-Auction Unsold ({counts.unsold_count})
-                    </button>
-                  )}
-
-                  {(session.status === "COMPLETED" || counts.sold_count > 0) && (
-                    <button
-                      type="button"
-                      disabled={downloadingPdf === "results"}
-                      onClick={() => handleDownloadPdf("results")}
-                      className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/50 text-white font-display text-xs font-extrabold uppercase tracking-wider inline-flex items-center gap-2 transition disabled:opacity-50"
-                    >
-                      <Download className="w-4 h-4" />
-                      {downloadingPdf === "results"
-                        ? "Preparing PDF..."
-                        : "Download Auction Results PDF"}
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    disabled={downloadingPdf === "players"}
-                    onClick={() => handleDownloadPdf("players")}
-                    className="px-4 py-2.5 rounded-xl bg-[#0e2352] hover:bg-[#173575] border border-blue-300/35 text-blue-100 font-display text-xs font-extrabold uppercase tracking-wider inline-flex items-center gap-2 transition disabled:opacity-50"
-                  >
-                    <FileText className="w-4 h-4 text-amber-300" />
-                    {downloadingPdf === "players" ? "Preparing PDF..." : "Registered Players PDF"}
-                  </button>
-                </div>
+                {session.status === "COMPLETED" ? (
+                  <div className="mt-6 w-full ipl-glass-panel rounded-3xl p-6 text-center">
+                    <div className="text-xs font-bold uppercase tracking-[0.26em] text-amber-300">
+                      AUCTION COMPLETED
+                    </div>
+                    <h2 className="mt-1 font-display text-2xl sm:text-3xl font-extrabold text-white">
+                      {tournament.name}
+                    </h2>
+                    <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+                      {canOperate && counts.unsold_count > 0 && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={openConfirmReauction}
+                          className="px-5 py-2.5 rounded-xl ipl-gold-btn font-display text-xs font-black uppercase tracking-wider inline-flex items-center gap-2 transition disabled:opacity-40"
+                        >
+                          <RefreshCw className="w-4 h-4" /> Re-Auction Unsold ({counts.unsold_count})
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={downloadingPdf === "results"}
+                        onClick={() => handleDownloadPdf("results")}
+                        className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/50 text-white font-display text-xs font-extrabold uppercase tracking-wider inline-flex items-center gap-2 transition disabled:opacity-50"
+                      >
+                        <Download className="w-4 h-4" />
+                        {downloadingPdf === "results"
+                          ? "Preparing PDF..."
+                          : "Download Auction Results PDF"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={downloadingPdf === "players"}
+                        onClick={() => handleDownloadPdf("players")}
+                        className="px-4 py-2.5 rounded-xl bg-[#0e2352] hover:bg-[#173575] border border-blue-300/35 text-blue-100 font-display text-xs font-extrabold uppercase tracking-wider inline-flex items-center gap-2 transition disabled:opacity-50"
+                      >
+                        <FileText className="w-4 h-4 text-amber-300" />
+                        {downloadingPdf === "players" ? "Preparing PDF..." : "Registered Players PDF"}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                    {canOperate && session.status === "NOT_STARTED" && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => runAction("start", {}, "Live auction started!")}
+                        className="px-7 py-3 rounded-xl ipl-gold-btn font-display text-sm font-black uppercase tracking-wider inline-flex items-center gap-2 shadow-xl transition disabled:opacity-40"
+                      >
+                        <Play className="w-4 h-4" /> Start Live Auction
+                      </button>
+                    )}
+                    {canOperate && counts.remaining_count === 0 && counts.unsold_count > 0 && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={openConfirmReauction}
+                        className="px-6 py-2.5 rounded-xl ipl-gold-btn font-display text-xs font-black uppercase tracking-wider inline-flex items-center gap-2 shadow-xl transition disabled:opacity-40"
+                      >
+                        <RefreshCw className="w-4 h-4" /> Re-Auction Unsold ({counts.unsold_count})
+                      </button>
+                    )}
+                  </div>
+                )}
               </motion.div>
             )}
           </AnimatePresence>
@@ -2253,23 +2355,33 @@ export const LiveAuctionPage: React.FC = () => {
                     type="button"
                     disabled={canOperate && busy}
                     onClick={() => {
-                      if (canOperate) {
+                      if (canOperate && currentPlayer) {
                         clearTeamKeywordState();
                         handleTeamClickBid(idx);
+                      } else {
+                        setDrawerInitialTeamId(t.team_id);
+                        setActiveDrawer("T");
                       }
                     }}
+                    onDoubleClick={() => {
+                      setDrawerInitialTeamId(t.team_id);
+                      setActiveDrawer("T");
+                    }}
                     title={
-                      canOperate
+                      canOperate && currentPlayer
                         ? `Click or type "${t.short_name}" to bid +${formatCurrency(
                             activeIncrement,
                             sym
-                          )} for ${t.team_name} • Balance: ${formatCurrency(
+                          )} for ${t.team_name} (Double-click to view squad) • Balance: ${formatCurrency(
                             t.remaining_purse,
                             sym
                           )} • Max Bid: ${formatCurrency(t.max_bid_allowed, sym)}`
-                        : `${t.team_name} — Balance: ${formatCurrency(t.remaining_purse, sym)}`
+                        : `Click to view ${t.team_name} squad & purse (${formatCurrency(
+                            t.remaining_purse,
+                            sym
+                          )})`
                     }
-                    className={`h-7 xl:h-8 min-w-[34px] px-1.5 xl:px-2 rounded border flex items-center justify-center shrink-0 transition-all ${
+                    className={`h-7 xl:h-8 min-w-[34px] px-1.5 xl:px-2 rounded border flex items-center justify-center shrink-0 transition-all cursor-pointer ${
                       isKeywordCandidate
                         ? "bg-amber-400/25 border-amber-300 text-amber-100 ring-2 ring-amber-300/80"
                         : isLeading
@@ -2277,7 +2389,7 @@ export const LiveAuctionPage: React.FC = () => {
                         : isSelected
                         ? "bg-blue-800/90 border-sky-300 text-white"
                         : "bg-[#0d1f49]/95 border-blue-300/25 text-blue-100 hover:border-[#f4ca44] hover:bg-[#152f69] hover:text-white"
-                    } ${canOperate ? "cursor-pointer active:scale-95 disabled:opacity-60" : "cursor-default"}`}
+                    } ${canOperate ? "active:scale-95 disabled:opacity-60" : ""}`}
                   >
                     <span className="font-display text-[11px] font-extrabold tracking-wider">
                       {t.short_name}
@@ -2288,11 +2400,14 @@ export const LiveAuctionPage: React.FC = () => {
             )}
           </div>
 
-          {/* SEGMENT 3 (Far Right): Compact Single-Letter Keys T | P | M | F */}
+          {/* SEGMENT 3 (Far Right): Compact Single-Letter Keys T | R | P | M | F */}
           <div className="shrink-0 pl-2 xl:border-l border-blue-300/20 flex items-center gap-1">
             <button
               type="button"
-              onClick={() => setActiveDrawer(activeDrawer === "T" ? null : "T")}
+              onClick={() => {
+                setDrawerInitialTeamId(null);
+                setActiveDrawer(activeDrawer === "T" ? null : "T");
+              }}
               title="T — Teams & Purchased Squads"
               className={`w-8 h-8 xl:w-9 xl:h-9 rounded-md font-display font-black text-xs border transition flex items-center justify-center shrink-0 ${
                 activeDrawer === "T"
@@ -2301,6 +2416,19 @@ export const LiveAuctionPage: React.FC = () => {
               }`}
             >
               T
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveDrawer(activeDrawer === "R" ? null : "R")}
+              title="R — Retained / Pre-Purchased Players by Team"
+              className={`w-8 h-8 xl:w-9 xl:h-9 rounded-md font-display font-black text-xs border transition flex items-center justify-center shrink-0 ${
+                activeDrawer === "R"
+                  ? "ipl-gold-btn"
+                  : "bg-[#0d1f49] hover:bg-blue-700 text-amber-200 border-amber-400/45"
+              }`}
+            >
+              R
             </button>
 
             <button
@@ -2347,13 +2475,29 @@ export const LiveAuctionPage: React.FC = () => {
         </div>
       </footer>
 
+      {/* Bottom Sold Player Scrolling Footer on Public / YouTube Live Display Mode */}
+      {forcedPublic && (
+        <div className="relative z-30 shrink-0">
+          <BottomSoldPlayerTicker
+            soldPlayers={state.sold_players_ticker || []}
+            tournamentName={tournament.name}
+            compact
+          />
+        </div>
+      )}
+
       {/* ===================================================================== */}
       {/* T (TEAMS), P (PLAYERS 4-COL GRID), AND M (MANAGE) PANELS              */}
       {/* ===================================================================== */}
       <AuctionQuickDrawers
         activeDrawer={activeDrawer}
-        onClose={() => setActiveDrawer(null)}
+        onClose={() => {
+          setActiveDrawer(null);
+          setDrawerInitialTeamId(null);
+        }}
         onOpenDrawer={(d) => setActiveDrawer(d)}
+        initialTeamId={drawerInitialTeamId}
+        onRequestConfirmResetDemo={tournament.is_demo ? openConfirmResetDemo : undefined}
         state={state}
         players={players}
         isAuthorizedOperator={canOperate}

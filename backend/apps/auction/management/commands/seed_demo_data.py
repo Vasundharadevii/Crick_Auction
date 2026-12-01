@@ -155,7 +155,16 @@ class Command(BaseCommand):
         )
 
         if options["reset"]:
-            Tournament.objects.filter(is_demo=True).delete()
+            from apps.auction.services.demo import get_or_create_public_demo_tournament, reset_demo_tournament
+
+            public_demo = get_or_create_public_demo_tournament()
+            reset_demo_tournament(public_demo, owner_user=None)
+            self.stdout.write(
+                self.style.SUCCESS(
+                    f"Reset public demo tournament '{public_demo.name}' (ID={public_demo.id}) to pristine starting state."
+                )
+            )
+            return
 
         existing = Tournament.objects.filter(slug="cricbid-premier-league-2026-demo").first()
         if existing:

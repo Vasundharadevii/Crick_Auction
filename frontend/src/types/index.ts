@@ -96,6 +96,8 @@ export interface Tournament {
   organizer_name: string;
   organizer_email: string;
   organizer_phone: string;
+  creator_name?: string;
+  creator_phone?: string;
   currency: string;
   currency_symbol: string;
   registration_fee: number;
@@ -307,6 +309,7 @@ export interface AuctionState {
   tournament: {
     id: number;
     name: string;
+    slug?: string;
     season: string;
     logo: string | null;
     venue: string;
@@ -346,6 +349,18 @@ export interface AuctionState {
     current_player_index: number;
   };
   recent_sales: AuctionPlayerSnapshot[];
+  sold_players_ticker?: Array<{
+    id: number;
+    player_code: string;
+    full_name: string;
+    photo: string | null;
+    team_id: number | null;
+    team_name: string;
+    team_short_name: string;
+    team_logo: string | null;
+    sold_price: number;
+    is_pre_purchased: boolean;
+  }>;
   upcoming_preview: AuctionPlayerSnapshot[];
   current_player_bids: Array<{
     id: number;

@@ -3,9 +3,16 @@ import { useParams } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { Award, CheckCircle2, Gavel, Pause, Shield, Trophy, XCircle } from "lucide-react";
 import { useAuctionSocket } from "../hooks/useAuctionSocket";
-import { formatCurrency, resolveMediaUrl } from "../services/api";
+import {
+  CRICKET_PLAYER_FALLBACK,
+  CRICKET_TEAM_FALLBACK,
+  formatCurrency,
+  resolveMediaUrl,
+} from "../services/api";
 import { PlayerDisplaySettings } from "../types";
 import { DEFAULT_DISPLAY_SETTINGS } from "../components/auction/AuctionQuickDrawers";
+import { TopTeamLogoBar, BottomSoldPlayerTicker } from "../components/broadcast/BroadcastTickers";
+import { CelebrationBurst } from "../components/broadcast/CelebrationBurst";
 
 const SafeImg: React.FC<{
   src: string | null;
@@ -69,8 +76,10 @@ export const LiveOverlayPage: React.FC = () => {
 
   // Trigger a clean golden highlight flash whenever the live bid amount increases
   const [bidFlashKey, setBidFlashKey] = useState<number>(0);
+  const [soldBurstKey, setSoldBurstKey] = useState<number>(0);
   const prevBidRef = useRef<number | null>(null);
   const prevPlayerIdRef = useRef<number | null>(null);
+  const prevSoldSigRef = useRef<string>("");
 
   // Enforce true transparent background for OBS Studio Browser Source
   useEffect(() => {
@@ -110,6 +119,19 @@ export const LiveOverlayPage: React.FC = () => {
 
   const currentPlayerId = state?.current_player?.id ?? null;
   const currentBidVal = state?.session?.current_bid ?? 0;
+  const soldActionSig =
+    state && state.session.last_action_type === "SOLD" && !state.current_player
+      ? `${state.session.last_action_payload?.player?.id || ""}-${state.session.updated_at}`
+      : "";
+
+  useEffect(() => {
+    if (soldActionSig && soldActionSig !== prevSoldSigRef.current) {
+      prevSoldSigRef.current = soldActionSig;
+      setSoldBurstKey((k) => k + 1);
+    } else if (!soldActionSig) {
+      prevSoldSigRef.current = "";
+    }
+  }, [soldActionSig]);
 
   useEffect(() => {
     if (currentPlayerId !== prevPlayerIdRef.current) {
@@ -235,6 +257,9 @@ export const LiveOverlayPage: React.FC = () => {
 
   return (
     <div className="fixed inset-0 bg-transparent overflow-hidden flex items-center justify-center pointer-events-none select-none">
+      {/* Festive SOLD Celebration Animation — triggers ONLY on SOLD verdict */}
+      <CelebrationBurst triggerKey={soldBurstKey} />
+
       {/* Fixed 1920x1080 Broadcast Safe Canvas (scales seamlessly to OBS & preview windows) */}
       <div
         style={{
@@ -246,21 +271,28 @@ export const LiveOverlayPage: React.FC = () => {
         className="relative bg-transparent shrink-0 text-white"
       >
         {/* ================================================================= */}
-        {/* TOP-LEFT BROADCAST BUG (Minimal ArenaOS / Tournament Branding)    */}
+        {/* TOP TEAM LOGO SCROLLING BAR (Logos Only, Seamless Infinite Loop)  */}
+        {/* ================================================================= */}
+        <div className="absolute top-0 inset-x-0 z-20">
+          <TopTeamLogoBar teams={teams} />
+        </div>
+
+        {/* ================================================================= */}
+        {/* TOP-LEFT BROADCAST BUG (Big Tournament Logo Top-Left Corner)      */}
         {/* ================================================================= */}
         <div
           style={{
             background:
               "linear-gradient(90deg, rgba(7, 20, 51, 0.96) 0%, rgba(13, 35, 86, 0.94) 60%, rgba(7, 20, 51, 0.95) 100%)",
           }}
-          className="absolute top-9 left-12 flex items-center gap-4 px-5 py-3 rounded-2xl border-2 border-[#e5b732] shadow-[0_14px_34px_rgba(2,8,24,0.65)]"
+          className="absolute top-[94px] left-12 flex items-center gap-4 px-5 py-3 rounded-2xl border-2 border-[#e5b732] shadow-[0_14px_34px_rgba(2,8,24,0.65)]"
         >
-          <div className="w-12 h-12 rounded-xl bg-[#091a42] border border-[#f2c43c]/80 p-1 flex items-center justify-center overflow-hidden shrink-0">
+          <div className="w-20 h-20 rounded-2xl bg-white border-2 border-[#f2c43c] p-1.5 flex items-center justify-center overflow-hidden shrink-0 shadow-md">
             <SafeImg
               src={tournamentLogo}
               alt={tournament.name}
-              className="w-full h-full object-cover rounded-lg"
-              fallback={<Trophy className="w-6 h-6 text-[#f2c43c]" />}
+              className="w-full h-full object-contain"
+              fallback={<Trophy className="w-10 h-10 text-[#163d8a]" />}
             />
           </div>
           <div className="pr-2 border-r border-blue-300/25">
@@ -290,10 +322,35 @@ export const LiveOverlayPage: React.FC = () => {
         </div>
 
         {/* ================================================================= */}
-        {/* MAIN IPL-STYLE LOWER-THIRD AUCTION PICKER                         */}
-        {/* Upper ~65% stays 100% transparent for OBS Live Camera Feed        */}
+        {/* LARGE TOURNAMENT LOGO OPENING BANNER (Big Logo Only)              */}
         {/* ================================================================= */}
-        <div className="absolute inset-x-12 bottom-10">
+        <AnimatePresence>
+          {!activePlayer && session.status === "NOT_STARTED" && (
+            <motion.div
+              key="overlay-start-logo"
+              initial={{ opacity: 0, scale: 0.92 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.94 }}
+              transition={{ duration: 0.4 }}
+              className="absolute inset-0 flex items-center justify-center z-10 pointer-events-none"
+            >
+              <div className="w-[340px] h-[340px] rounded-[40px] bg-white border-4 border-[#f2c43c] p-5 shadow-[0_24px_72px_rgba(242,196,60,0.45)] flex items-center justify-center overflow-hidden">
+                <SafeImg
+                  src={tournamentLogo}
+                  alt={tournament.name}
+                  className="w-full h-full object-contain"
+                  fallback={<Trophy className="w-36 h-36 text-[#163d8a]" />}
+                />
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* ================================================================= */}
+        {/* MAIN IPL-STYLE LOWER-THIRD AUCTION PICKER                         */}
+        {/* Lifted cleanly above the Bottom Sold Player Scrolling Footer      */}
+        {/* ================================================================= */}
+        <div className="absolute inset-x-12 bottom-[68px]">
           <AnimatePresence mode="wait">
             {activePlayer ? (
               <motion.div
@@ -324,15 +381,15 @@ export const LiveOverlayPage: React.FC = () => {
                       )}
 
                       <SafeImg
-                        src={resolveMediaUrl(activePlayer.photo)}
+                        src={resolveMediaUrl(activePlayer.photo) || CRICKET_PLAYER_FALLBACK}
                         alt={activePlayer.full_name}
                         className="w-full h-full object-cover object-top"
                         fallback={
-                          <div className="w-full h-full flex items-center justify-center bg-gradient-to-b from-[#183e8a] to-[#071538]">
-                            <span className="font-display text-[88px] font-extrabold text-blue-200/50 tracking-tight">
-                              {getInitials(activePlayer.full_name)}
-                            </span>
-                          </div>
+                          <img
+                            src={CRICKET_PLAYER_FALLBACK}
+                            alt={activePlayer.full_name}
+                            className="w-full h-full object-cover object-top"
+                          />
                         }
                       />
 
@@ -535,15 +592,17 @@ export const LiveOverlayPage: React.FC = () => {
                               transition={{ duration: 0.24, ease: "easeOut" }}
                               className="flex items-center gap-4 w-full min-w-0"
                             >
-                              <div className="w-16 h-16 rounded-full bg-[#091a42] border-2 border-[#f2c43c] p-0.5 flex items-center justify-center overflow-hidden shrink-0 shadow-lg">
+                              <div className="w-16 h-16 rounded-full bg-white border-2 border-[#f2c43c] p-1 flex items-center justify-center overflow-hidden shrink-0 shadow-lg">
                                 <SafeImg
-                                  src={displayTeam.logo}
+                                  src={displayTeam.logo || CRICKET_TEAM_FALLBACK}
                                   alt={displayTeam.short_name}
-                                  className="w-full h-full object-cover rounded-full"
+                                  className="w-full h-full object-contain rounded-full"
                                   fallback={
-                                    <span className="font-display text-[17px] font-black text-[#f4ca44]">
-                                      {displayTeam.short_name}
-                                    </span>
+                                    <img
+                                      src={CRICKET_TEAM_FALLBACK}
+                                      alt={displayTeam.short_name}
+                                      className="w-full h-full object-contain rounded-full"
+                                    />
                                   }
                                 />
                               </div>
@@ -633,7 +692,7 @@ export const LiveOverlayPage: React.FC = () => {
                   )}
                 </AnimatePresence>
               </motion.div>
-            ) : (
+            ) : session.status === "NOT_STARTED" ? null : (
               /* =========================================================== */
               /* CLEAN WAITING-FOR-PLAYER / STANDBY LOWER-THIRD BAR          */
               /* Zero Fake Data — Shows Only Real Tournament Counts          */
@@ -710,6 +769,16 @@ export const LiveOverlayPage: React.FC = () => {
               </motion.div>
             )}
           </AnimatePresence>
+        </div>
+
+        {/* ================================================================= */}
+        {/* BOTTOM SOLD PLAYER SCROLLING FOOTER (Player Name (Team Name))     */}
+        {/* ================================================================= */}
+        <div className="absolute bottom-0 inset-x-0 z-20">
+          <BottomSoldPlayerTicker
+            soldPlayers={state.sold_players_ticker || []}
+            tournamentName={tournament.name}
+          />
         </div>
       </div>
     </div>

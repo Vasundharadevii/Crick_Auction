@@ -85,13 +85,13 @@ export const DashboardPage: React.FC = () => {
                   return (
                     <div
                       key={t.id}
-                      className="surface-card rounded-2xl p-5 space-y-3 hover:border-blue-400/70 transition"
+                      className="rounded-2xl p-5 bg-[#e6f0fe] border-2 border-[#92b7ea] hover:border-[#163d8a] shadow-sm space-y-3 transition"
                     >
                       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                         <div className="flex items-center gap-4">
-                          <div className="w-14 h-14 rounded-xl surface-muted flex items-center justify-center overflow-hidden shrink-0">
+                          <div className="w-14 h-14 rounded-xl bg-white border border-slate-200 p-1 flex items-center justify-center overflow-hidden shrink-0">
                             {logo ? (
-                              <img src={logo} alt={t.name} className="w-full h-full object-cover" />
+                              <img src={logo} alt={t.name} className="w-full h-full object-contain" />
                             ) : (
                               <Trophy className="w-6 h-6 text-[#163d8a]" />
                             )}
@@ -145,6 +145,23 @@ export const DashboardPage: React.FC = () => {
                                   {formatCurrency(t.settings?.team_purse, t.currency_symbol)}
                                 </strong>
                               </span>
+                              {(t.creator_name || t.organizer_name) && (
+                                <>
+                                  <span className="text-[#c5baa5]">•</span>
+                                  <span>
+                                    Creator:{" "}
+                                    <strong className="text-[#0f2147]">
+                                      {t.creator_name || t.organizer_name}
+                                    </strong>
+                                    {(t.creator_phone || t.organizer_phone) && (
+                                      <span className="font-mono text-[#163d8a]">
+                                        {" "}
+                                        ({t.creator_phone || t.organizer_phone})
+                                      </span>
+                                    )}
+                                  </span>
+                                </>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -209,9 +226,9 @@ export const DashboardPage: React.FC = () => {
                         className="rounded-2xl p-5 bg-[#fffdf8] border-2 border-amber-300/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                       >
                         <div className="flex items-center gap-3.5 min-w-0">
-                          <div className="w-14 h-14 rounded-xl bg-amber-50 border border-amber-300 flex items-center justify-center overflow-hidden shrink-0">
+                          <div className="w-14 h-14 rounded-xl bg-white border-2 border-amber-300 p-1 flex items-center justify-center overflow-hidden shrink-0">
                             {logo ? (
-                              <img src={logo} alt={t.name} className="w-full h-full object-cover" />
+                              <img src={logo} alt={t.name} className="w-full h-full object-contain" />
                             ) : (
                               <Trophy className="w-6 h-6 text-amber-700" />
                             )}

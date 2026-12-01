@@ -5,7 +5,13 @@ from rest_framework.views import APIView
 
 from apps.auction.models import AuctionEvent, AuctionSession
 from apps.auction.services import engine
+from apps.auction.services.demo import (
+    get_or_create_public_demo_tournament,
+    get_or_create_user_demo_tournament,
+    reset_demo_tournament,
+)
 from apps.tournaments.models import Tournament
+from apps.tournaments.serializers import TournamentSerializer
 from apps.users.permissions import IsOperatorOrAbove, user_can_access_tournament
 
 
@@ -231,6 +237,72 @@ class UpdateBidIncrementView(AuctionActionBaseView):
             engine.update_bid_increment,
             tournament_id,
             amount,
+            operator=request.user,
+        )
+
+
+class MyDemoTournamentView(APIView):
+    """Returns the authenticated operator's isolated personal Demo Tournament (or public demo if anonymous)."""
+
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request):
+        if request.user and request.user.is_authenticated:
+            demo = get_or_create_user_demo_tournament(request.user)
+        else:
+            demo = get_or_create_public_demo_tournament()
+        return Response(TournamentSerializer(demo, context={"request": request}).data)
+
+
+class ResetDemoAuctionView(AuctionActionBaseView):
+    """Resets ONLY the authenticated operator's Demo Tournament back to its fresh initial state."""
+
+    def post(self, request, tournament_id):
+        tournament = Tournament.objects.select_related("organization").filter(pk=tournament_id).first()
+        if tournament is None:
+            return Response({"detail": "Tournament not found."}, status=status.HTTP_404_NOT_FOUND)
+        if not tournament.is_demo:
+            return Response(
+                {"detail": "Reset Demo is only allowed on Demo Tournaments. Real tournament data is protected."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not user_can_access_tournament(request.user, tournament):
+            return Response(
+                {"detail": "You do not have permission to reset this demo tournament."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        # Never allow a non-admin operator to mutate the shared public demo template directly
+        if tournament.slug == "cricbid-premier-league-2026-demo" and not (
+            request.user.is_superuser or getattr(request.user, "role", None) == "ADMIN"
+        ):
+            tournament = get_or_create_user_demo_tournament(request.user)
+        reset_demo_tournament(tournament, owner_user=request.user)
+        state = engine.broadcast_auction_state(tournament.id)
+        return Response(state)
+
+
+class UpdateTeamPurseView(AuctionActionBaseView):
+    """Allows operators to edit a team's total purse during the live auction."""
+
+    def post(self, request, tournament_id):
+        team_id = request.data.get("team_id")
+        raw_purse = request.data.get("total_purse")
+        if not team_id:
+            return Response({"detail": "team_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+        if raw_purse in (None, ""):
+            return Response({"detail": "total_purse is required."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            new_purse = Decimal(str(raw_purse))
+        except Exception:
+            return Response(
+                {"detail": "Please enter a valid numeric purse amount."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return self.handle_action(
+            engine.update_team_purse,
+            tournament_id,
+            int(team_id),
+            new_purse,
             operator=request.user,
         )
 

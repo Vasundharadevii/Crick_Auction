@@ -86,9 +86,14 @@ class TeamViewSet(viewsets.ModelViewSet):
 
     def perform_update(self, serializer):
         team = serializer.save()
-        # Keep remaining purse consistent when organizer edits total_purse
-        team.remaining_purse = max(0, team.total_purse - team.amount_spent)
-        team.save(update_fields=["remaining_purse"])
+        # Keep remaining purse consistent when organizer edits total_purse (without resetting squads)
+        team.recalculate_financials()
+        try:
+            from apps.auction.services.engine import broadcast_auction_state
+
+            broadcast_auction_state(team.tournament_id)
+        except Exception:
+            pass
 
     @action(detail=True, methods=["post"])
     def approve(self, request, pk=None):

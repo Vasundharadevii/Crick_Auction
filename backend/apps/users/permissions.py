@@ -25,20 +25,34 @@ def organizer_owned_tournaments_q(user, prefix: str = "") -> Q:
 
 
 def organizer_visible_tournaments_q(user, prefix: str = "") -> Q:
-    """Matches tournaments visible to an organizer: their own/assigned tournaments PLUS the Demo Tournament."""
+    """
+    Matches tournaments visible to an authenticated organizer/operator:
+    - Their own/assigned real tournaments
+    - Their OWN personal isolated demo tournament (created_by=user, is_demo=True)
+    - The public base demo template (slug='cricbid-premier-league-2026-demo') for read/redirect only
+    NEVER exposes another operator's personal demo clone or another organizer's real tournament!
+    """
     p = f"{prefix}__" if prefix else ""
-    return organizer_owned_tournaments_q(user, prefix=prefix) | Q(**{f"{p}is_demo": True})
+    return (
+        organizer_owned_tournaments_q(user, prefix=prefix)
+        | Q(**{f"{p}is_demo": True, f"{p}slug": "cricbid-premier-league-2026-demo"})
+    )
 
 
 def user_can_access_tournament(user, tournament, allow_public_approved: bool = False) -> bool:
-    """Strict tournament-level access control across Organizers, Admins, and public viewers."""
+    """Strict tournament-level access control across Organizers, Admins, and isolated per-operator demos."""
     if tournament is None:
         return False
     if is_platform_admin(user):
         return True
     if user and user.is_authenticated:
         if getattr(tournament, "is_demo", False):
-            return True
+            # Operators may access ONLY their own demo clone or the base public demo template
+            if getattr(tournament, "created_by_id", None) == user.id:
+                return True
+            if getattr(tournament, "slug", "") == "cricbid-premier-league-2026-demo":
+                return True
+            return False
         if getattr(tournament, "created_by_id", None) == user.id:
             return True
         org = getattr(tournament, "organization", None)

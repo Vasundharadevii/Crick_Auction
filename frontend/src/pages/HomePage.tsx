@@ -116,7 +116,7 @@ export const HomePage: React.FC = () => {
               return (
                 <div
                   key={t.id}
-                  className="surface-card rounded-2xl p-5 flex flex-col justify-between hover:border-blue-300 transition"
+                  className="rounded-2xl p-5 bg-[#e6f0fe] border-2 border-[#92b7ea] hover:border-[#163d8a] shadow-md shadow-[#0f2147]/10 flex flex-col justify-between transition"
                 >
                   <div>
                     <div className="flex items-start gap-4">
@@ -156,7 +156,7 @@ export const HomePage: React.FC = () => {
                       <p className="text-sm text-slate-600 mt-3 line-clamp-2">{t.description}</p>
                     )}
 
-                    <div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-500">
+                    <div className="mt-3 flex flex-wrap gap-3 text-xs text-slate-600">
                       {t.location && (
                         <span className="inline-flex items-center gap-1">
                           <MapPin className="w-3.5 h-3.5 text-blue-700" /> {t.location}
@@ -166,6 +166,14 @@ export const HomePage: React.FC = () => {
                         <span className="inline-flex items-center gap-1">
                           <Calendar className="w-3.5 h-3.5 text-amber-600" /> Auction:{" "}
                           {t.auction_date}
+                        </span>
+                      )}
+                      {(t.creator_name || t.organizer_name) && (
+                        <span className="inline-flex items-center gap-1 font-semibold text-[#163d8a]">
+                          Creator: <strong className="text-[#0f2147]">{t.creator_name || t.organizer_name}</strong>
+                          {(t.creator_phone || t.organizer_phone) && (
+                            <span className="font-mono">({t.creator_phone || t.organizer_phone})</span>
+                          )}
                         </span>
                       )}
                     </div>

@@ -17,6 +17,11 @@ from apps.users.serializers import UserSerializer
 from apps.teams.models import Team
 from apps.players.models import Player
 from apps.payments.models import Payment
+from apps.auction.services.demo import (
+    PUBLIC_DEMO_SLUG,
+    get_or_create_public_demo_tournament,
+    get_or_create_user_demo_tournament,
+)
 from .models import Tournament, TournamentSettings, PlayerCategory, OperatorPermission
 from .serializers import (
     TournamentSerializer,
@@ -40,20 +45,19 @@ class DashboardOverviewView(APIView):
 
     def get(self, request):
         admin_user = is_platform_admin(request.user)
+        user_demo = get_or_create_user_demo_tournament(request.user)
         if admin_user:
-            tournaments = Tournament.objects.all()
-            demo_tournaments = Tournament.objects.filter(is_demo=True)
+            # Admin sees all real tournaments across all organizations + their own demo sandbox
+            tournaments = Tournament.objects.filter(is_demo=False)
+            demo_tournaments = Tournament.objects.filter(pk=user_demo.pk)
         else:
-            # Show strictly the organizer's own/assigned real tournaments (never mix demo or other organizers' data)
+            # Show strictly the organizer's own/assigned real tournaments + their OWN isolated demo sandbox
             tournaments = (
                 Tournament.objects.filter(organizer_owned_tournaments_q(request.user))
                 .filter(is_demo=False)
                 .distinct()
             )
-            demo_tournaments = Tournament.objects.filter(
-                is_demo=True,
-                approval_status=Tournament.ApprovalStatus.APPROVED,
-            )
+            demo_tournaments = Tournament.objects.filter(pk=user_demo.pk)
 
         teams = Team.objects.filter(tournament__in=tournaments)
         players = Player.objects.filter(tournament__in=tournaments)
@@ -122,16 +126,22 @@ class TournamentViewSet(viewsets.ModelViewSet):
         qs = super().get_queryset()
         user = self.request.user
         if is_platform_admin(user):
+            if self.action == "list":
+                from django.db.models import Q
+                return qs.filter(Q(is_demo=False) | Q(created_by=user, is_demo=True)).distinct()
             return qs
         if user and user.is_authenticated:
             if self.action == "list":
-                # Logged-in organizers see ONLY tournaments created by / assigned to them
+                # Logged-in organizers see ONLY tournaments created by / assigned to them (real tournaments)
                 return qs.filter(organizer_owned_tournaments_q(user), is_demo=False).distinct()
-            # Detail/export actions allow own tournaments + Demo sandbox (strictly blocking other organizers)
+            # Detail/export actions allow own tournaments + own isolated demo (strictly blocking other organizers)
             return qs.filter(organizer_visible_tournaments_q(user)).distinct()
         if self.action == "list":
-            # Anonymous visitors see ONLY the Demo Tournament in the public listing
-            return qs.filter(is_demo=True, approval_status=Tournament.ApprovalStatus.APPROVED)
+            # Anonymous visitors see ONLY the public Demo Tournament in the listing
+            public_demo = qs.filter(slug=PUBLIC_DEMO_SLUG, is_demo=True, approval_status=Tournament.ApprovalStatus.APPROVED)
+            if public_demo.exists():
+                return public_demo
+            return qs.filter(is_demo=True, approval_status=Tournament.ApprovalStatus.APPROVED)[:1]
         return qs.filter(approval_status=Tournament.ApprovalStatus.APPROVED)
 
     def get_permissions(self):
@@ -150,13 +160,21 @@ class TournamentViewSet(viewsets.ModelViewSet):
         return [IsOrganizerOrAdmin()]
 
     def perform_create(self, serializer):
-        is_admin = bool(self.request.user.is_superuser or self.request.user.role == "ADMIN")
+        user = self.request.user
+        is_admin = bool(user.is_superuser or user.role == "ADMIN")
         approval = (
             Tournament.ApprovalStatus.APPROVED
             if is_admin
             else Tournament.ApprovalStatus.PENDING_APPROVAL
         )
-        serializer.save(created_by=self.request.user, approval_status=approval)
+        extra = {"created_by": user, "approval_status": approval}
+        if not serializer.validated_data.get("organizer_name"):
+            extra["organizer_name"] = user.get_full_name().strip() or user.username
+        if not serializer.validated_data.get("organizer_email") and getattr(user, "email", ""):
+            extra["organizer_email"] = user.email
+        if not serializer.validated_data.get("organizer_phone") and getattr(user, "phone", ""):
+            extra["organizer_phone"] = user.phone
+        serializer.save(**extra)
 
     @action(detail=True, methods=["post"], url_path="approve-tournament")
     def approve_tournament(self, request, pk=None):

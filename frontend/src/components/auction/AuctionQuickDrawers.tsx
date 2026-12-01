@@ -29,9 +29,11 @@ import {
   FileText,
   Radio,
   Check,
+  Pencil,
 } from "lucide-react";
 import {
   api,
+  CRICKET_TEAM_FALLBACK,
   downloadApiFile,
   extractErrorMessage,
   formatCurrency,
@@ -85,7 +87,7 @@ const DISPLAY_SETTING_OPTIONS: Array<{
   { key: "show_stats", label: "Player Statistics", desc: "Matches, Runs, Wickets & Strike Rate" },
 ];
 
-export type QuickDrawerType = "T" | "P" | "M" | null;
+export type QuickDrawerType = "T" | "R" | "P" | "M" | null;
 
 interface Props {
   activeDrawer: QuickDrawerType;
@@ -111,10 +113,12 @@ interface Props {
   onRequestConfirmReauction: () => void;
   onRequestConfirmUndo: () => void;
   onRequestConfirmEnd: () => void;
+  onRequestConfirmResetDemo?: () => void;
   onUpdateDisplaySettings: (updates: Partial<PlayerDisplaySettings>) => Promise<void>;
   onUpdateBidIncrement: (amount: number) => Promise<void>;
   onDownloadPdf?: (kind: "results" | "players" | "teams") => void;
   downloadingPdf?: "" | "results" | "players" | "teams";
+  initialTeamId?: number | null;
 }
 
 const TIER_BADGES: Record<string, { label: string; short: string; cls: string }> = {
@@ -182,10 +186,12 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
   onRequestConfirmReauction,
   onRequestConfirmUndo,
   onRequestConfirmEnd,
+  onRequestConfirmResetDemo,
   onUpdateDisplaySettings,
   onUpdateBidIncrement,
   onDownloadPdf,
   downloadingPdf = "",
+  initialTeamId = null,
 }) => {
   const [customIncInput, setCustomIncInput] = useState<string>("");
   const [copiedObsUrl, setCopiedObsUrl] = useState<boolean>(false);
@@ -201,16 +207,25 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
   };
   const isPaused = state.session.status === "PAUSED";
 
-  // T - Team Detail drill-down & Smart Search
+  // T - Team Detail drill-down, Inline Purse Edit, Keyboard Arrow Navigation & Smart Search
   const [selectedTeamDetail, setSelectedTeamDetail] = useState<Team | null>(null);
   const [loadingTeamDetail, setLoadingTeamDetail] = useState(false);
   const [teamSearch, setTeamSearch] = useState("");
+  const [focusedTeamIdx, setFocusedTeamIdx] = useState<number | null>(null);
   const [downloadingEntityKey, setDownloadingEntityKey] = useState<string>("");
+  const [editingPurseTeamId, setEditingPurseTeamId] = useState<number | null>(null);
+  const [purseDraft, setPurseDraft] = useState<string>("");
+  const [savingPurse, setSavingPurse] = useState(false);
 
   // P - Players Category & Status Filters
   const [playerSearch, setPlayerSearch] = useState("");
   const [categoryTab, setCategoryTab] = useState<"ALL" | "STAR" | "GOLD" | "SILVER">("ALL");
   const [statusFilter, setStatusFilter] = useState<"" | "AVAILABLE" | "SOLD" | "UNSOLD">("");
+
+  // R - Retained / Pre-Purchased Players by Team (with ArrowLeft / ArrowRight navigation)
+  const [selectedRetentionTeamId, setSelectedRetentionTeamId] = useState<number | null>(null);
+  const [focusedRetentionIdx, setFocusedRetentionIdx] = useState<number | null>(null);
+  const [showAllRetentionTeams, setShowAllRetentionTeams] = useState<boolean>(false);
 
   const handleDownloadTeamPdf = async (teamId: number, shortName: string) => {
     const key = `team-${teamId}`;
@@ -235,8 +250,20 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
   useEffect(() => {
     if (activeDrawer !== "T") {
       setSelectedTeamDetail(null);
+      setEditingPurseTeamId(null);
+      setFocusedTeamIdx(null);
+    }
+    if (activeDrawer !== "R") {
+      setSelectedRetentionTeamId(null);
+      setFocusedRetentionIdx(null);
     }
   }, [activeDrawer]);
+
+  useEffect(() => {
+    if (activeDrawer === "T" && initialTeamId) {
+      handleOpenTeamDetail(initialTeamId);
+    }
+  }, [activeDrawer, initialTeamId]);
 
   useEffect(() => {
     if (activeDrawer === "T" && selectedTeamDetail) {
@@ -249,11 +276,35 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
 
   const handleOpenTeamDetail = async (teamId: number) => {
     setLoadingTeamDetail(true);
+    setEditingPurseTeamId(null);
     try {
       const res = await api.get<Team>(`/teams/${teamId}/`);
       setSelectedTeamDetail(res.data);
     } finally {
       setLoadingTeamDetail(false);
+    }
+  };
+
+  const handleSavePurse = async (teamId: number, teamLabel: string) => {
+    const val = Number(purseDraft);
+    if (!Number.isFinite(val) || val < 0) {
+      alert("Please enter a valid purse amount.");
+      return;
+    }
+    setSavingPurse(true);
+    try {
+      await onRunAction(
+        "team-purse",
+        { team_id: teamId, total_purse: val },
+        `${teamLabel} purse updated to ${formatCurrency(val, sym)}`
+      );
+      setEditingPurseTeamId(null);
+      if (selectedTeamDetail && selectedTeamDetail.id === teamId) {
+        const res = await api.get<Team>(`/teams/${teamId}/`);
+        setSelectedTeamDetail(res.data);
+      }
+    } finally {
+      setSavingPurse(false);
     }
   };
 
@@ -345,12 +396,190 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
       .filter((entry) => entry.matched);
   }, [teams, approvedPlayers, teamSearch]);
 
+  // Index of currently inspected team in T (Team Squad view)
+  const currentTeamDetailIdx = useMemo(() => {
+    if (!selectedTeamDetail) return -1;
+    return teams.findIndex((t) => t.team_id === selectedTeamDetail.id);
+  }, [teams, selectedTeamDetail]);
+
+  const hasPrevTeam = currentTeamDetailIdx > 0;
+  const hasNextTeam = currentTeamDetailIdx >= 0 && currentTeamDetailIdx < teams.length - 1;
+
+  const handleStepTeamDetail = (delta: -1 | 1) => {
+    if (loadingTeamDetail || teams.length === 0) return;
+    if (selectedTeamDetail) {
+      const nextIdx = currentTeamDetailIdx + delta;
+      if (nextIdx >= 0 && nextIdx < teams.length) {
+        handleOpenTeamDetail(teams[nextIdx].team_id);
+      }
+      return;
+    }
+    // On Teams Grid: move focused highlight left/right without wrapping
+    const list = filteredTeamsWithMatches;
+    if (list.length === 0) return;
+    if (delta === 1) {
+      const next = focusedTeamIdx === null ? 0 : Math.min(list.length - 1, focusedTeamIdx + 1);
+      setFocusedTeamIdx(next);
+    } else {
+      if (focusedTeamIdx === null || focusedTeamIdx <= 0) return;
+      setFocusedTeamIdx(focusedTeamIdx - 1);
+    }
+  };
+
+  // Keyboard ArrowLeft / ArrowRight navigation inside T modal (stops cleanly at first & last team)
+  useEffect(() => {
+    if (activeDrawer !== "T") return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable) {
+        return;
+      }
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        if (selectedTeamDetail) {
+          if (currentTeamDetailIdx > 0 && !loadingTeamDetail) {
+            handleOpenTeamDetail(teams[currentTeamDetailIdx - 1].team_id);
+          }
+        } else if (focusedTeamIdx !== null && focusedTeamIdx > 0) {
+          setFocusedTeamIdx(focusedTeamIdx - 1);
+        }
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        if (selectedTeamDetail) {
+          if (currentTeamDetailIdx >= 0 && currentTeamDetailIdx < teams.length - 1 && !loadingTeamDetail) {
+            handleOpenTeamDetail(teams[currentTeamDetailIdx + 1].team_id);
+          }
+        } else if (filteredTeamsWithMatches.length > 0) {
+          setFocusedTeamIdx((prev) =>
+            prev === null ? 0 : Math.min(filteredTeamsWithMatches.length - 1, prev + 1)
+          );
+        }
+      } else if (e.key === "Enter" && !selectedTeamDetail && focusedTeamIdx !== null) {
+        const chosen = filteredTeamsWithMatches[focusedTeamIdx];
+        if (chosen) {
+          e.preventDefault();
+          handleOpenTeamDetail(chosen.team.team_id);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    activeDrawer,
+    selectedTeamDetail,
+    currentTeamDetailIdx,
+    loadingTeamDetail,
+    teams,
+    focusedTeamIdx,
+    filteredTeamsWithMatches,
+  ]);
+
+  // R - Retention Teams & Retained Players list
+  const allRetentionTeamGroups = useMemo(() => {
+    return teams.map((t) => {
+      const retained = approvedPlayers.filter(
+        (p) => Boolean(p.is_pre_purchased) && p.auction_status === "SOLD" && p.sold_to_team === t.team_id
+      );
+      const retainedSpend = retained.reduce((sum, p) => sum + Number(p.sold_price || 0), 0);
+      return { team: t, retained, retainedSpend };
+    });
+  }, [teams, approvedPlayers]);
+
+  const retentionTeamsWithPlayers = useMemo(
+    () => allRetentionTeamGroups.filter((g) => g.retained.length > 0),
+    [allRetentionTeamGroups]
+  );
+
+  const visibleRetentionTeams = useMemo(() => {
+    if (showAllRetentionTeams || retentionTeamsWithPlayers.length === 0) {
+      return allRetentionTeamGroups;
+    }
+    return retentionTeamsWithPlayers;
+  }, [showAllRetentionTeams, retentionTeamsWithPlayers, allRetentionTeamGroups]);
+
+  const selectedRetentionIdx = useMemo(() => {
+    if (selectedRetentionTeamId === null) return -1;
+    return visibleRetentionTeams.findIndex((g) => g.team.team_id === selectedRetentionTeamId);
+  }, [visibleRetentionTeams, selectedRetentionTeamId]);
+
+  const selectedRetentionGroup =
+    selectedRetentionIdx >= 0 ? visibleRetentionTeams[selectedRetentionIdx] : null;
+  const hasPrevRetentionTeam = selectedRetentionIdx > 0;
+  const hasNextRetentionTeam =
+    selectedRetentionIdx >= 0 && selectedRetentionIdx < visibleRetentionTeams.length - 1;
+
+  const handleStepRetentionTeam = (delta: -1 | 1) => {
+    if (visibleRetentionTeams.length === 0) return;
+    if (selectedRetentionGroup) {
+      const nextIdx = selectedRetentionIdx + delta;
+      if (nextIdx >= 0 && nextIdx < visibleRetentionTeams.length) {
+        setSelectedRetentionTeamId(visibleRetentionTeams[nextIdx].team.team_id);
+      }
+      return;
+    }
+    if (delta === 1) {
+      setFocusedRetentionIdx((prev) =>
+        prev === null ? 0 : Math.min(visibleRetentionTeams.length - 1, prev + 1)
+      );
+    } else {
+      setFocusedRetentionIdx((prev) => (prev === null || prev <= 0 ? prev : prev - 1));
+    }
+  };
+
+  // Keyboard ArrowLeft / ArrowRight navigation inside R modal (stops cleanly at first & last team)
+  useEffect(() => {
+    if (activeDrawer !== "R") return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable) {
+        return;
+      }
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        if (selectedRetentionGroup) {
+          if (selectedRetentionIdx > 0) {
+            setSelectedRetentionTeamId(visibleRetentionTeams[selectedRetentionIdx - 1].team.team_id);
+          }
+        } else if (focusedRetentionIdx !== null && focusedRetentionIdx > 0) {
+          setFocusedRetentionIdx(focusedRetentionIdx - 1);
+        }
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        if (selectedRetentionGroup) {
+          if (selectedRetentionIdx >= 0 && selectedRetentionIdx < visibleRetentionTeams.length - 1) {
+            setSelectedRetentionTeamId(visibleRetentionTeams[selectedRetentionIdx + 1].team.team_id);
+          }
+        } else if (visibleRetentionTeams.length > 0) {
+          setFocusedRetentionIdx((prev) =>
+            prev === null ? 0 : Math.min(visibleRetentionTeams.length - 1, prev + 1)
+          );
+        }
+      } else if (e.key === "Enter" && !selectedRetentionGroup && focusedRetentionIdx !== null) {
+        const chosen = visibleRetentionTeams[focusedRetentionIdx];
+        if (chosen) {
+          e.preventDefault();
+          setSelectedRetentionTeamId(chosen.team.team_id);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    activeDrawer,
+    selectedRetentionGroup,
+    selectedRetentionIdx,
+    visibleRetentionTeams,
+    focusedRetentionIdx,
+  ]);
+
   return (
     <AnimatePresence>
       {activeDrawer && (
         <div
           className={`fixed inset-0 z-50 flex ${
-            activeDrawer === "P" || activeDrawer === "T"
+            activeDrawer === "P" || activeDrawer === "T" || activeDrawer === "R"
               ? "items-center justify-center p-2 sm:p-4"
               : "items-center justify-end"
           } bg-[#06112b]/70 backdrop-blur-sm`}
@@ -367,14 +596,17 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
               exit={{ opacity: 0, scale: 0.97, y: 10 }}
               transition={{ duration: 0.2 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-[96vw] max-w-[1680px] h-[92vh] bg-[#0c1e46] text-white border border-blue-400/35 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+              className="w-[96vw] max-w-[1680px] h-[92vh] bg-[#f4f7fc] text-[#0f2147] border border-slate-300 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
             >
-              <div className="px-6 py-4 border-b border-blue-400/20 flex flex-wrap items-center justify-between gap-3 bg-[#102759] shrink-0">
+              <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-[#102759] text-white shrink-0">
                 <div className="flex items-center gap-3 min-w-0">
                   {selectedTeamDetail && (
                     <button
                       type="button"
-                      onClick={() => setSelectedTeamDetail(null)}
+                      onClick={() => {
+                        setSelectedTeamDetail(null);
+                        setEditingPurseTeamId(null);
+                      }}
                       className="p-1.5 rounded-lg bg-blue-900/70 border border-blue-400/35 hover:bg-blue-800 text-blue-100 shrink-0"
                       title="Back to All Teams"
                     >
@@ -390,29 +622,56 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                         ? `${selectedTeamDetail.short_name} — ${selectedTeamDetail.name}`
                         : `Tournament Teams (${teams.length})`}
                     </h2>
-                    <p className="text-xs text-blue-200/80">
+                    <p className="text-xs text-blue-200/85">
                       {selectedTeamDetail
-                        ? "Purchased squad, pre-purchased players, budget & remaining balance"
-                        : "Select any team to inspect squad or download individual / all teams PDF"}
+                        ? "Purchased squad, retained players, purse budget & remaining balance"
+                        : "Click any team to view squad, edit purse, or download team PDF"}
                     </p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
                   {selectedTeamDetail ? (
-                    <button
-                      type="button"
-                      disabled={downloadingEntityKey === `team-${selectedTeamDetail.id}`}
-                      onClick={() =>
-                        handleDownloadTeamPdf(selectedTeamDetail.id, selectedTeamDetail.short_name)
-                      }
-                      className="px-3 py-1.5 rounded-lg bg-[#0d1f49] hover:bg-[#173575] border border-amber-400/45 text-amber-200 text-xs font-bold inline-flex items-center gap-1.5 transition disabled:opacity-50"
-                      title="Download this team's complete details & squad PDF"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      {downloadingEntityKey === `team-${selectedTeamDetail.id}`
-                        ? "Preparing..."
-                        : "Team PDF"}
-                    </button>
+                    <>
+                      <div className="inline-flex items-center gap-1 bg-[#0a1a3d] border border-blue-300/35 rounded-lg p-0.5">
+                        <button
+                          type="button"
+                          disabled={!hasPrevTeam || loadingTeamDetail}
+                          onClick={() => handleStepTeamDetail(-1)}
+                          title={hasPrevTeam ? "Previous Team (← Arrow Key)" : "First team"}
+                          aria-label="Previous Team"
+                          className="px-2 py-1 rounded-md hover:bg-blue-800 text-white text-xs font-bold inline-flex items-center gap-1 transition disabled:opacity-30 disabled:cursor-not-allowed"
+                        >
+                          <ChevronLeft className="w-4 h-4" /> Prev
+                        </button>
+                        <span className="px-2 text-[11px] font-mono font-bold text-amber-300 select-none">
+                          {currentTeamDetailIdx + 1}/{teams.length}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={!hasNextTeam || loadingTeamDetail}
+                          onClick={() => handleStepTeamDetail(1)}
+                          title={hasNextTeam ? "Next Team (→ Arrow Key)" : "Last team"}
+                          aria-label="Next Team"
+                          className="px-2 py-1 rounded-md hover:bg-blue-800 text-white text-xs font-bold inline-flex items-center gap-1 transition disabled:opacity-30 disabled:cursor-not-allowed"
+                        >
+                          Next <ChevronRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={downloadingEntityKey === `team-${selectedTeamDetail.id}`}
+                        onClick={() =>
+                          handleDownloadTeamPdf(selectedTeamDetail.id, selectedTeamDetail.short_name)
+                        }
+                        className="px-3 py-1.5 rounded-lg bg-[#0d1f49] hover:bg-[#173575] border border-amber-400/45 text-amber-200 text-xs font-bold inline-flex items-center gap-1.5 transition disabled:opacity-50"
+                        title="Download this team's complete details & squad PDF"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        {downloadingEntityKey === `team-${selectedTeamDetail.id}`
+                          ? "Preparing..."
+                          : "Team PDF"}
+                      </button>
+                    </>
                   ) : (
                     onDownloadPdf && (
                       <>
@@ -451,49 +710,51 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
 
               {/* Single Smart Search Box for Teams & Owned Players */}
               {!selectedTeamDetail && (
-                <div className="px-6 py-3 border-b border-blue-400/20 bg-[#0e224e] shrink-0">
+                <div className="px-6 py-3 border-b border-slate-200 bg-white shrink-0">
                   <div className="relative">
-                    <Search className="w-4 h-4 text-blue-200/60 absolute left-3 top-2.5" />
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
                     <input
                       type="text"
                       value={teamSearch}
                       onChange={(e) => setTeamSearch(e.target.value)}
                       placeholder="Search by Player Name, Player ID or Team Name"
-                      className="w-full pl-9 pr-3 py-2 rounded-lg bg-[#09183a] border border-blue-400/30 text-sm text-white placeholder:text-blue-200/50 focus:outline-none focus:border-amber-400"
+                      className="w-full pl-9 pr-3 py-2 rounded-lg bg-[#f8fafc] border border-slate-300 text-sm text-[#0f2147] placeholder:text-slate-400 focus:outline-none focus:border-blue-600"
                     />
                   </div>
                 </div>
               )}
 
-              <div className="flex-1 overflow-y-auto ipl-scrollbar p-5">
+              <div className="flex-1 overflow-y-auto p-5 bg-[#f8fafc]">
                 {loadingTeamDetail ? (
-                  <div className="py-16 text-center text-blue-200">Loading franchise details...</div>
+                  <div className="py-16 text-center text-slate-600 font-medium">
+                    Loading franchise details...
+                  </div>
                 ) : selectedTeamDetail ? (
                   <div className="space-y-5">
-                    <div className="rounded-2xl bg-[#132c63] border border-blue-400/30 p-5 flex flex-wrap items-center justify-between gap-4">
+                    <div className="rounded-2xl bg-[#dbeafe] border-2 border-[#7aa7e8] shadow-md p-5 flex flex-wrap items-center justify-between gap-4">
                       <div className="flex items-center gap-4">
-                        <div className="w-16 h-16 rounded-full bg-[#0a193a] border-2 border-amber-400/70 p-1 flex items-center justify-center overflow-hidden shrink-0">
-                          {resolveMediaUrl(selectedTeamDetail.logo) ? (
-                            <img
-                              src={resolveMediaUrl(selectedTeamDetail.logo) || ""}
-                              alt={selectedTeamDetail.short_name}
-                              className="w-full h-full object-cover rounded-full"
-                            />
-                          ) : (
-                            <span className="font-display font-extrabold text-lg text-amber-300">
-                              {selectedTeamDetail.short_name}
-                            </span>
-                          )}
+                        <div className="w-20 h-20 rounded-full bg-white border-2 border-amber-400 p-1.5 flex items-center justify-center overflow-hidden shrink-0 shadow-sm">
+                          <img
+                            src={resolveMediaUrl(selectedTeamDetail.logo) || CRICKET_TEAM_FALLBACK}
+                            alt={selectedTeamDetail.short_name}
+                            className="w-full h-full object-contain rounded-full"
+                            onError={(e) => {
+                              const img = e.currentTarget;
+                              if (img.src !== CRICKET_TEAM_FALLBACK) {
+                                img.src = CRICKET_TEAM_FALLBACK;
+                              }
+                            }}
+                          />
                         </div>
                         <div>
-                          <span className="px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/50 text-xs font-extrabold text-amber-200">
+                          <span className="px-2.5 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-xs font-extrabold text-blue-800">
                             {selectedTeamDetail.short_name}
                           </span>
-                          <h3 className="font-display text-2xl font-extrabold text-white mt-1">
+                          <h3 className="font-display text-2xl font-extrabold text-[#0f2147] mt-1">
                             {selectedTeamDetail.name}
                           </h3>
                           {selectedTeamDetail.owner_name && (
-                            <p className="text-xs text-blue-200/80">
+                            <p className="text-xs text-slate-600">
                               Owner: {selectedTeamDetail.owner_name}
                               {selectedTeamDetail.city ? ` • ${selectedTeamDetail.city}` : ""}
                             </p>
@@ -503,73 +764,124 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
 
                       {(() => {
                         const liveTeam = teams.find((ts) => ts.team_id === selectedTeamDetail.id);
+                        const isEditingThis = editingPurseTeamId === selectedTeamDetail.id;
                         return (
-                          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 w-full lg:w-auto">
-                            <div className="ipl-detail-tile rounded-xl px-3 py-2.5 text-center">
-                              <div className="text-[10px] uppercase tracking-wider text-blue-200/75">
-                                Total Budget
+                          <div className="flex flex-col items-end gap-2 w-full lg:w-auto">
+                            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 w-full lg:w-auto">
+                              <div className="rounded-xl px-3 py-2.5 text-center bg-slate-50 border border-slate-200">
+                                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center justify-center gap-1">
+                                  Total Purse
+                                  {isAuthorizedOperator && !isEditingThis && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditingPurseTeamId(selectedTeamDetail.id);
+                                        setPurseDraft(String(Math.round(Number(selectedTeamDetail.total_purse || 0))));
+                                      }}
+                                      className="text-blue-700 hover:text-blue-900 p-0.5 rounded"
+                                      title="Edit Team Purse"
+                                    >
+                                      <Pencil className="w-3 h-3" />
+                                    </button>
+                                  )}
+                                </div>
+                                <div className="font-display text-sm font-extrabold text-[#0f2147] mt-0.5 tabular-nums">
+                                  {formatCurrency(selectedTeamDetail.total_purse, sym)}
+                                </div>
                               </div>
-                              <div className="font-display text-sm font-extrabold text-white mt-0.5">
-                                {formatCurrency(selectedTeamDetail.total_purse, sym)}
+                              <div className="rounded-xl px-3 py-2.5 text-center bg-slate-50 border border-slate-200">
+                                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                                  Total Spent
+                                </div>
+                                <div className="font-display text-sm font-extrabold text-amber-700 mt-0.5 tabular-nums">
+                                  {formatCurrency(selectedTeamDetail.amount_spent, sym)}
+                                </div>
+                              </div>
+                              <div className="rounded-xl px-3 py-2.5 text-center bg-emerald-50 border border-emerald-200">
+                                <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                                  Remaining
+                                </div>
+                                <div className="font-display text-sm font-extrabold text-emerald-800 mt-0.5 tabular-nums">
+                                  {formatCurrency(selectedTeamDetail.remaining_purse, sym)}
+                                </div>
+                              </div>
+                              <div
+                                title={
+                                  liveTeam
+                                    ? `Max safe bid for next player (Reserve for remaining slots: ${formatCurrency(
+                                        liveTeam.min_reserve_required,
+                                        sym
+                                      )})`
+                                    : "Max safe bid for next player"
+                                }
+                                className="rounded-xl px-3 py-2.5 text-center bg-amber-50 border border-amber-300"
+                              >
+                                <div className="text-[10px] font-bold uppercase tracking-wider text-amber-800">
+                                  Max Bid
+                                </div>
+                                <div className="font-display text-sm font-extrabold text-amber-900 mt-0.5 tabular-nums">
+                                  {formatCurrency(
+                                    liveTeam ? liveTeam.max_bid_allowed : selectedTeamDetail.remaining_purse,
+                                    sym
+                                  )}
+                                </div>
+                              </div>
+                              <div className="rounded-xl px-3 py-2.5 text-center bg-blue-50 border border-blue-200">
+                                <div className="text-[10px] font-bold uppercase tracking-wider text-blue-700">
+                                  Squad
+                                </div>
+                                <div className="font-display text-sm font-extrabold text-blue-900 mt-0.5 tabular-nums">
+                                  {selectedTeamDetail.players_purchased}/
+                                  {selectedTeamDetail.squad_size_target}
+                                </div>
                               </div>
                             </div>
-                            <div className="ipl-detail-tile rounded-xl px-3 py-2.5 text-center">
-                              <div className="text-[10px] uppercase tracking-wider text-blue-200/75">
-                                Total Spent
+
+                            {isAuthorizedOperator && isEditingThis && (
+                              <div className="flex flex-wrap items-center gap-2 bg-blue-50 border border-blue-200 rounded-xl px-3 py-2 w-full sm:w-auto">
+                                <span className="text-xs font-bold text-blue-900">
+                                  New Total Purse ({sym}):
+                                </span>
+                                <input
+                                  type="number"
+                                  min={Math.round(Number(selectedTeamDetail.amount_spent || 0))}
+                                  value={purseDraft}
+                                  onChange={(e) => setPurseDraft(e.target.value)}
+                                  className="w-36 px-2.5 py-1 rounded-lg bg-white border border-blue-300 text-sm font-bold text-[#0f2147] focus:outline-none focus:border-blue-600"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={savingPurse || busy}
+                                  onClick={() =>
+                                    handleSavePurse(
+                                      selectedTeamDetail.id,
+                                      selectedTeamDetail.short_name
+                                    )
+                                  }
+                                  className="px-3 py-1 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold disabled:opacity-50"
+                                >
+                                  {savingPurse ? "Saving..." : "Save Purse"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingPurseTeamId(null)}
+                                  className="px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-100"
+                                >
+                                  Cancel
+                                </button>
                               </div>
-                              <div className="font-display text-sm font-extrabold text-amber-300 mt-0.5">
-                                {formatCurrency(selectedTeamDetail.amount_spent, sym)}
-                              </div>
-                            </div>
-                            <div className="ipl-detail-tile rounded-xl px-3 py-2.5 text-center">
-                              <div className="text-[10px] uppercase tracking-wider text-blue-200/75">
-                                Remaining
-                              </div>
-                              <div className="font-display text-sm font-extrabold text-white mt-0.5">
-                                {formatCurrency(selectedTeamDetail.remaining_purse, sym)}
-                              </div>
-                            </div>
-                            <div
-                              title={
-                                liveTeam
-                                  ? `Max safe bid for next player (Reserve for remaining slots: ${formatCurrency(
-                                      liveTeam.min_reserve_required,
-                                      sym
-                                    )})`
-                                  : "Max safe bid for next player"
-                              }
-                              className="ipl-detail-tile rounded-xl px-3 py-2.5 text-center border border-amber-400/45"
-                            >
-                              <div className="text-[10px] uppercase tracking-wider text-amber-300">
-                                Max Bid
-                              </div>
-                              <div className="font-display text-sm font-extrabold text-amber-200 mt-0.5">
-                                {formatCurrency(
-                                  liveTeam ? liveTeam.max_bid_allowed : selectedTeamDetail.remaining_purse,
-                                  sym
-                                )}
-                              </div>
-                            </div>
-                            <div className="ipl-detail-tile rounded-xl px-3 py-2.5 text-center">
-                              <div className="text-[10px] uppercase tracking-wider text-blue-200/75">
-                                Squad
-                              </div>
-                              <div className="font-display text-sm font-extrabold text-blue-200 mt-0.5">
-                                {selectedTeamDetail.players_purchased}/
-                                {selectedTeamDetail.squad_size_target}
-                              </div>
-                            </div>
+                            )}
                           </div>
                         );
                       })()}
                     </div>
 
                     <div>
-                      <h4 className="text-xs font-bold uppercase tracking-[0.16em] text-amber-300 mb-3">
+                      <h4 className="text-xs font-extrabold uppercase tracking-[0.16em] text-blue-900 mb-3">
                         Squad Players ({selectedTeamDetail.squad?.length || 0})
                       </h4>
                       {!selectedTeamDetail.squad || selectedTeamDetail.squad.length === 0 ? (
-                        <div className="rounded-xl bg-[#102554] border border-blue-400/20 p-8 text-center text-sm text-blue-200/75">
+                        <div className="rounded-xl bg-white border border-slate-200 p-8 text-center text-sm text-slate-600">
                           No players purchased by this team yet.
                         </div>
                       ) : (
@@ -583,7 +895,7 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                                 sold_to_team_short_name: selectedTeamDetail.short_name,
                               }}
                               currencySymbol={sym}
-                              theme="dark"
+                              theme="light"
                               showBasePrice={false}
                             />
                           ))}
@@ -593,12 +905,17 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                    {filteredTeamsWithMatches.map(({ team: t, matchedPlayers }) => {
+                    {filteredTeamsWithMatches.map(({ team: t, matchedPlayers }, cardIdx) => {
                       const isLeading = highestBidder?.team_id === t.team_id;
+                      const isFocused = focusedTeamIdx === cardIdx;
+                      const isEditingCard = editingPurseTeamId === t.team_id;
                       return (
                         <div
                           key={t.team_id}
-                          onClick={() => handleOpenTeamDetail(t.team_id)}
+                          onClick={() => {
+                            setFocusedTeamIdx(cardIdx);
+                            handleOpenTeamDetail(t.team_id);
+                          }}
                           role="button"
                           tabIndex={0}
                           onKeyDown={(e) => {
@@ -607,30 +924,36 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                               handleOpenTeamDetail(t.team_id);
                             }
                           }}
-                          className={`rounded-2xl p-4 text-left border transition-all flex flex-col items-center text-center gap-3 cursor-pointer ${
-                            isLeading
-                              ? "bg-blue-800/75 border-amber-400 shadow-[0_0_24px_rgba(251,191,36,0.22)]"
-                              : "bg-[#12295c] border-blue-400/25 hover:border-amber-400/60 hover:bg-[#173370]"
+                          className={`rounded-2xl p-4 text-left transition-all flex flex-col items-center text-center gap-3 cursor-pointer shadow-md ${
+                            isFocused
+                              ? "bg-[#c7defd] border-2 border-[#163d8a] ring-2 ring-[#163d8a]/40 shadow-lg"
+                              : isLeading
+                              ? "bg-[#cfe2fe] border-2 border-amber-500 ring-2 ring-amber-300/60"
+                              : "bg-[#dbeafe] border-2 border-[#7aa7e8] hover:border-[#163d8a] hover:shadow-lg"
                           }`}
                         >
-                          <div className="w-16 h-16 rounded-full bg-[#0a193a] border-2 border-amber-400/55 p-1 flex items-center justify-center overflow-hidden">
+                          <div className="w-20 h-20 rounded-full bg-white border-2 border-amber-400 p-1.5 flex items-center justify-center overflow-hidden shadow-xs">
                             <SafeThumb
-                              src={resolveMediaUrl(t.logo)}
+                              src={resolveMediaUrl(t.logo) || CRICKET_TEAM_FALLBACK}
                               alt={t.short_name}
-                              className="w-full h-full object-cover rounded-full"
+                              className="w-full h-full object-contain rounded-full"
                               fallback={
-                                <span className="font-display text-lg font-extrabold text-amber-300">
-                                  {t.short_name}
-                                </span>
+                                <img
+                                  src={CRICKET_TEAM_FALLBACK}
+                                  alt={t.short_name}
+                                  className="w-full h-full object-contain rounded-full"
+                                />
                               }
                             />
                           </div>
 
                           <div className="min-w-0 w-full">
-                            <div className="font-display text-lg font-extrabold tracking-wide text-white truncate">
+                            <div className="font-display text-lg font-extrabold tracking-wide text-[#0f2147] truncate">
                               {t.short_name}
                             </div>
-                            <div className="text-xs text-blue-200/80 truncate">{t.team_name}</div>
+                            <div className="text-xs font-medium text-slate-600 truncate">
+                              {t.team_name}
+                            </div>
                           </div>
 
                           {matchedPlayers.length > 0 && (
@@ -638,7 +961,7 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                               {matchedPlayers.slice(0, 3).map((mp) => (
                                 <span
                                   key={mp.id}
-                                  className="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/45 text-[10px] font-bold text-amber-200 truncate max-w-full"
+                                  className="px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-[10px] font-bold text-amber-900 truncate max-w-full"
                                 >
                                   #{formatPlayerSerial(mp.player_code, mp.id)} {mp.full_name}
                                 </span>
@@ -646,10 +969,12 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                             </div>
                           )}
 
-                          <div className="w-full grid grid-cols-3 gap-1.5 pt-2.5 border-t border-blue-400/20">
+                          <div className="w-full grid grid-cols-3 gap-1.5 p-2 rounded-xl bg-white border border-[#9ec0f0]">
                             <div>
-                              <div className="text-[10px] uppercase text-blue-200/70">Purse Left</div>
-                              <div className="font-display text-xs font-extrabold text-white tabular-nums">
+                              <div className="text-[10px] font-bold uppercase text-slate-500">
+                                Purse Left
+                              </div>
+                              <div className="font-display text-xs font-extrabold text-emerald-700 tabular-nums">
                                 {formatCurrency(t.remaining_purse, sym)}
                               </div>
                             </div>
@@ -658,49 +983,403 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                                 t.min_reserve_required,
                                 sym
                               )})`}
-                              className="px-1 rounded-lg bg-[#09183a]/70 border border-amber-400/35 py-0.5"
+                              className="px-1 rounded-lg bg-amber-50 border border-amber-300 py-0.5"
                             >
-                              <div className="text-[10px] uppercase text-amber-300 font-bold">
+                              <div className="text-[10px] uppercase text-amber-800 font-bold">
                                 Max Bid
                               </div>
-                              <div className="font-display text-xs font-extrabold text-amber-200 tabular-nums">
+                              <div className="font-display text-xs font-extrabold text-amber-900 tabular-nums">
                                 {formatCurrency(t.max_bid_allowed, sym)}
                               </div>
                             </div>
                             <div>
-                              <div className="text-[10px] uppercase text-blue-200/70">Players</div>
-                              <div className="font-display text-xs font-extrabold text-white tabular-nums">
+                              <div className="text-[10px] font-bold uppercase text-slate-500">
+                                Players
+                              </div>
+                              <div className="font-display text-xs font-extrabold text-[#0f2147] tabular-nums">
                                 {t.players_purchased}/{t.squad_size}
                               </div>
                             </div>
                           </div>
 
-                          <div className="w-full pt-2 border-t border-blue-400/15 flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-semibold text-blue-200/80">
-                              View Squad
-                            </span>
-                            <button
-                              type="button"
-                              disabled={downloadingEntityKey === `team-${t.team_id}`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleDownloadTeamPdf(t.team_id, t.short_name);
-                              }}
-                              title={`Download ${t.team_name} PDF`}
-                              className="px-2.5 py-1 rounded-lg bg-[#09183a] hover:bg-blue-700 border border-blue-300/30 text-[11px] font-bold text-blue-100 inline-flex items-center gap-1 transition disabled:opacity-50"
+                          {isAuthorizedOperator && isEditingCard && (
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className="w-full rounded-xl bg-blue-50 border border-blue-200 p-2 space-y-1.5"
                             >
-                              <Download className="w-3 h-3 text-amber-300" />
-                              {downloadingEntityKey === `team-${t.team_id}` ? "..." : "Team PDF"}
-                            </button>
+                              <div className="text-[10px] font-bold uppercase text-blue-900">
+                                Total Purse ({sym})
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <input
+                                  type="number"
+                                  min={Math.round(Number(t.amount_spent || 0))}
+                                  value={purseDraft}
+                                  onChange={(e) => setPurseDraft(e.target.value)}
+                                  className="flex-1 min-w-0 px-2 py-1 rounded bg-white border border-blue-300 text-xs font-bold text-[#0f2147]"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={savingPurse || busy}
+                                  onClick={() => handleSavePurse(t.team_id, t.short_name)}
+                                  className="px-2 py-1 rounded bg-blue-700 text-white text-[11px] font-bold"
+                                >
+                                  Save
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingPurseTeamId(null)}
+                                  className="px-1.5 py-1 rounded bg-white border border-slate-300 text-slate-600 text-[11px]"
+                                >
+                                  ✕
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="w-full pt-2 border-t border-slate-200 flex items-center justify-between gap-1.5">
+                            <span className="text-[11px] font-bold text-blue-700">
+                              View Squad →
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              {isAuthorizedOperator && !isEditingCard && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setEditingPurseTeamId(t.team_id);
+                                    setPurseDraft(String(Math.round(Number(t.total_purse || 0))));
+                                  }}
+                                  title={`Edit ${t.team_name} Purse`}
+                                  className="px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[11px] font-bold text-blue-800 inline-flex items-center gap-1 transition"
+                                >
+                                  <Pencil className="w-3 h-3" /> Purse
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={downloadingEntityKey === `team-${t.team_id}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleDownloadTeamPdf(t.team_id, t.short_name);
+                                }}
+                                title={`Download ${t.team_name} PDF`}
+                                className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-[11px] font-bold text-[#0f2147] inline-flex items-center gap-1 transition disabled:opacity-50"
+                              >
+                                <Download className="w-3 h-3 text-blue-700" />
+                                {downloadingEntityKey === `team-${t.team_id}` ? "..." : "PDF"}
+                              </button>
+                            </div>
                           </div>
                         </div>
                       );
                     })}
                     {filteredTeamsWithMatches.length === 0 && (
-                      <div className="col-span-full py-12 text-center text-blue-200/75 text-sm">
+                      <div className="col-span-full py-12 text-center text-slate-500 text-sm">
                         {teamSearch.trim()
                           ? "No teams or players found matching your search."
                           : "No approved teams registered yet."}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          )}
+
+          {/* =============================================================== */}
+          {/* R — RETENTION TEAMS & RETAINED / PRE-PURCHASED PLAYERS MODAL    */}
+          {/* =============================================================== */}
+          {activeDrawer === "R" && (
+            <motion.div
+              key="modal-retentions"
+              initial={{ opacity: 0, scale: 0.97, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.97, y: 10 }}
+              transition={{ duration: 0.2 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-[96vw] max-w-[1680px] h-[92vh] bg-[#f8fafc] text-[#0f2147] border border-slate-300 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+            >
+              <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-[#102759] text-white shrink-0">
+                <div className="flex items-center gap-3 min-w-0">
+                  {selectedRetentionGroup && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedRetentionTeamId(null)}
+                      className="p-1.5 rounded-lg bg-blue-900/70 border border-blue-400/35 hover:bg-blue-800 text-blue-100 shrink-0"
+                      title="Back to Retention Teams"
+                    >
+                      <ArrowLeft className="w-4 h-4" />
+                    </button>
+                  )}
+                  <div className="w-9 h-9 rounded-xl bg-amber-400/20 border border-amber-400/60 flex items-center justify-center shrink-0">
+                    <Star className="w-5 h-5 text-amber-300" />
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="font-display text-lg font-extrabold text-white truncate">
+                      {selectedRetentionGroup
+                        ? `${selectedRetentionGroup.team.short_name} — ${selectedRetentionGroup.team.team_name} (Retained Players)`
+                        : `Retention Teams & Players (${retentionTeamsWithPlayers.length} Teams)`}
+                    </h2>
+                    <p className="text-xs text-blue-200/85">
+                      {selectedRetentionGroup
+                        ? "Pre-auction retained players bought by this franchise • Use ← / → arrow keys to switch teams"
+                        : "Select any team to view its retained players • Use ← / → arrow keys to move between teams"}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap">
+                  {selectedRetentionGroup ? (
+                    <div className="inline-flex items-center gap-1 bg-[#0a1a3d] border border-blue-300/35 rounded-lg p-0.5">
+                      <button
+                        type="button"
+                        disabled={!hasPrevRetentionTeam}
+                        onClick={() => handleStepRetentionTeam(-1)}
+                        title={hasPrevRetentionTeam ? "Previous Team (← Arrow Key)" : "First team"}
+                        aria-label="Previous Retention Team"
+                        className="px-2.5 py-1 rounded-md hover:bg-blue-800 text-white text-xs font-bold inline-flex items-center gap-1 transition disabled:opacity-30 disabled:cursor-not-allowed"
+                      >
+                        <ChevronLeft className="w-4 h-4" /> Prev
+                      </button>
+                      <span className="px-2 text-[11px] font-mono font-bold text-amber-300 select-none">
+                        {selectedRetentionIdx + 1}/{visibleRetentionTeams.length}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={!hasNextRetentionTeam}
+                        onClick={() => handleStepRetentionTeam(1)}
+                        title={hasNextRetentionTeam ? "Next Team (→ Arrow Key)" : "Last team"}
+                        aria-label="Next Retention Team"
+                        className="px-2.5 py-1 rounded-md hover:bg-blue-800 text-white text-xs font-bold inline-flex items-center gap-1 transition disabled:opacity-30 disabled:cursor-not-allowed"
+                      >
+                        Next <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ) : (
+                    retentionTeamsWithPlayers.length > 0 && (
+                      <div className="inline-flex items-center gap-1 bg-[#0a1a3d] border border-blue-300/35 rounded-lg p-0.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowAllRetentionTeams(false);
+                            setFocusedRetentionIdx(null);
+                          }}
+                          className={`px-2.5 py-1 rounded-md text-xs font-bold transition ${
+                            !showAllRetentionTeams
+                              ? "bg-amber-400 text-slate-950"
+                              : "text-blue-100 hover:bg-blue-800"
+                          }`}
+                        >
+                          Retention Teams ({retentionTeamsWithPlayers.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowAllRetentionTeams(true);
+                            setFocusedRetentionIdx(null);
+                          }}
+                          className={`px-2.5 py-1 rounded-md text-xs font-bold transition ${
+                            showAllRetentionTeams
+                              ? "bg-amber-400 text-slate-950"
+                              : "text-blue-100 hover:bg-blue-800"
+                          }`}
+                        >
+                          All Teams ({allRetentionTeamGroups.length})
+                        </button>
+                      </div>
+                    )
+                  )}
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="p-1.5 rounded-lg hover:bg-blue-800/70 text-blue-100"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-5 bg-[#f8fafc]">
+                {selectedRetentionGroup ? (
+                  <div className="space-y-5">
+                    <div className="rounded-2xl bg-[#dbeafe] border-2 border-[#7aa7e8] shadow-md p-5 flex flex-wrap items-center justify-between gap-4">
+                      <div className="flex items-center gap-4">
+                        <div className="w-20 h-20 rounded-full bg-white border-2 border-amber-400 p-1.5 flex items-center justify-center overflow-hidden shrink-0 shadow-sm">
+                          <img
+                            src={
+                              resolveMediaUrl(selectedRetentionGroup.team.logo) ||
+                              CRICKET_TEAM_FALLBACK
+                            }
+                            alt={selectedRetentionGroup.team.short_name}
+                            className="w-full h-full object-contain rounded-full"
+                            onError={(e) => {
+                              const img = e.currentTarget;
+                              if (img.src !== CRICKET_TEAM_FALLBACK) {
+                                img.src = CRICKET_TEAM_FALLBACK;
+                              }
+                            }}
+                          />
+                        </div>
+                        <div>
+                          <span className="px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-xs font-extrabold text-amber-900">
+                            {selectedRetentionGroup.team.short_name} • RETENTIONS
+                          </span>
+                          <h3 className="font-display text-2xl font-extrabold text-[#0f2147] mt-1">
+                            {selectedRetentionGroup.team.team_name}
+                          </h3>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2.5 w-full sm:w-auto">
+                        <div className="rounded-xl px-4 py-2.5 text-center bg-white border border-[#9ec0f0]">
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                            Retained
+                          </div>
+                          <div className="font-display text-base font-extrabold text-[#163d8a] mt-0.5 tabular-nums">
+                            {selectedRetentionGroup.retained.length}
+                          </div>
+                        </div>
+                        <div className="rounded-xl px-4 py-2.5 text-center bg-white border border-[#9ec0f0]">
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                            Retention Spend
+                          </div>
+                          <div className="font-display text-base font-extrabold text-amber-700 mt-0.5 tabular-nums">
+                            {formatCurrency(selectedRetentionGroup.retainedSpend, sym)}
+                          </div>
+                        </div>
+                        <div className="rounded-xl px-4 py-2.5 text-center bg-white border border-[#9ec0f0]">
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                            Purse Left
+                          </div>
+                          <div className="font-display text-base font-extrabold text-emerald-700 mt-0.5 tabular-nums">
+                            {formatCurrency(selectedRetentionGroup.team.remaining_purse, sym)}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div>
+                      <h4 className="text-xs font-extrabold uppercase tracking-[0.16em] text-blue-900 mb-3">
+                        Retained / Pre-Purchased Players ({selectedRetentionGroup.retained.length})
+                      </h4>
+                      {selectedRetentionGroup.retained.length === 0 ? (
+                        <div className="rounded-2xl bg-[#dbeafe] border-2 border-[#7aa7e8] p-8 text-center text-sm font-medium text-[#1e3a6e]">
+                          No retained / pre-purchased players for{" "}
+                          {selectedRetentionGroup.team.team_name}.
+                        </div>
+                      ) : (
+                        <div className={PLAYER_GRID_CLASS}>
+                          {selectedRetentionGroup.retained.map((p) => (
+                            <PlayerCard
+                              key={p.id}
+                              player={{
+                                ...p,
+                                auction_status: "SOLD",
+                                is_pre_purchased: true,
+                                sold_to_team_short_name: selectedRetentionGroup.team.short_name,
+                              }}
+                              currencySymbol={sym}
+                              theme="light"
+                              showBasePrice={false}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                    {visibleRetentionTeams.map(({ team: t, retained, retainedSpend }, cardIdx) => {
+                      const isFocused = focusedRetentionIdx === cardIdx;
+                      return (
+                        <div
+                          key={t.team_id}
+                          onClick={() => {
+                            setFocusedRetentionIdx(cardIdx);
+                            setSelectedRetentionTeamId(t.team_id);
+                          }}
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              setSelectedRetentionTeamId(t.team_id);
+                            }
+                          }}
+                          className={`rounded-2xl p-4 text-left transition-all flex flex-col items-center text-center gap-3 cursor-pointer shadow-md ${
+                            isFocused
+                              ? "bg-[#c7defd] border-2 border-[#163d8a] ring-2 ring-[#163d8a]/40 shadow-lg"
+                              : "bg-[#dbeafe] border-2 border-[#7aa7e8] hover:border-[#163d8a] hover:shadow-lg"
+                          }`}
+                        >
+                          <div className="w-20 h-20 rounded-full bg-white border-2 border-amber-400 p-1.5 flex items-center justify-center overflow-hidden shadow-xs">
+                            <SafeThumb
+                              src={resolveMediaUrl(t.logo) || CRICKET_TEAM_FALLBACK}
+                              alt={t.short_name}
+                              className="w-full h-full object-contain rounded-full"
+                              fallback={
+                                <img
+                                  src={CRICKET_TEAM_FALLBACK}
+                                  alt={t.short_name}
+                                  className="w-full h-full object-contain rounded-full"
+                                />
+                              }
+                            />
+                          </div>
+
+                          <div className="min-w-0 w-full">
+                            <div className="font-display text-lg font-extrabold tracking-wide text-[#0f2147] truncate">
+                              {t.short_name}
+                            </div>
+                            <div className="text-xs font-medium text-slate-600 truncate">
+                              {t.team_name}
+                            </div>
+                          </div>
+
+                          <div className="w-full grid grid-cols-2 gap-1.5 p-2 rounded-xl bg-white border border-[#9ec0f0]">
+                            <div>
+                              <div className="text-[10px] font-bold uppercase text-slate-500">
+                                Retained
+                              </div>
+                              <div className="font-display text-sm font-extrabold text-[#163d8a] tabular-nums">
+                                {retained.length} {retained.length === 1 ? "Player" : "Players"}
+                              </div>
+                            </div>
+                            <div>
+                              <div className="text-[10px] font-bold uppercase text-slate-500">
+                                Spend
+                              </div>
+                              <div className="font-display text-sm font-extrabold text-amber-700 tabular-nums">
+                                {formatCurrency(retainedSpend, sym)}
+                              </div>
+                            </div>
+                          </div>
+
+                          {retained.length > 0 && (
+                            <div className="w-full flex flex-wrap justify-center gap-1">
+                              {retained.slice(0, 3).map((rp) => (
+                                <span
+                                  key={rp.id}
+                                  className="px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-[10px] font-bold text-amber-900 truncate max-w-full"
+                                >
+                                  {rp.full_name} ({formatCurrency(rp.sold_price, sym)})
+                                </span>
+                              ))}
+                            </div>
+                          )}
+
+                          <div className="w-full pt-2 border-t border-[#9ec0f0] flex items-center justify-center">
+                            <span className="text-[11px] font-bold text-[#163d8a]">
+                              View Retained Players →
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {visibleRetentionTeams.length === 0 && (
+                      <div className="col-span-full py-12 text-center text-slate-500 text-sm">
+                        No teams available yet.
                       </div>
                     )}
                   </div>
@@ -720,10 +1399,10 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
               exit={{ opacity: 0, scale: 0.97, y: 10 }}
               transition={{ duration: 0.2 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-[96vw] max-w-[1680px] h-[92vh] bg-[#0c1e46] text-white border border-blue-400/35 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+              className="w-[96vw] max-w-[1680px] h-[92vh] bg-[#f4f7fc] text-[#0f2147] border border-slate-300 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
             >
               {/* Modal Header */}
-              <div className="px-6 py-4 border-b border-blue-400/20 flex items-center justify-between bg-[#102759] shrink-0">
+              <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-[#102759] text-white shrink-0">
                 <div className="flex items-center gap-3">
                   <div className="w-9 h-9 rounded-xl bg-blue-600/40 border border-amber-400/45 flex items-center justify-center">
                     <Users className="w-5 h-5 text-amber-300" />
@@ -732,7 +1411,7 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                     <h2 className="font-display text-lg sm:text-xl font-extrabold text-white">
                       Tournament Players Pool
                     </h2>
-                    <p className="text-xs text-blue-200/80">
+                    <p className="text-xs text-blue-200/85">
                       Filter by category or search players — live auction status updates automatically
                     </p>
                   </div>
@@ -770,58 +1449,58 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                 </div>
               </div>
 
-              {/* 4 Interactive Category Filter & Dynamic Summary Cards (Hidden if Player Category display is off) */}
-              <div className="px-6 pt-4 pb-3 border-b border-blue-400/20 bg-[#0e224e] space-y-3 shrink-0">
+              {/* 4 Interactive Category Filter & Dynamic Summary Cards (Light Theme) */}
+              <div className="px-6 pt-4 pb-3 border-b border-slate-200 bg-white space-y-3 shrink-0">
                 {displaySettings.show_category && (
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                     {categorySummaries.map((cat) => {
                       const isActive = categoryTab === cat.key;
                       const accentText =
                         cat.key === "STAR"
-                          ? "text-amber-300"
+                          ? "text-amber-700"
                           : cat.key === "GOLD"
-                          ? "text-yellow-300"
+                          ? "text-yellow-700"
                           : cat.key === "SILVER"
-                          ? "text-blue-200"
-                          : "text-white";
+                          ? "text-blue-700"
+                          : "text-[#0f2147]";
                       return (
                         <button
                           key={cat.key}
                           type="button"
                           onClick={() => setCategoryTab(cat.key)}
-                          className={`rounded-xl p-3.5 text-left border transition-all ${
+                          className={`rounded-xl p-3.5 text-left border-2 transition-all ${
                             isActive
-                              ? "bg-blue-700/75 border-amber-400 shadow-[0_0_20px_rgba(251,191,36,0.2)]"
-                              : "bg-[#132b60]/85 border-blue-400/25 hover:border-blue-300/50 hover:bg-[#173370]"
+                              ? "bg-[#bfdbfe] border-[#163d8a] ring-2 ring-blue-300/70 shadow-sm"
+                              : "bg-[#dbeafe] border-[#8ab4ec] hover:border-[#163d8a]"
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className={`font-display text-sm font-extrabold tracking-wider ${accentText}`}>
                               {cat.title}
                             </span>
-                            <span className="px-2 py-0.5 rounded-full bg-blue-950/80 border border-blue-400/30 text-xs font-bold text-white">
+                            <span className="px-2 py-0.5 rounded-full bg-white border border-slate-300 text-xs font-bold text-[#0f2147]">
                               {cat.total} Players
                             </span>
                           </div>
-                          <div className="mt-2.5 grid grid-cols-2 gap-2 pt-2 border-t border-blue-400/15 text-[11px]">
+                          <div className="mt-2.5 grid grid-cols-2 gap-2 pt-2 border-t border-slate-200 text-[11px]">
                             {displaySettings.show_base_price ? (
                               <div>
-                                <div className="text-blue-200/70">Avg Base</div>
-                                <div className="font-display font-bold text-white">
+                                <div className="text-slate-500">Avg Base</div>
+                                <div className="font-display font-bold text-[#0f2147]">
                                   {formatCurrency(cat.avgBase, sym)}
                                 </div>
                               </div>
                             ) : (
                               <div>
-                                <div className="text-blue-200/70">Total Pool</div>
-                                <div className="font-display font-bold text-white">
+                                <div className="text-slate-500">Total Pool</div>
+                                <div className="font-display font-bold text-[#0f2147]">
                                   {cat.total}
                                 </div>
                               </div>
                             )}
                             <div className="text-right">
-                              <div className="text-blue-200/70">Remaining</div>
-                              <div className="font-display font-bold text-amber-300">
+                              <div className="text-slate-500">Remaining</div>
+                              <div className="font-display font-bold text-blue-700">
                                 {cat.remaining} Left
                               </div>
                             </div>
@@ -835,13 +1514,13 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                 {/* Search & Status Filter Strip */}
                 <div className="flex flex-wrap items-center justify-between gap-2.5">
                   <div className="relative flex-1 min-w-[220px]">
-                    <Search className="w-4 h-4 text-blue-200/60 absolute left-3 top-2.5" />
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
                     <input
                       type="text"
                       value={playerSearch}
                       onChange={(e) => setPlayerSearch(e.target.value)}
                       placeholder="Search by Player Name, Player ID or Team Name"
-                      className="w-full pl-9 pr-3 py-2 rounded-lg bg-[#09183a] border border-blue-400/30 text-sm text-white placeholder:text-blue-200/50 focus:outline-none focus:border-amber-400"
+                      className="w-full pl-9 pr-3 py-2 rounded-lg bg-[#f8fafc] border border-slate-300 text-sm text-[#0f2147] placeholder:text-slate-400 focus:outline-none focus:border-blue-600"
                     />
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -859,8 +1538,8 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                         onClick={() => setStatusFilter(st.key)}
                         className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
                           statusFilter === st.key
-                            ? "bg-amber-400 text-slate-950 border-amber-300"
-                            : "bg-[#0a193a] text-blue-100 border-blue-400/25 hover:bg-blue-900/70"
+                            ? "bg-[#163d8a] text-white border-[#163d8a]"
+                            : "bg-white text-[#0f2147] border-slate-300 hover:bg-slate-100"
                         }`}
                       >
                         {st.label}
@@ -870,10 +1549,10 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                 </div>
               </div>
 
-              {/* Responsive Player Cards Grid with Large Prominent Player Photos */}
-              <div className="flex-1 overflow-y-auto ipl-scrollbar p-5">
+              {/* Responsive Player Cards Grid with Distinct Light-Blue Filled Cards */}
+              <div className="flex-1 overflow-y-auto p-5 bg-[#f8fafc]">
                 {filteredPlayers.length === 0 ? (
-                  <div className="py-16 text-center text-blue-200/75 text-sm">
+                  <div className="py-16 text-center text-slate-500 text-sm">
                     No players found matching your current filter.
                   </div>
                 ) : (
@@ -894,7 +1573,7 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                               );
                               if (!currentPlayer) onClose();
                             }}
-                            className="w-full px-2.5 py-1.5 rounded-lg bg-amber-400/20 border border-amber-400/50 hover:bg-amber-400/30 text-amber-200 text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-amber-100 border border-amber-300 hover:bg-amber-200 text-amber-900 text-xs font-bold inline-flex items-center justify-center gap-1.5"
                           >
                             <RotateCcw className="w-3.5 h-3.5" /> Re-Auction
                           </button>
@@ -910,7 +1589,7 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                               );
                               onClose();
                             }}
-                            className="w-full px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-[#163d8a] hover:bg-[#102e6b] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5"
                           >
                             <Play className="w-3.5 h-3.5" /> Present on Block
                           </button>
@@ -922,7 +1601,7 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                           key={p.id}
                           player={p}
                           currencySymbol={sym}
-                          theme="dark"
+                          theme="light"
                           highlighted={isCurrent}
                           showSerial={displaySettings.show_serial_number}
                           showCategory={displaySettings.show_category}
@@ -1013,6 +1692,16 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                       <Power className="w-4 h-4" /> End Auction
                     </button>
                   </div>
+                  {state.tournament.is_demo && onRequestConfirmResetDemo && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={onRequestConfirmResetDemo}
+                      className="w-full px-3 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition disabled:opacity-40"
+                    >
+                      <RotateCcw className="w-4 h-4" /> Reset Demo to Fresh Start
+                    </button>
+                  )}
                 </div>
 
                 {/* Group 2: Player Presentation */}

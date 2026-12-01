@@ -358,6 +358,73 @@ class PlayerViewSet(viewsets.ModelViewSet):
         )
 
 
+def _build_player_registration_status_payload(player: Player, request) -> dict:
+    """Builds a consistent status payload for a single player's registration in a tournament."""
+    latest_payment = player.payments.order_by("-created_at").first()
+    photo_url = None
+    if player.photo:
+        try:
+            photo_url = request.build_absolute_uri(player.photo.url)
+        except Exception:
+            photo_url = None
+    return {
+        "id": player.id,
+        "registration_code": player.registration_code,
+        "player_code": normalize_player_serial(player.player_code) or f"{player.id:03d}",
+        "full_name": player.full_name,
+        "email": player.email,
+        "phone": player.phone,
+        "photo": photo_url,
+        "city": player.city,
+        "age": player.age,
+        "tournament_id": player.tournament_id,
+        "tournament_name": player.tournament.name,
+        "tournament_season": player.tournament.season,
+        "currency_symbol": player.tournament.currency_symbol,
+        "role": player.get_role_display(),
+        "batting_style": player.get_batting_style_display(),
+        "category_tier": player.category_tier,
+        "base_price": float(player.base_price or 0),
+        "registration_status": player.registration_status,
+        "auction_status": player.auction_status,
+        "sold_to_team": player.sold_to_team.name if player.sold_to_team else None,
+        "sold_price": float(player.sold_price) if player.sold_price else None,
+        "payment_registration_id": latest_payment.registration_id if latest_payment else None,
+        "transaction_id": latest_payment.transaction_id if latest_payment else "",
+        "payment_status": latest_payment.status if latest_payment else "NONE",
+        "created_at": player.created_at.isoformat() if player.created_at else None,
+    }
+
+
+class PublicPlayerEmailCheckView(APIView):
+    """Checks whether an email address is already registered for a specific tournament."""
+
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request, token):
+        tournament = get_object_or_404(Tournament, player_registration_token=token)
+        email = (request.query_params.get("email") or "").strip().lower()
+        if not email:
+            return Response({"registered": False})
+
+        existing = (
+            Player.objects.filter(tournament=tournament, email__iexact=email)
+            .select_related("tournament", "category", "sold_to_team")
+            .prefetch_related("payments")
+            .first()
+        )
+        if not existing:
+            return Response({"registered": False})
+
+        return Response(
+            {
+                "registered": True,
+                "message": "You have already registered for this tournament.",
+                "player": _build_player_registration_status_payload(existing, request),
+            }
+        )
+
+
 class PublicPlayerRegistrationView(APIView):
     permission_classes = [permissions.AllowAny]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
@@ -393,12 +460,28 @@ class PublicPlayerRegistrationView(APIView):
         # Strict 10-digit numeric phone validation
         if not phone or not phone.isdigit() or len(phone) != 10:
             errors["phone"] = ["Phone number must be exactly 10 digits (numbers only)."]
-        # Email is OPTIONAL; validate format only when provided
+        # Email validation & strict per-tournament duplicate registration check
         if email:
             try:
                 validate_email(email)
             except DjangoValidationError:
-                errors["email"] = ["Please enter a valid email address or leave it blank."]
+                errors["email"] = ["Please enter a valid email address."]
+            else:
+                existing_player = (
+                    Player.objects.filter(tournament=tournament, email__iexact=email)
+                    .select_related("tournament", "category", "sold_to_team")
+                    .prefetch_related("payments")
+                    .first()
+                )
+                if existing_player:
+                    return Response(
+                        {
+                            "detail": "You have already registered for this tournament.",
+                            "already_registered": True,
+                            "player": _build_player_registration_status_payload(existing_player, request),
+                        },
+                        status=status.HTTP_409_CONFLICT,
+                    )
         if not city:
             errors["city"] = ["City is required."]
         if role not in dict(Player.Role.choices):

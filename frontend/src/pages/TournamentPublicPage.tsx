@@ -1,7 +1,26 @@
 import React, { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Gavel, Trophy, Users, UserPlus, Shield, Award, ExternalLink, Download, FileText } from "lucide-react";
-import { api, downloadApiFile, extractErrorMessage, formatCurrency, resolveMediaUrl } from "../services/api";
+import {
+  Gavel,
+  Trophy,
+  Users,
+  UserPlus,
+  Shield,
+  Award,
+  ExternalLink,
+  Download,
+  FileText,
+  User as UserIcon,
+  Phone,
+} from "lucide-react";
+import {
+  api,
+  CRICKET_TEAM_FALLBACK,
+  downloadApiFile,
+  extractErrorMessage,
+  formatCurrency,
+  resolveMediaUrl,
+} from "../services/api";
 import { Player, Team, Tournament } from "../types";
 import { MainLayout } from "../layouts/MainLayout";
 import { PLAYER_GRID_CLASS, PlayerCard } from "../components/shared/PlayerCard";
@@ -59,22 +78,42 @@ export const TournamentPublicPage: React.FC = () => {
       <div className="w-full max-w-[1800px] mx-auto px-3 sm:px-5 lg:px-6 py-6 space-y-6">
         <div className="surface-card rounded-2xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="flex items-center gap-4">
-            <div className="w-16 h-16 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
+            <div className="w-20 h-20 rounded-2xl bg-white border-2 border-amber-400 p-1.5 flex items-center justify-center overflow-hidden shrink-0 shadow-sm">
               {logo ? (
-                <img src={logo} alt={tournament.name} className="w-full h-full object-cover" />
+                <img src={logo} alt={tournament.name} className="w-full h-full object-contain" />
               ) : (
-                <Trophy className="w-8 h-8 text-blue-700" />
+                <Trophy className="w-9 h-9 text-blue-700" />
               )}
             </div>
             <div>
               <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200 text-xs font-semibold">
                 {tournament.season}
               </span>
-              <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">
+              <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0f2147] mt-1">
                 {tournament.name}
               </h1>
               {tournament.description && (
                 <p className="text-sm text-slate-600 mt-1 max-w-2xl">{tournament.description}</p>
+              )}
+              {(tournament.creator_name || tournament.organizer_name || tournament.creator_phone || tournament.organizer_phone) && (
+                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold text-[#1e3a6e]">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#eaf2fd] border border-[#b6cae8]">
+                    <UserIcon className="w-3.5 h-3.5 text-[#163d8a]" />
+                    Organizer / Creator:{" "}
+                    <strong className="text-[#0f2147]">
+                      {tournament.creator_name || tournament.organizer_name || "—"}
+                    </strong>
+                  </span>
+                  {(tournament.creator_phone || tournament.organizer_phone) && (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#fdf5df] border border-[#dfc179] text-[#5c430c]">
+                      <Phone className="w-3.5 h-3.5 text-amber-700" />
+                      Phone:{" "}
+                      <strong className="font-mono text-[#0f2147]">
+                        {tournament.creator_phone || tournament.organizer_phone}
+                      </strong>
+                    </span>
+                  )}
+                </div>
               )}
             </div>
           </div>
@@ -186,50 +225,54 @@ export const TournamentPublicPage: React.FC = () => {
                   <Link
                     key={t.id}
                     to={`/teams/${t.id}`}
-                    className="surface-card rounded-2xl p-5 hover:border-blue-300 transition group"
+                    className="rounded-2xl p-5 bg-[#dbeafe] border-2 border-[#7aa7e8] hover:border-[#163d8a] shadow-md shadow-[#0f2147]/10 hover:shadow-lg transition group"
                   >
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-3">
-                        <div className="w-12 h-12 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
-                          {tLogo ? (
-                            <img src={tLogo} alt={t.short_name} className="w-full h-full object-cover" />
-                          ) : (
-                            <span className="font-display font-bold text-blue-800">
-                              {t.short_name}
-                            </span>
-                          )}
+                        <div className="w-14 h-14 rounded-full bg-white border-2 border-amber-400/90 p-1 flex items-center justify-center overflow-hidden shrink-0 shadow-xs">
+                          <img
+                            src={tLogo || CRICKET_TEAM_FALLBACK}
+                            alt={t.short_name}
+                            onError={(e) => {
+                              const img = e.currentTarget;
+                              if (img.src !== CRICKET_TEAM_FALLBACK) {
+                                img.src = CRICKET_TEAM_FALLBACK;
+                              }
+                            }}
+                            className="w-full h-full object-contain rounded-full"
+                          />
                         </div>
                         <div>
-                          <h3 className="font-display text-lg font-bold text-slate-900 group-hover:text-blue-700 transition">
+                          <h3 className="font-display text-lg font-extrabold text-[#0f2147] group-hover:text-blue-800 transition">
                             {t.name}{" "}
-                            <span className="text-xs font-semibold text-blue-700">
+                            <span className="text-xs font-extrabold text-[#163d8a]">
                               ({t.short_name})
                             </span>
                           </h3>
-                          <p className="text-xs text-slate-500">
+                          <p className="text-xs font-medium text-[#354c73]">
                             {t.city || "Team"} • Owner: {t.owner_name || "—"}
                           </p>
                         </div>
                       </div>
-                      <ExternalLink className="w-4 h-4 text-slate-400 group-hover:text-blue-700" />
+                      <ExternalLink className="w-4 h-4 text-[#163d8a]/70 group-hover:text-[#163d8a]" />
                     </div>
 
-                    <div className="mt-4 grid grid-cols-3 gap-2 text-center bg-slate-50 border border-slate-200/80 rounded-xl p-2.5 text-xs">
+                    <div className="mt-4 grid grid-cols-3 gap-2 text-center bg-white border border-[#9ec0f0] rounded-xl p-2.5 text-xs">
                       <div>
-                        <div className="text-[11px] text-slate-500">Remaining</div>
+                        <div className="text-[11px] font-semibold text-slate-500">Remaining</div>
                         <div className="font-bold text-emerald-700">
                           {formatCurrency(t.remaining_purse, sym)}
                         </div>
                       </div>
                       <div>
-                        <div className="text-[11px] text-slate-500">Spent</div>
-                        <div className="font-bold text-slate-800">
+                        <div className="text-[11px] font-semibold text-slate-500">Spent</div>
+                        <div className="font-bold text-[#0f2147]">
                           {formatCurrency(t.amount_spent, sym)}
                         </div>
                       </div>
                       <div>
-                        <div className="text-[11px] text-slate-500">Squad</div>
-                        <div className="font-bold text-slate-900">
+                        <div className="text-[11px] font-semibold text-slate-500">Squad</div>
+                        <div className="font-bold text-[#163d8a]">
                           {t.players_purchased} / {t.squad_size_target}
                         </div>
                       </div>

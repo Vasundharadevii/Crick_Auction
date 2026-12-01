@@ -47,12 +47,33 @@ export function resolveWsUrl(tournamentId: string | number): string {
   return `${protocol}//${window.location.host}/ws/auction/${tournamentId}/`;
 }
 
+export const CRICKET_PLAYER_FALLBACK =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 280"><defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#e2ecfb"/><stop offset="100%" stop-color="#cbdcf7"/></linearGradient></defs><rect width="240" height="280" fill="url(#bg)"/><circle cx="120" cy="96" r="44" fill="#163d8a" opacity="0.88"/><path d="M46 258c8-56 44-86 74-86s66 30 74 86z" fill="#163d8a" opacity="0.88"/><circle cx="176" cy="186" r="18" fill="#d97706" stroke="#fff" stroke-width="3"/><path d="M166 176c6 8 14 14 20 20" stroke="#fff" stroke-width="2" fill="none"/></svg>`
+  );
+
+export const CRICKET_TEAM_FALLBACK =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#163d8a"/><stop offset="100%" stop-color="#0f2147"/></linearGradient></defs><circle cx="80" cy="80" r="76" fill="url(#g)" stroke="#e5b732" stroke-width="6"/><path d="M80 34l38 14v32c0 24-16 42-38 50-22-8-38-26-38-50V48z" fill="#1e40af" stroke="#facc15" stroke-width="4"/><circle cx="80" cy="78" r="14" fill="#facc15"/></svg>`
+  );
+
 export function resolveMediaUrl(path?: string | null): string | null {
   if (!path) return null;
-  if (path.startsWith("http://") || path.startsWith("https://") || path.startsWith("data:")) {
-    return path;
+  const trimmed = path.trim();
+  if (!trimmed) return null;
+
+  // Always serve bundled demo logos & player portraits from /demo-assets/ (works on Local, Vercel & Render with zero 404s)
+  const demoMatch = trimmed.match(/(?:^|\/)demo\/(logos|players)\/([^/?#]+)/i);
+  if (demoMatch) {
+    return `/demo-assets/${demoMatch[1].toLowerCase()}/${demoMatch[2]}`;
   }
-  const normalized = path.startsWith("/") ? path : `/${path}`;
+
+  if (trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("data:")) {
+    return trimmed;
+  }
+  const normalized = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
   return `${MEDIA_BASE}${normalized}`;
 }
 

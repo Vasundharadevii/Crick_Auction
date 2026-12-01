@@ -8,7 +8,6 @@ import {
   Upload,
   FileSpreadsheet,
   FileText,
-  Download,
   Pencil,
   Crop,
   Image as ImageIcon,
@@ -19,7 +18,6 @@ import {
   extractErrorMessage,
   formatCurrency,
   formatPlayerSerial,
-  resolveApiUrl,
   resolveMediaUrl,
 } from "../../services/api";
 import { Player, Tournament } from "../../types";
@@ -326,14 +324,6 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
           >
             <FileText className="w-3.5 h-3.5" /> Download Players PDF
           </button>
-          <a
-            href={resolveApiUrl("/players/csv-template/")}
-            target="_blank"
-            rel="noreferrer"
-            className="px-3 py-2 rounded-lg btn-secondary text-xs inline-flex items-center gap-1.5"
-          >
-            <Download className="w-3.5 h-3.5" /> CSV Template
-          </a>
           <label className="px-3 py-2 rounded-lg surface-blue hover:bg-blue-100 text-xs font-semibold text-blue-800 inline-flex items-center gap-1.5 cursor-pointer">
             <FileSpreadsheet className="w-3.5 h-3.5" /> Bulk Import
             <input

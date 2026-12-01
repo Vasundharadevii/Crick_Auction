@@ -19,10 +19,14 @@ from .views import (
     ClearOverlayView,
     UpdateDisplaySettingsView,
     UpdateBidIncrementView,
+    MyDemoTournamentView,
+    ResetDemoAuctionView,
+    UpdateTeamPurseView,
     AuctionEventsView,
 )
 
 urlpatterns = [
+    path("auction/my-demo/", MyDemoTournamentView.as_view(), name="auction-my-demo"),
     path("auction/<int:tournament_id>/state/", AuctionStateView.as_view(), name="auction-state"),
     path("auction/<int:tournament_id>/start/", StartAuctionView.as_view(), name="auction-start"),
     path("auction/<int:tournament_id>/pause/", PauseAuctionView.as_view(), name="auction-pause"),
@@ -42,5 +46,7 @@ urlpatterns = [
     path("auction/<int:tournament_id>/clear-overlay/", ClearOverlayView.as_view(), name="auction-clear-overlay"),
     path("auction/<int:tournament_id>/display-settings/", UpdateDisplaySettingsView.as_view(), name="auction-display-settings"),
     path("auction/<int:tournament_id>/bid-increment/", UpdateBidIncrementView.as_view(), name="auction-bid-increment"),
+    path("auction/<int:tournament_id>/reset-demo/", ResetDemoAuctionView.as_view(), name="auction-reset-demo"),
+    path("auction/<int:tournament_id>/team-purse/", UpdateTeamPurseView.as_view(), name="auction-team-purse"),
     path("auction/<int:tournament_id>/events/", AuctionEventsView.as_view(), name="auction-events"),
 ]

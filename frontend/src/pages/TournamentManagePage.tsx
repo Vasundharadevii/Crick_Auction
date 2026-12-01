@@ -20,6 +20,8 @@ import {
   Eye,
   Coins,
   Pencil,
+  RotateCcw,
+  Trophy,
 } from "lucide-react";
 import { api, extractErrorMessage, formatCurrency, resolveMediaUrl } from "../services/api";
 import { useAuth } from "../hooks/useAuth";
@@ -65,6 +67,15 @@ export const TournamentManagePage: React.FC = () => {
   const [qrFile, setQrFile] = useState<File | null>(null);
   const [paySavedMsg, setPaySavedMsg] = useState("");
 
+  // Tournament Logo upload, Creator details & Demo reset
+  const [logoUploading, setLogoUploading] = useState(false);
+  const [logoSavedMsg, setLogoSavedMsg] = useState("");
+  const [creatorNameInput, setCreatorNameInput] = useState("");
+  const [creatorPhoneInput, setCreatorPhoneInput] = useState("");
+  const [creatorSaving, setCreatorSaving] = useState(false);
+  const [creatorSavedMsg, setCreatorSavedMsg] = useState("");
+  const [resettingDemo, setResettingDemo] = useState(false);
+
   const loadAll = useCallback(async () => {
     if (!tournamentId) return;
     try {
@@ -76,6 +87,17 @@ export const TournamentManagePage: React.FC = () => {
           .get<PaymentRecord[]>(`/payments/?tournament=${tournamentId}`)
           .catch(() => ({ data: [] })),
       ]);
+      if (tRes.data.is_demo && tRes.data.slug === "cricbid-premier-league-2026-demo" && user) {
+        try {
+          const myDemo = await api.get<{ id: number }>("/auction/my-demo/");
+          if (myDemo.data?.id && String(myDemo.data.id) !== String(tournamentId)) {
+            navigate(`/dashboard/tournaments/${myDemo.data.id}`, { replace: true });
+            return;
+          }
+        } catch {
+          // fallback to current demo
+        }
+      }
       setTournament(tRes.data);
       setStarPriceInput(String(Math.round(tRes.data.settings?.star_base_price ?? 50000)));
       setGoldPriceInput(String(Math.round(tRes.data.settings?.gold_base_price ?? 25000)));
@@ -90,6 +112,8 @@ export const TournamentManagePage: React.FC = () => {
       setPayPhone(tRes.data.payment_phone || "8919910279");
       setPayUpi(tRes.data.payment_upi_id || "");
       setPayNote(tRes.data.payment_instructions || "");
+      setCreatorNameInput(tRes.data.creator_name || tRes.data.organizer_name || "");
+      setCreatorPhoneInput(tRes.data.creator_phone || tRes.data.organizer_phone || "");
       setTeams(tmRes.data);
       setPlayers(pRes.data);
       setPayments(payRes.data);
@@ -205,6 +229,67 @@ export const TournamentManagePage: React.FC = () => {
     loadAll();
   };
 
+  const handleUploadTournamentLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !tournament) return;
+    setLogoUploading(true);
+    setLogoSavedMsg("");
+    try {
+      const fd = new FormData();
+      fd.append("logo", file);
+      await api.patch(`/tournaments/${tournament.id}/`, fd);
+      setLogoSavedMsg("Tournament logo updated!");
+      window.setTimeout(() => setLogoSavedMsg(""), 3000);
+      await loadAll();
+    } catch (err: any) {
+      alert(extractErrorMessage(err, "Could not upload tournament logo."));
+    } finally {
+      setLogoUploading(false);
+    }
+  };
+
+  const handleSaveCreatorDetails = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!tournament) return;
+    setCreatorSaving(true);
+    setCreatorSavedMsg("");
+    try {
+      await api.patch(`/tournaments/${tournament.id}/`, {
+        organizer_name: creatorNameInput.trim(),
+        organizer_phone: creatorPhoneInput.trim(),
+      });
+      setCreatorSavedMsg("Creator details saved!");
+      window.setTimeout(() => setCreatorSavedMsg(""), 3000);
+      await loadAll();
+    } catch (err: any) {
+      alert(extractErrorMessage(err, "Could not save creator details."));
+    } finally {
+      setCreatorSaving(false);
+    }
+  };
+
+  const handleResetDemo = async () => {
+    if (!tournament || !tournament.is_demo || resettingDemo) return;
+    if (
+      !window.confirm(
+        "Reset your Demo Tournament back to its fresh starting state? All demo sales, purse edits, and squads will be restored to the original starting setup."
+      )
+    ) {
+      return;
+    }
+    setResettingDemo(true);
+    try {
+      await api.post(`/auction/${tournament.id}/reset-demo/`);
+      await loadAll();
+      alert("Demo tournament reset to fresh starting state!");
+    } catch (err: any) {
+      alert(extractErrorMessage(err, "Could not reset demo tournament."));
+    } finally {
+      setResettingDemo(false);
+    }
+  };
+
   if (loading) {
     return (
       <MainLayout>
@@ -278,25 +363,89 @@ export const TournamentManagePage: React.FC = () => {
       <div className="w-full max-w-[1800px] mx-auto px-3 sm:px-5 lg:px-6 py-6 space-y-6">
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <Link
-              to="/dashboard"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:text-blue-800 mb-1"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" /> Back to Dashboard
-            </Link>
-            <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900">
-              {tournament.name}
-            </h1>
-            <p className="text-sm text-slate-500">
-              {tournament.season}
-              {tournament.venue || tournament.location
-                ? ` • ${tournament.venue || tournament.location}`
-                : ""}
-            </p>
+          <div className="flex items-center gap-4 min-w-0">
+            <div className="relative group shrink-0 flex flex-col items-center">
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-white border-2 border-amber-400 p-1.5 flex items-center justify-center overflow-hidden shadow-sm">
+                {resolveMediaUrl(tournament.logo) ? (
+                  <img
+                    src={resolveMediaUrl(tournament.logo) || ""}
+                    alt={tournament.name}
+                    className="w-full h-full object-contain"
+                  />
+                ) : (
+                  <Trophy className="w-8 h-8 text-[#163d8a]" />
+                )}
+              </div>
+              <label
+                title="Upload or edit tournament logo"
+                className="mt-1.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[11px] font-bold text-blue-800 cursor-pointer transition"
+              >
+                <Pencil className="w-3 h-3" />
+                {logoUploading ? "Saving..." : "Edit Logo"}
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleUploadTournamentLogo}
+                  className="hidden"
+                />
+              </label>
+            </div>
+            <div className="min-w-0">
+              <Link
+                to="/dashboard"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:text-blue-800 mb-1"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" /> Back to Dashboard
+              </Link>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 truncate">
+                  {tournament.name}
+                </h1>
+                {tournament.is_demo && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-[11px] font-extrabold uppercase tracking-wider text-amber-900">
+                    Your Personal Demo
+                  </span>
+                )}
+              </div>
+              <p className="text-sm text-slate-500">
+                {tournament.season}
+                {tournament.venue || tournament.location
+                  ? ` • ${tournament.venue || tournament.location}`
+                  : ""}
+                {(tournament.creator_name || tournament.organizer_name) && (
+                  <>
+                    {" • Creator: "}
+                    <strong className="text-[#0f2147]">
+                      {tournament.creator_name || tournament.organizer_name}
+                    </strong>
+                    {(tournament.creator_phone || tournament.organizer_phone) && (
+                      <span className="font-mono text-blue-800">
+                        {" "}
+                        ({tournament.creator_phone || tournament.organizer_phone})
+                      </span>
+                    )}
+                  </>
+                )}
+              </p>
+              {logoSavedMsg && (
+                <p className="text-xs font-bold text-emerald-700 mt-0.5">{logoSavedMsg}</p>
+              )}
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {tournament.is_demo && (
+              <button
+                type="button"
+                disabled={resettingDemo}
+                onClick={handleResetDemo}
+                className="px-3.5 py-2 rounded-lg btn-gold text-sm inline-flex items-center gap-1.5 disabled:opacity-50"
+                title="Reset your personal Demo Tournament back to its original fresh starting state"
+              >
+                <RotateCcw className={`w-4 h-4 ${resettingDemo ? "animate-spin" : ""}`} />
+                {resettingDemo ? "Resetting..." : "Reset Demo"}
+              </button>
+            )}
             {tournament.approval_status === "APPROVED" && (
               <>
                 <select
@@ -624,6 +773,88 @@ export const TournamentManagePage: React.FC = () => {
                 </div>
               </div>
             </div>
+
+            {/* Tournament Logo & Auction Creator Details (Editable) */}
+            <form
+              onSubmit={handleSaveCreatorDetails}
+              className="surface-card rounded-2xl p-6 space-y-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Trophy className="w-5 h-5 text-blue-700" />
+                  <h2 className="font-display text-lg font-bold text-slate-900">
+                    Tournament Logo &amp; Auction Creator Details
+                  </h2>
+                </div>
+                {(creatorSavedMsg || logoSavedMsg) && (
+                  <span className="text-sm font-semibold text-emerald-700">
+                    {creatorSavedMsg || logoSavedMsg}
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-5 items-center">
+                <div className="flex flex-col items-center gap-2">
+                  <div className="w-28 h-28 rounded-2xl bg-white p-2 flex items-center justify-center overflow-hidden border-2 border-amber-400 shadow-xs">
+                    {resolveMediaUrl(tournament.logo) ? (
+                      <img
+                        src={resolveMediaUrl(tournament.logo) || ""}
+                        alt={tournament.name}
+                        className="w-full h-full object-contain"
+                      />
+                    ) : (
+                      <Trophy className="w-10 h-10 text-[#163d8a]" />
+                    )}
+                  </div>
+                  <label className="px-3 py-1.5 rounded-lg surface-blue hover:bg-blue-100 text-xs font-bold text-blue-900 cursor-pointer inline-flex items-center gap-1.5">
+                    <Upload className="w-3.5 h-3.5" />
+                    {logoUploading ? "Uploading..." : "Edit Tournament Logo"}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleUploadTournamentLogo}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+
+                <div className="md:col-span-3 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="field-label">Auction Tournament Creator Name</label>
+                    <input
+                      type="text"
+                      value={creatorNameInput}
+                      onChange={(e) => setCreatorNameInput(e.target.value)}
+                      placeholder="Organizer / Creator full name"
+                      className="field-input"
+                    />
+                  </div>
+                  <div>
+                    <label className="field-label">Creator Phone Number</label>
+                    <input
+                      type="tel"
+                      inputMode="numeric"
+                      value={creatorPhoneInput}
+                      onChange={(e) =>
+                        setCreatorPhoneInput(e.target.value.replace(/[^\d+ -]/g, ""))
+                      }
+                      placeholder="10-digit phone number"
+                      className="field-input"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <button
+                      type="submit"
+                      disabled={creatorSaving}
+                      className="px-5 py-2.5 rounded-lg btn-primary text-sm inline-flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      <Save className="w-4 h-4" />
+                      {creatorSaving ? "Saving..." : "Save Creator Details"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </form>
 
             {/* Direct Payment Number & QR Code Card */}
             <form

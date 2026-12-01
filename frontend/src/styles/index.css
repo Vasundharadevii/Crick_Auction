@@ -332,9 +332,40 @@
   @media (prefers-reduced-motion: reduce) {
     .ipl-gold-rect-frame,
     .ipl-gold-rect-frame::before,
-    .ipl-gold-rect-glint::after {
+    .ipl-gold-rect-glint::after,
+    .arena-marquee-track {
       animation: none;
     }
+  }
+
+  /* Seamless Infinite Horizontal Broadcast Marquee (Top Logos + Bottom Sold Ticker) */
+  @keyframes arenaMarqueeLeft {
+    0% {
+      transform: translate3d(0, 0, 0);
+    }
+    100% {
+      transform: translate3d(-50%, 0, 0);
+    }
+  }
+
+  .arena-marquee-viewport {
+    position: relative;
+    overflow: hidden;
+    width: 100%;
+    mask-image: linear-gradient(90deg, transparent 0%, #000 3%, #000 97%, transparent 100%);
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 3%, #000 97%, transparent 100%);
+  }
+
+  .arena-marquee-track {
+    display: flex;
+    align-items: center;
+    width: max-content;
+    will-change: transform;
+    animation: arenaMarqueeLeft var(--marquee-duration, 28s) linear infinite;
+  }
+
+  .arena-marquee-track:hover {
+    animation-play-state: paused;
   }
 
   /* Single Unified Championship Footer Command Bar */

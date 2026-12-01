@@ -1,5 +1,10 @@
 import React, { useEffect, useState } from "react";
-import { formatCurrency, formatPlayerSerial, resolveMediaUrl } from "../../services/api";
+import {
+  CRICKET_PLAYER_FALLBACK,
+  formatCurrency,
+  formatPlayerSerial,
+  resolveMediaUrl,
+} from "../../services/api";
 
 export const PLAYER_GRID_CLASS = "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4";
 
@@ -45,14 +50,19 @@ const SafeCardImage: React.FC<{
   src: string | null;
   alt: string;
   className?: string;
-  fallback: React.ReactNode;
-}> = ({ src, alt, className, fallback }) => {
+}> = ({ src, alt, className }) => {
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     setFailed(false);
   }, [src]);
-  if (!src || failed) return <>{fallback}</>;
-  return <img src={src} alt={alt} className={className} onError={() => setFailed(true)} />;
+  return (
+    <img
+      src={!src || failed ? CRICKET_PLAYER_FALLBACK : src}
+      alt={alt}
+      className={className}
+      onError={() => setFailed(true)}
+    />
+  );
 };
 
 const TIER_STYLES_DARK: Record<string, { short: string; cls: string }> = {
@@ -126,12 +136,12 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
       ? "bg-blue-800/75 border-amber-400 shadow-[0_0_20px_rgba(251,191,36,0.22)] text-white"
       : "bg-[#12295c]/95 border-blue-400/25 hover:border-blue-300/55 text-white"
     : highlighted
-    ? "bg-white border-amber-400 ring-1 ring-amber-300/60 shadow-sm text-slate-900"
-    : "surface-card hover:border-blue-300 text-slate-900";
+    ? "bg-[#cfe2fe] border-2 border-amber-500 ring-2 ring-amber-400/60 shadow-md text-[#0f2147]"
+    : "bg-[#dbeafe] border-2 border-[#7aa7e8] hover:border-[#163d8a] shadow-md shadow-[#0f2147]/10 hover:shadow-lg text-[#0f2147]";
 
   const photoBg = isDark
     ? "bg-[#081533] border-b border-blue-400/25"
-    : "bg-slate-100 border-b border-slate-200";
+    : "bg-white border-b-2 border-[#9ec0f0]";
 
   const serialCls = isDark
     ? "bg-[#061331]/90 border-amber-400/55 text-amber-200"
@@ -155,15 +165,6 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
             src={photoUrl}
             alt={player.full_name}
             className="w-full h-full object-contain transition-transform duration-200 group-hover:scale-[1.02]"
-            fallback={
-              <div
-                className={`w-full h-full flex items-center justify-center font-display text-4xl font-extrabold ${
-                  isDark ? "text-blue-200/70" : "text-blue-800/70"
-                }`}
-              >
-                {(player.full_name || "?")[0]}
-              </div>
-            }
           />
 
           {(showSerial || showCategory) && (
@@ -233,7 +234,9 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
       {/* Consistent Status & Actions Footer */}
       <div
         className={`px-3.5 py-2.5 border-t space-y-2 ${
-          isDark ? "border-blue-400/20 bg-[#0d1f48]/75" : "border-slate-200 bg-slate-50/80"
+          isDark
+            ? "border-blue-400/20 bg-[#0d1f48]/75"
+            : "border-[#8ab4ec] bg-[#c5dcfb]"
         }`}
       >
         <div className="flex items-center justify-between gap-2">

@@ -19,11 +19,20 @@ export const CreateTournamentPage: React.FC = () => {
     if (!authLoading && user?.role === "ADMIN") {
       navigate("/admin-portal", { replace: true });
     }
+    if (user) {
+      setForm((prev) => ({
+        ...prev,
+        organizer_name: prev.organizer_name || user.full_name || user.username || "",
+        organizer_phone: prev.organizer_phone || user.phone || "",
+      }));
+    }
   }, [authLoading, user, navigate]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [logoPreview, setLogoPreview] = useState<string | null>(null);
   const [qrFile, setQrFile] = useState<File | null>(null);
+  const [qrPreview, setQrPreview] = useState<string | null>(null);
 
   const [form, setForm] = useState({
     name: "",
@@ -32,6 +41,8 @@ export const CreateTournamentPage: React.FC = () => {
     venue: "",
     location: "",
     auction_date: "",
+    organizer_name: "",
+    organizer_phone: "",
     currency: "INR",
     currency_symbol: "₹",
     registration_fee: "500",
@@ -165,11 +176,41 @@ export const CreateTournamentPage: React.FC = () => {
                   className="field-input"
                 />
               </div>
+              <div className="sm:col-span-2">
+                <label className="field-label">Auction Tournament Creator / Organizer Name</label>
+                <input
+                  value={form.organizer_name}
+                  onChange={(e) => setForm({ ...form, organizer_name: e.target.value })}
+                  placeholder="Creator or organizer full name"
+                  className="field-input"
+                />
+              </div>
+              <div>
+                <label className="field-label">Creator Phone Number</label>
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  value={form.organizer_phone}
+                  onChange={(e) =>
+                    setForm({ ...form, organizer_phone: e.target.value.replace(/[^\d+ -]/g, "") })
+                  }
+                  placeholder="10-digit phone number"
+                  className="field-input"
+                />
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <label className="flex items-center gap-3 p-4 rounded-xl surface-blue border-dashed cursor-pointer hover:border-blue-600 transition">
-                <Upload className="w-5 h-5 text-blue-700 shrink-0" />
+                {logoPreview ? (
+                  <img
+                    src={logoPreview}
+                    alt="Tournament logo preview"
+                    className="w-14 h-14 rounded-xl object-contain bg-white p-1 border border-blue-200 shrink-0"
+                  />
+                ) : (
+                  <Upload className="w-5 h-5 text-blue-700 shrink-0" />
+                )}
                 <div className="text-sm min-w-0">
                   <div className="font-semibold text-slate-900">Tournament Logo</div>
                   <div className="text-xs text-slate-600 truncate">
@@ -179,13 +220,31 @@ export const CreateTournamentPage: React.FC = () => {
                 <input
                   type="file"
                   accept="image/*"
-                  onChange={(e) => setLogoFile(e.target.files?.[0] || null)}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] || null;
+                    setLogoFile(f);
+                    if (f) {
+                      const r = new FileReader();
+                      r.onload = () => setLogoPreview(String(r.result || ""));
+                      r.readAsDataURL(f);
+                    } else {
+                      setLogoPreview(null);
+                    }
+                  }}
                   className="hidden"
                 />
               </label>
 
               <label className="flex items-center gap-3 p-4 rounded-xl surface-gold border-dashed cursor-pointer hover:border-amber-500 transition">
-                <Upload className="w-5 h-5 text-amber-700 shrink-0" />
+                {qrPreview ? (
+                  <img
+                    src={qrPreview}
+                    alt="Payment QR preview"
+                    className="w-14 h-14 rounded-xl object-contain bg-white p-1 border border-amber-300 shrink-0"
+                  />
+                ) : (
+                  <Upload className="w-5 h-5 text-amber-700 shrink-0" />
+                )}
                 <div className="text-sm min-w-0">
                   <div className="font-semibold text-slate-900">Payment QR Code</div>
                   <div className="text-xs text-amber-800 truncate">
@@ -195,7 +254,17 @@ export const CreateTournamentPage: React.FC = () => {
                 <input
                   type="file"
                   accept="image/*"
-                  onChange={(e) => setQrFile(e.target.files?.[0] || null)}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] || null;
+                    setQrFile(f);
+                    if (f) {
+                      const r = new FileReader();
+                      r.onload = () => setQrPreview(String(r.result || ""));
+                      r.readAsDataURL(f);
+                    } else {
+                      setQrPreview(null);
+                    }
+                  }}
                   className="hidden"
                 />
               </label>

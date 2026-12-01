@@ -34,10 +34,20 @@ def _format_serial(code, fallback_id=1) -> str:
 
 
 def _load_image_bytes(image_field):
-    """Loads raw image bytes safely from local disk, Django storage, or remote Cloudinary/HTTP URL."""
+    """Loads raw image bytes safely from bundled demo_assets, local disk, Django storage, or remote Cloudinary/HTTP URL."""
     if not image_field:
         return None
     raw_bytes = None
+    try:
+        field_name = str(getattr(image_field, "name", "") or "").replace("\\", "/").lstrip("/")
+        if field_name.startswith("demo/"):
+            from pathlib import Path
+            demo_subpath = field_name[len("demo/"):]
+            bundled = Path(__file__).resolve().parent.parent / "auction" / "demo_assets" / demo_subpath
+            if bundled.exists() and bundled.is_file():
+                return bundled.read_bytes()
+    except Exception:
+        pass
     try:
         if hasattr(image_field, "path") and image_field.path and os.path.exists(image_field.path):
             with open(image_field.path, "rb") as f:
@@ -150,10 +160,12 @@ def _build_player_card_grid_tables(
     show_sold_price_primary: bool = False,
     card_width: float = 196.0,
     gap: float = 6.0,
+    cols: int = 4,
+    photo_row_h: float = 94.0,
 ):
     """
-    Renders players in a compact, print-friendly 4-column card grid matching the website PlayerCard layout.
-    Fits 8–12 cards per landscape A4 page with zero split cards and medium-sized aspect-ratio-safe photos.
+    Renders players in a compact, print-friendly multi-column card grid matching the website PlayerCard layout.
+    Supports configurable column count (e.g. 5 cols x 2 rows = 10 cards/page on Landscape A4) and photo height.
     """
     hdr_left = ParagraphStyle(
         "CardHdrL",
@@ -209,7 +221,13 @@ def _build_player_card_grid_tables(
         serial = _format_serial(p.player_code, p.id)
         tier_raw = (getattr(p, "category_tier", None) or "SILVER").upper()
         tier_short = "STAR" if tier_raw == "STAR" else "GOLD" if tier_raw == "GOLD" else "SILVER"
-        photo_cell = _pdf_photo_cell(p.photo, (p.full_name or serial)[0].upper(), max_w=card_width - 18, max_h=88, cell_style=meta_style)
+        photo_cell = _pdf_photo_cell(
+            p.photo,
+            (p.full_name or serial)[0].upper(),
+            max_w=card_width - 14,
+            max_h=photo_row_h - 8,
+            cell_style=meta_style,
+        )
 
         bat_short = (p.get_batting_style_display() or "").replace("-Hand Bat", "H Bat")
         role_line = p.get_role_display() + (f" • {bat_short}" if bat_short else "")
@@ -280,24 +298,24 @@ def _build_player_card_grid_tables(
                 [Paragraph(f"<font color='{status_fg}'>{_xml_escape(status_text)}</font>", status_style)],
             ],
             colWidths=[card_width],
-            rowHeights=[16, 94, 46, 15],
+            rowHeights=[16, photo_row_h, 48, 16],
         )
         card.setStyle(
             TableStyle(
                 [
-                    ("BOX", (0, 0), (-1, -1), 0.75, colors.HexColor("#cbd5e1")),
-                    ("BACKGROUND", (0, 1), (0, 1), colors.HexColor("#f1f5f9")),
+                    ("BOX", (0, 0), (-1, -1), 1.0, colors.HexColor("#7aa7e8")),
+                    ("BACKGROUND", (0, 1), (0, 1), colors.white),
                     ("ALIGN", (0, 1), (0, 1), "CENTER"),
                     ("VALIGN", (0, 1), (0, 1), "MIDDLE"),
-                    ("LINEBELOW", (0, 1), (0, 1), 0.5, colors.HexColor("#e2e8f0")),
-                    ("BACKGROUND", (0, 2), (0, 2), colors.white),
+                    ("LINEBELOW", (0, 1), (0, 1), 0.75, colors.HexColor("#9ec0f0")),
+                    ("BACKGROUND", (0, 2), (0, 2), colors.HexColor("#dbeafe")),
                     ("VALIGN", (0, 2), (0, 2), "TOP"),
                     ("LEFTPADDING", (0, 2), (0, 2), 6),
                     ("RIGHTPADDING", (0, 2), (0, 2), 6),
                     ("TOPPADDING", (0, 2), (0, 2), 3),
                     ("BOTTOMPADDING", (0, 2), (0, 2), 2),
                     ("BACKGROUND", (0, 3), (0, 3), status_bg),
-                    ("LINEABOVE", (0, 3), (0, 3), 0.5, colors.HexColor("#cbd5e1")),
+                    ("LINEABOVE", (0, 3), (0, 3), 0.5, colors.HexColor("#9ec0f0")),
                     ("VALIGN", (0, 3), (0, 3), "MIDDLE"),
                     ("TOPPADDING", (0, 0), (0, 0), 0),
                     ("BOTTOMPADDING", (0, 0), (0, 0), 0),
@@ -313,7 +331,6 @@ def _build_player_card_grid_tables(
         return card
 
     grid_rows = []
-    cols = 4
     for i in range(0, len(players), cols):
         chunk = players[i : i + cols]
         row_cells = []
@@ -326,7 +343,11 @@ def _build_player_card_grid_tables(
                 row_cells.append("")
         grid_rows.append(row_cells)
 
-    col_widths = [card_width, gap, card_width, gap, card_width, gap, card_width]
+    col_widths = []
+    for c_idx in range(cols):
+        if c_idx > 0:
+            col_widths.append(gap)
+        col_widths.append(card_width)
     outer = Table(grid_rows, colWidths=col_widths)
     outer.setStyle(
         TableStyle(
@@ -843,7 +864,11 @@ def export_report_pdf(tournament):
 
 
 def _build_registered_players_pdf_bytes(tournament, include_contact: bool = False) -> bytes:
-    """Builds a compact, print-friendly 4-column card-grid PDF for all registered players WITH photos."""
+    """
+    Builds a crisp landscape A4 player-card directory PDF with EXACTLY 10 players per page
+    (5 columns x 2 rows) on Page 1 and every middle page; only the final page may have fewer
+    than 10 if fewer players remain.
+    """
     players = list(
         tournament.players.select_related("category", "sold_to_team").order_by("id")
     )
@@ -853,27 +878,27 @@ def _build_registered_players_pdf_bytes(tournament, include_contact: bool = Fals
         pagesize=landscape(A4),
         rightMargin=14,
         leftMargin=14,
-        topMargin=14,
-        bottomMargin=14,
+        topMargin=12,
+        bottomMargin=12,
     )
     styles = getSampleStyleSheet()
     compact_title = ParagraphStyle(
         "RegGridTitle",
         parent=styles["Heading2"],
         fontName="Helvetica-Bold",
-        fontSize=13,
-        leading=15,
+        fontSize=12.5,
+        leading=14,
         textColor=colors.HexColor("#0f2147"),
-        spaceAfter=2,
+        spaceAfter=1,
     )
     compact_sub = ParagraphStyle(
         "RegGridSub",
         parent=styles["Normal"],
         fontName="Helvetica",
-        fontSize=8.5,
-        leading=10.5,
+        fontSize=8,
+        leading=9.5,
         textColor=colors.HexColor("#334155"),
-        spaceAfter=6,
+        spaceAfter=5,
     )
 
     elements = []
@@ -885,34 +910,58 @@ def _build_registered_players_pdf_bytes(tournament, include_contact: bool = Fals
     sold = sum(1 for p in players if p.auction_status == "SOLD")
     unsold = sum(1 for p in players if p.auction_status == "UNSOLD")
 
-    elements.append(
-        Paragraph(
-            f"<b>{_xml_escape(tournament.name)} ({_xml_escape(tournament.season)}) — Registered Players Directory</b>",
-            compact_title,
-        )
-    )
-    elements.append(
-        Paragraph(
-            f"Total Registered: <b>{total}</b> | Approved: <b>{approved}</b> | "
-            f"Pending: <b>{pending}</b> | Sold: <b>{sold}</b> | Unsold: <b>{unsold}</b>",
-            compact_sub,
-        )
-    )
-
     if not players:
-        elements.append(Paragraph("No players registered in this tournament yet.", styles["Normal"]))
-    else:
         elements.append(
-            _build_player_card_grid_tables(
-                players,
-                sym=sym,
-                styles=styles,
-                include_contact=include_contact,
-                show_sold_price_primary=False,
-                card_width=196.0,
-                gap=6.0,
+            Paragraph(
+                f"<b>{_xml_escape(tournament.name)} ({_xml_escape(tournament.season)}) — Registered Players Directory</b>",
+                compact_title,
             )
         )
+        elements.append(Paragraph("No players registered in this tournament yet.", styles["Normal"]))
+    else:
+        # Strict 10-players-per-page chunking (5 cols x 2 rows) on every page including Page 1
+        per_page = 10
+        total_pages = (total + per_page - 1) // per_page
+        for page_idx, start in enumerate(range(0, total, per_page), start=1):
+            if page_idx > 1:
+                elements.append(PageBreak())
+            page_slice = players[start : start + per_page]
+            if page_idx == 1:
+                elements.append(
+                    Paragraph(
+                        f"<b>{_xml_escape(tournament.name)} ({_xml_escape(tournament.season)}) — Registered Players Directory</b>",
+                        compact_title,
+                    )
+                )
+                elements.append(
+                    Paragraph(
+                        f"Total Registered: <b>{total}</b> | Approved: <b>{approved}</b> | "
+                        f"Pending: <b>{pending}</b> | Sold: <b>{sold}</b> | Unsold: <b>{unsold}</b> "
+                        f"| Page <b>{page_idx} / {total_pages}</b>",
+                        compact_sub,
+                    )
+                )
+            else:
+                elements.append(
+                    Paragraph(
+                        f"<b>{_xml_escape(tournament.name)}</b> — Registered Players Directory "
+                        f"(Page <b>{page_idx} / {total_pages}</b> • Players {start + 1}–{start + len(page_slice)} of {total})",
+                        compact_sub,
+                    )
+                )
+            elements.append(
+                _build_player_card_grid_tables(
+                    page_slice,
+                    sym=sym,
+                    styles=styles,
+                    include_contact=include_contact,
+                    show_sold_price_primary=False,
+                    card_width=157.0,
+                    gap=6.0,
+                    cols=5,
+                    photo_row_h=156.0,
+                )
+            )
 
     doc.build(elements)
     buf.seek(0)

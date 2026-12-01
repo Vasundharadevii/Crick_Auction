@@ -54,6 +54,15 @@ urlpatterns = [
     path("api/", include("apps.auction.urls")),
 ]
 
+# Serve bundled demo assets cleanly on both local unified server and API host
+urlpatterns += [
+    re_path(
+        r"^demo-assets/(?P<path>.*)$",
+        serve,
+        {"document_root": settings.BASE_DIR / "apps" / "auction" / "demo_assets"},
+    ),
+]
+
 # Serve built React assets when running locally in unified mode
 if (FRONTEND_DIST / "assets").exists():
     urlpatterns += [
@@ -79,5 +88,5 @@ if settings.DEBUG:
 
 # Catch-all for React Router SPA pages in unified mode (or clean JSON status on API-only host)
 urlpatterns += [
-    re_path(r"^(?!api/|admin/|media/|static/|assets/|ws/).*$", spa_index, name="spa-index"),
+    re_path(r"^(?!api/|admin/|media/|static/|assets/|demo-assets/|ws/).*$", spa_index, name="spa-index"),
 ]

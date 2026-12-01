@@ -83,6 +83,8 @@ class TournamentSerializer(serializers.ModelSerializer):
     settings = TournamentSettingsSerializer(read_only=True)
     categories = PlayerCategorySerializer(many=True, read_only=True)
     stats = serializers.SerializerMethodField()
+    creator_name = serializers.SerializerMethodField()
+    creator_phone = serializers.SerializerMethodField()
 
     # Optional nested settings fields on creation
     team_purse = serializers.DecimalField(
@@ -131,6 +133,8 @@ class TournamentSerializer(serializers.ModelSerializer):
             "organizer_name",
             "organizer_email",
             "organizer_phone",
+            "creator_name",
+            "creator_phone",
             "currency",
             "currency_symbol",
             "registration_fee",
@@ -172,6 +176,23 @@ class TournamentSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
+
+    def get_creator_name(self, obj):
+        if obj.organizer_name and obj.organizer_name.strip():
+            return obj.organizer_name.strip()
+        if obj.created_by:
+            full = obj.created_by.get_full_name().strip()
+            return full or obj.created_by.username
+        return "ArenaOS Organizer"
+
+    def get_creator_phone(self, obj):
+        if obj.organizer_phone and obj.organizer_phone.strip():
+            return obj.organizer_phone.strip()
+        if obj.created_by and getattr(obj.created_by, "phone", ""):
+            return obj.created_by.phone.strip()
+        if obj.payment_phone and obj.payment_phone.strip():
+            return obj.payment_phone.strip()
+        return ""
 
     def get_stats(self, obj):
         teams_qs = obj.teams.all()

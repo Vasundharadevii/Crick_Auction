@@ -178,6 +178,26 @@ def get_full_auction_state(tournament_id: int) -> Dict[str, Any]:
         )[:8]
     ]
 
+    sold_players_ticker = [
+        {
+            "id": p.id,
+            "player_code": normalize_player_serial(p.player_code) or f"{p.id:03d}",
+            "full_name": p.full_name,
+            "photo": _abs_media(p.photo),
+            "team_id": p.sold_to_team_id,
+            "team_name": p.sold_to_team.name if p.sold_to_team else "",
+            "team_short_name": p.sold_to_team.short_name if p.sold_to_team else "",
+            "team_logo": _abs_media(p.sold_to_team.logo) if p.sold_to_team else None,
+            "sold_price": float(p.sold_price or 0),
+            "is_pre_purchased": bool(p.is_pre_purchased),
+        }
+        for p in sorted(
+            sold_players,
+            key=lambda x: x.sold_at or x.updated_at,
+            reverse=True,
+        )
+    ]
+
     recent_bids = [
         {
             "id": b.id,
@@ -239,6 +259,7 @@ def get_full_auction_state(tournament_id: int) -> Dict[str, Any]:
         "server_time": timezone.now().isoformat(),
         "tournament": {
             "id": tournament.id,
+            "slug": tournament.slug,
             "name": tournament.name,
             "season": tournament.season,
             "logo": _abs_media(tournament.logo),
@@ -297,10 +318,58 @@ def get_full_auction_state(tournament_id: int) -> Dict[str, Any]:
             "current_player_index": current_player_index,
         },
         "recent_sales": recent_sales,
+        "sold_players_ticker": sold_players_ticker,
         "upcoming_preview": [_serialize_player(p) for p in upcoming_players[:6]],
         "current_player_bids": recent_bids,
         "recent_events": recent_events,
     }
+
+
+def update_team_purse(
+    tournament_id: int,
+    team_id: int,
+    new_total_purse: Decimal,
+    operator=None,
+) -> Dict[str, Any]:
+    """Updates a team's total purse safely without resetting squads or auction history."""
+    if new_total_purse is None or new_total_purse < Decimal("0.00"):
+        raise ValueError("Team purse cannot be negative.")
+
+    with transaction.atomic():
+        session = _get_locked_session(tournament_id)
+        team = (
+            Team.objects.select_for_update()
+            .filter(pk=team_id, tournament_id=tournament_id)
+            .first()
+        )
+        if not team:
+            raise ValueError("Team not found in this tournament.")
+
+        team.recalculate_financials()
+        if new_total_purse < team.amount_spent:
+            sym = session.tournament.currency_symbol
+            raise ValueError(
+                f"Total purse ({sym}{new_total_purse:,.0f}) cannot be less than amount already spent ({sym}{team.amount_spent:,.0f})."
+            )
+
+        old_purse = team.total_purse
+        team.total_purse = new_total_purse
+        team.remaining_purse = new_total_purse - team.amount_spent
+        team.save(update_fields=["total_purse", "remaining_purse", "updated_at"])
+
+        AuctionEvent.objects.create(
+            session=session,
+            event_type=AuctionEvent.EventType.PURSE_ADJUSTED
+            if hasattr(AuctionEvent.EventType, "PURSE_ADJUSTED")
+            else AuctionEvent.EventType.BID_PLACED,
+            operator=operator,
+            team=team,
+            old_value={"total_purse": float(old_purse)},
+            new_value={"total_purse": float(new_total_purse), "remaining_purse": float(team.remaining_purse)},
+            note=f"{team.name} total purse updated from {session.tournament.currency_symbol}{old_purse:,.0f} to {session.tournament.currency_symbol}{new_total_purse:,.0f}.",
+        )
+
+    return broadcast_auction_state(tournament_id)
 
 
 def broadcast_auction_state(tournament_id: int) -> Dict[str, Any]:
@@ -1345,4 +1414,53 @@ def update_bid_increment(
     settings_obj.min_bid_increment = inc
     settings_obj.bid_increment_slabs = []
     settings_obj.save(update_fields=["min_bid_increment", "bid_increment_slabs", "updated_at"])
+    return broadcast_auction_state(tournament_id)
+
+
+@transaction.atomic
+def update_team_purse(
+    tournament_id: int,
+    team_id: int,
+    new_total_purse: Decimal,
+    operator=None,
+) -> Dict[str, Any]:
+    """
+    Updates a team's total purse during a live auction without resetting its
+    purchased squad, retained players, or auction history, then recalculates
+    financials and broadcasts updated state to all connected screens.
+    """
+    session = _get_locked_session(tournament_id)
+    team = Team.objects.select_for_update().filter(
+        pk=team_id,
+        tournament_id=tournament_id,
+    ).first()
+    if team is None:
+        raise ValueError("Team not found in this tournament.")
+
+    purse = Decimal(str(new_total_purse))
+    if purse < 0:
+        raise ValueError("Total purse cannot be negative.")
+    if purse < team.amount_spent:
+        raise ValueError(
+            f"Total purse cannot be lower than already spent amount "
+            f"({session.tournament.currency_symbol}{team.amount_spent:,.0f})."
+        )
+
+    prev_purse = float(team.total_purse)
+    team.total_purse = purse
+    team.save(update_fields=["total_purse"])
+    team.recalculate_financials()
+
+    AuctionEvent.objects.create(
+        session=session,
+        event_type=AuctionEvent.EventType.BID_ADJUSTED,
+        operator=operator,
+        team=team,
+        previous_value={"total_purse": prev_purse},
+        new_value={"total_purse": float(purse), "remaining_purse": float(team.remaining_purse)},
+        note=(
+            f"Updated {team.short_name} total purse to "
+            f"{session.tournament.currency_symbol}{purse:,.0f}."
+        ),
+    )
     return broadcast_auction_state(tournament_id)
