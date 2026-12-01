@@ -225,7 +225,6 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
   // R - Retained / Pre-Purchased Players by Team (with ArrowLeft / ArrowRight navigation)
   const [selectedRetentionTeamId, setSelectedRetentionTeamId] = useState<number | null>(null);
   const [focusedRetentionIdx, setFocusedRetentionIdx] = useState<number | null>(null);
-  const [showAllRetentionTeams, setShowAllRetentionTeams] = useState<boolean>(false);
 
   const handleDownloadTeamPdf = async (teamId: number, shortName: string) => {
     const key = `team-${teamId}`;
@@ -491,12 +490,7 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
     [allRetentionTeamGroups]
   );
 
-  const visibleRetentionTeams = useMemo(() => {
-    if (showAllRetentionTeams || retentionTeamsWithPlayers.length === 0) {
-      return allRetentionTeamGroups;
-    }
-    return retentionTeamsWithPlayers;
-  }, [showAllRetentionTeams, retentionTeamsWithPlayers, allRetentionTeamGroups]);
+  const visibleRetentionTeams = retentionTeamsWithPlayers;
 
   const selectedRetentionIdx = useMemo(() => {
     if (selectedRetentionTeamId === null) return -1;
@@ -1130,7 +1124,7 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                 </div>
 
                 <div className="flex items-center gap-2 flex-wrap">
-                  {selectedRetentionGroup ? (
+                  {selectedRetentionGroup && (
                     <div className="inline-flex items-center gap-1 bg-[#0a1a3d] border border-blue-300/35 rounded-lg p-0.5">
                       <button
                         type="button"
@@ -1156,39 +1150,6 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                         Next <ChevronRight className="w-4 h-4" />
                       </button>
                     </div>
-                  ) : (
-                    retentionTeamsWithPlayers.length > 0 && (
-                      <div className="inline-flex items-center gap-1 bg-[#0a1a3d] border border-blue-300/35 rounded-lg p-0.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setShowAllRetentionTeams(false);
-                            setFocusedRetentionIdx(null);
-                          }}
-                          className={`px-2.5 py-1 rounded-md text-xs font-bold transition ${
-                            !showAllRetentionTeams
-                              ? "bg-amber-400 text-slate-950"
-                              : "text-blue-100 hover:bg-blue-800"
-                          }`}
-                        >
-                          Retention Teams ({retentionTeamsWithPlayers.length})
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setShowAllRetentionTeams(true);
-                            setFocusedRetentionIdx(null);
-                          }}
-                          className={`px-2.5 py-1 rounded-md text-xs font-bold transition ${
-                            showAllRetentionTeams
-                              ? "bg-amber-400 text-slate-950"
-                              : "text-blue-100 hover:bg-blue-800"
-                          }`}
-                        >
-                          All Teams ({allRetentionTeamGroups.length})
-                        </button>
-                      </div>
-                    )
                   )}
                   <button
                     type="button"
@@ -1378,8 +1339,8 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                       );
                     })}
                     {visibleRetentionTeams.length === 0 && (
-                      <div className="col-span-full py-12 text-center text-slate-500 text-sm">
-                        No teams available yet.
+                      <div className="col-span-full py-16 text-center text-slate-500 text-sm font-medium">
+                        No teams have retained / pre-purchased players in this tournament.
                       </div>
                     )}
                   </div>
