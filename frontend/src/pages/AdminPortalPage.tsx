@@ -14,7 +14,7 @@ import {
   EyeOff,
   Save,
 } from "lucide-react";
-import { api, extractErrorMessage, formatCurrency } from "../services/api";
+import { api, extractErrorMessage, formatCurrency, resolveMediaUrl } from "../services/api";
 import { useAuth } from "../hooks/useAuth";
 import { Tournament, User } from "../types";
 import { MainLayout } from "../layouts/MainLayout";
@@ -27,6 +27,7 @@ interface AdminOverview {
   pending_organizers: User[];
   pending_approval_tournaments: Tournament[];
   recent_tournaments: Tournament[];
+  demo_tournaments?: Tournament[];
 }
 
 export const AdminPortalPage: React.FC = () => {
@@ -577,6 +578,78 @@ export const AdminPortalPage: React.FC = () => {
             </div>
           )}
         </section>
+
+        {/* Admin Personal Demo Tournament Sandbox */}
+        {data?.demo_tournaments && data.demo_tournaments.length > 0 && (
+          <section className="surface-card rounded-2xl p-6 space-y-4 border-2 border-amber-300/80">
+            <div>
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full surface-gold text-amber-900 text-[11px] font-bold uppercase tracking-wider mb-1">
+                Isolated Demo Sandbox
+              </div>
+              <h2 className="font-display text-xl font-bold text-[#0f2147]">
+                Demo Tournament
+              </h2>
+              <p className="text-xs text-[#4a5d80] mt-0.5">
+                Launch or reset your personal Demo Auction anytime without affecting real organization tournaments.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {data.demo_tournaments.map((t) => {
+                const logo = resolveMediaUrl(t.logo);
+                return (
+                  <div
+                    key={t.id}
+                    className="rounded-2xl p-5 bg-[#e6f0fe] border-2 border-amber-400 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <div className="w-14 h-14 rounded-xl bg-white border-2 border-amber-400 p-1 flex items-center justify-center overflow-hidden shrink-0">
+                        {logo ? (
+                          <img src={logo} alt={t.name} className="w-full h-full object-contain" />
+                        ) : (
+                          <Trophy className="w-6 h-6 text-amber-700" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="font-display text-lg font-bold text-[#0f2147] truncate">
+                            {t.name}
+                          </h3>
+                          <span className="px-2 py-0.5 rounded-full surface-gold text-amber-900 text-[10px] font-extrabold uppercase">
+                            DEMO
+                          </span>
+                        </div>
+                        <div className="text-xs text-[#354c73] mt-0.5">
+                          {t.season} • Teams: {t.stats?.approved_teams ?? 0} • Purse:{" "}
+                          {formatCurrency(t.settings?.team_purse, t.currency_symbol)}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <Link
+                        to={`/dashboard/tournaments/${t.id}`}
+                        className="px-3.5 py-2 rounded-lg btn-secondary text-xs inline-flex items-center gap-1.5"
+                      >
+                        <Settings className="w-3.5 h-3.5 text-[#163d8a]" /> Manage Demo
+                      </Link>
+                      <Link
+                        to={`/tournaments/${t.id}`}
+                        className="px-3.5 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-semibold text-xs inline-flex items-center gap-1.5"
+                      >
+                        Teams &amp; Results
+                      </Link>
+                      <Link
+                        to={`/auction/${t.id}`}
+                        className="px-3.5 py-2 rounded-lg btn-primary text-xs inline-flex items-center gap-1.5"
+                      >
+                        <Gavel className="w-3.5 h-3.5" /> Open Demo Auction
+                      </Link>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
       </div>
     </MainLayout>
   );

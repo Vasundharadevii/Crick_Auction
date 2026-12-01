@@ -141,7 +141,11 @@ class TournamentViewSet(viewsets.ModelViewSet):
             public_demo = qs.filter(slug=PUBLIC_DEMO_SLUG, is_demo=True, approval_status=Tournament.ApprovalStatus.APPROVED)
             if public_demo.exists():
                 return public_demo
-            return qs.filter(is_demo=True, approval_status=Tournament.ApprovalStatus.APPROVED)[:1]
+            fallback_demo = qs.filter(is_demo=True, approval_status=Tournament.ApprovalStatus.APPROVED)
+            if fallback_demo.exists():
+                return fallback_demo[:1]
+            demo = get_or_create_public_demo_tournament()
+            return qs.filter(pk=demo.pk)
         return qs.filter(approval_status=Tournament.ApprovalStatus.APPROVED)
 
     def get_permissions(self):

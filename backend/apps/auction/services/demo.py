@@ -75,18 +75,22 @@ def get_user_demo_slug(user) -> str:
 
 def _ensure_local_demo_media():
     """Ensures local MEDIA_ROOT/demo files exist by copying from committed demo_assets."""
-    media_root = Path(settings.MEDIA_ROOT)
-    for subdir in ("logos", "players"):
-        src_dir = DEMO_ASSETS_DIR / subdir
-        dst_dir = media_root / "demo" / subdir
-        if not src_dir.exists():
-            continue
-        dst_dir.mkdir(parents=True, exist_ok=True)
-        for src_file in src_dir.iterdir():
-            if src_file.is_file():
-                dst_file = dst_dir / src_file.name
-                if not dst_file.exists():
-                    dst_file.write_bytes(src_file.read_bytes())
+    try:
+        media_root = Path(settings.MEDIA_ROOT)
+        for subdir in ("logos", "players"):
+            src_dir = DEMO_ASSETS_DIR / subdir
+            dst_dir = media_root / "demo" / subdir
+            if not src_dir.exists():
+                continue
+            dst_dir.mkdir(parents=True, exist_ok=True)
+            for src_file in src_dir.iterdir():
+                if src_file.is_file():
+                    dst_file = dst_dir / src_file.name
+                    if not dst_file.exists():
+                        dst_file.write_bytes(src_file.read_bytes())
+    except OSError:
+        # Non-fatal on read-only cloud filesystems; /demo-assets/ serves committed assets directly
+        pass
 
 
 def reset_demo_tournament(tournament: Tournament, owner_user=None) -> Tournament:

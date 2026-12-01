@@ -256,6 +256,12 @@ export const DashboardPage: React.FC = () => {
                             <Settings className="w-3.5 h-3.5 text-[#163d8a]" /> Explore Demo
                           </Link>
                           <Link
+                            to={`/tournaments/${t.id}`}
+                            className="px-3.5 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-semibold text-xs inline-flex items-center gap-1.5"
+                          >
+                            Teams &amp; Results
+                          </Link>
+                          <Link
                             to={`/auction/${t.id}`}
                             className="px-3.5 py-2 rounded-lg btn-primary text-xs inline-flex items-center gap-1.5"
                           >

@@ -18,16 +18,29 @@ import { MainLayout } from "../layouts/MainLayout";
 export const HomePage: React.FC = () => {
   const { user, loading: authLoading } = useAuth();
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
+  const [personalDemo, setPersonalDemo] = useState<Tournament | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (authLoading) return;
     setLoading(true);
-    api
-      .get<Tournament[]>("/tournaments/")
-      .then((res) => setTournaments(res.data))
-      .catch(() => setTournaments([]))
-      .finally(() => setLoading(false));
+    const reqs: Promise<any>[] = [
+      api
+        .get<Tournament[]>("/tournaments/")
+        .then((res) => setTournaments(res.data))
+        .catch(() => setTournaments([])),
+    ];
+    if (user) {
+      reqs.push(
+        api
+          .get<Tournament>("/auction/my-demo/")
+          .then((res) => setPersonalDemo(res.data))
+          .catch(() => setPersonalDemo(null))
+      );
+    } else {
+      setPersonalDemo(null);
+    }
+    Promise.all(reqs).finally(() => setLoading(false));
   }, [authLoading, user?.id, user?.role]);
 
   return (
@@ -229,6 +242,110 @@ export const HomePage: React.FC = () => {
                 </div>
               );
             })}
+          </div>
+        )}
+
+        {/* Separate Personal Demo Tournament Section for Logged-in Organizers, Operators & Admins */}
+        {user && personalDemo && !tournaments.some((t) => t.id === personalDemo.id) && (
+          <div className="mt-10 pt-8 border-t border-[#d9cfbd] space-y-4">
+            <div>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full surface-gold text-amber-900 text-[11px] font-bold uppercase tracking-wider mb-1">
+                Personal Isolated Demo Sandbox
+              </span>
+              <h2 className="font-display text-2xl font-bold text-[#0f2147]">Demo Tournament</h2>
+              <p className="text-sm text-slate-600 mt-0.5">
+                Practice live auctions, bidding, purse edits, and retentions in your own isolated demo
+                (never affects real tournaments or other operators).
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {(() => {
+                const t = personalDemo;
+                const logo = resolveMediaUrl(t.logo);
+                return (
+                  <div className="rounded-2xl p-5 bg-[#e6f0fe] border-2 border-amber-400 shadow-md flex flex-col justify-between transition">
+                    <div>
+                      <div className="flex items-start gap-4">
+                        <div className="w-16 h-16 rounded-xl bg-white border-2 border-amber-400 p-1 flex items-center justify-center overflow-hidden shrink-0">
+                          {logo ? (
+                            <img src={logo} alt={t.name} className="w-full h-full object-contain" />
+                          ) : (
+                            <Trophy className="w-7 h-7 text-blue-700" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="px-2.5 py-0.5 rounded-full surface-gold text-amber-900 text-[11px] font-extrabold uppercase tracking-wider">
+                              Your Demo Sandbox
+                            </span>
+                            <span className="px-2.5 py-0.5 rounded-full bg-white text-slate-700 border border-slate-200 text-xs font-semibold">
+                              {t.status.replace("_", " ")}
+                            </span>
+                          </div>
+                          <h3 className="font-display text-xl font-bold text-[#0f2147] mt-1 truncate">
+                            {t.name}
+                          </h3>
+                          <p className="text-sm text-slate-600">{t.season}</p>
+                        </div>
+                      </div>
+
+                      {t.description && (
+                        <p className="text-sm text-slate-600 mt-3 line-clamp-2">{t.description}</p>
+                      )}
+
+                      <div className="mt-4 grid grid-cols-4 gap-2 text-center bg-white border border-[#9ec0f0] rounded-xl p-3">
+                        <div>
+                          <div className="text-[11px] font-medium text-slate-500">Teams</div>
+                          <div className="font-display text-lg font-bold text-slate-900">
+                            {t.stats?.approved_teams ?? 0}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[11px] font-medium text-slate-500">Star Base</div>
+                          <div className="font-display text-sm font-bold text-amber-700 mt-1">
+                            {formatCurrency(t.settings?.star_base_price ?? 50000, t.currency_symbol)}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[11px] font-medium text-slate-500">Bid Step</div>
+                          <div className="font-display text-sm font-bold text-blue-700 mt-1">
+                            {formatCurrency(t.settings?.min_bid_increment, t.currency_symbol)}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[11px] font-medium text-slate-500">Purse</div>
+                          <div className="font-display text-sm font-bold text-slate-900 mt-1">
+                            {formatCurrency(t.settings?.team_purse, t.currency_symbol)}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="mt-5 pt-4 border-t border-[#9ec0f0] flex flex-wrap items-center gap-2.5">
+                      <Link
+                        to={`/auction/${t.id}`}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg btn-primary text-sm"
+                      >
+                        <Gavel className="w-4 h-4" /> Open Demo Auction
+                      </Link>
+                      <Link
+                        to={`/dashboard/tournaments/${t.id}`}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg btn-secondary text-sm"
+                      >
+                        Explore Demo
+                      </Link>
+                      <Link
+                        to={`/tournaments/${t.id}`}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-semibold text-sm transition"
+                      >
+                        <Users className="w-4 h-4" /> Teams &amp; Results
+                      </Link>
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
           </div>
         )}
       </section>
