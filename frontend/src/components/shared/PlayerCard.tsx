@@ -153,10 +153,10 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
   return (
     <div className={`rounded-2xl border overflow-hidden flex flex-col justify-between transition-all ${cardShell}`}>
       <div>
-        {/* Consistent Medium-Sized Portrait Photo (h-52 = 208px, original aspect ratio preserved) */}
+        {/* Full-width portrait photo filling the card (no side gaps) */}
         <div
           onClick={() => photoUrl && onPhotoClick && onPhotoClick(photoUrl, `${serial} — ${player.full_name}`)}
-          className={`relative w-full h-52 ${photoBg} overflow-hidden flex items-center justify-center ${
+          className={`relative w-full aspect-[4/5] ${photoBg} overflow-hidden flex items-center justify-center ${
             photoUrl && onPhotoClick ? "cursor-pointer group" : ""
           }`}
           title={photoUrl && onPhotoClick ? `Click to view ${player.full_name} full photo` : undefined}
@@ -164,7 +164,7 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
           <SafeCardImage
             src={photoUrl}
             alt={player.full_name}
-            className="w-full h-full object-contain transition-transform duration-200 group-hover:scale-[1.02]"
+            className="w-full h-full object-cover object-top transition-transform duration-200 group-hover:scale-[1.02]"
           />
 
           {(showSerial || showCategory) && (
@@ -190,9 +190,9 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
         </div>
 
         {/* Consistent Player Details Block */}
-        <div className="p-3.5 space-y-1.5">
+        <div className="px-3 py-2.5 space-y-1">
           <div
-            className={`font-display text-base font-extrabold truncate ${
+            className={`font-display text-lg sm:text-xl font-extrabold leading-tight truncate ${
               isDark ? "text-white" : "text-slate-900"
             }`}
             title={player.full_name}
@@ -202,7 +202,7 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
 
           {showRole && roleText && (
             <div
-              className={`text-xs truncate ${isDark ? "text-blue-200/85" : "text-slate-600"}`}
+              className={`text-sm font-semibold truncate ${isDark ? "text-blue-100" : "text-slate-700"}`}
             >
               {roleText}
               {player.batting_style_display ? ` • ${player.batting_style_display}` : ""}
@@ -211,7 +211,7 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
 
           {showBasePrice && player.base_price !== undefined && (
             <div
-              className={`text-xs font-bold ${isDark ? "text-amber-300" : "text-blue-800"}`}
+              className={`text-sm font-extrabold ${isDark ? "text-amber-300" : "text-blue-800"}`}
             >
               Base: {formatCurrency(player.base_price, currencySymbol)}
             </div>
@@ -219,7 +219,7 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
 
           {showMeta && (
             <div
-              className={`text-[11px] truncate ${isDark ? "text-blue-200/70" : "text-slate-500"}`}
+              className={`text-xs font-medium truncate ${isDark ? "text-blue-200/85" : "text-slate-600"}`}
             >
               {player.age ? `Age ${player.age}` : "Age —"}
               {player.city ? ` • ${player.city}` : ""}
@@ -233,7 +233,7 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
 
       {/* Consistent Status & Actions Footer */}
       <div
-        className={`px-3.5 py-2.5 border-t space-y-2 ${
+        className={`px-3 py-2 border-t space-y-2 ${
           isDark
             ? "border-blue-400/20 bg-[#0d1f48]/75"
             : "border-[#8ab4ec] bg-[#c5dcfb]"

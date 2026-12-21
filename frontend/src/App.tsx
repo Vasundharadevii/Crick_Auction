@@ -1,20 +1,20 @@
-import React, { useEffect } from "react";
+import React, { Suspense, lazy, useEffect } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "./hooks/useAuth";
 import { HomePage } from "./pages/HomePage";
-import { TournamentPublicPage } from "./pages/TournamentPublicPage";
-import { TeamRegisterPage } from "./pages/TeamRegisterPage";
-import { PlayerRegisterPage } from "./pages/PlayerRegisterPage";
-import { RegistrationStatusPage } from "./pages/RegistrationStatusPage";
-import { TeamProfilePage } from "./pages/TeamProfilePage";
-import { LoginPage } from "./pages/LoginPage";
-import { AdminLoginPage } from "./pages/AdminLoginPage";
-import { AdminPortalPage } from "./pages/AdminPortalPage";
-import { DashboardPage } from "./pages/DashboardPage";
-import { CreateTournamentPage } from "./pages/CreateTournamentPage";
-import { TournamentManagePage } from "./pages/TournamentManagePage";
-import { LiveAuctionPage } from "./pages/LiveAuctionPage";
-import { LiveOverlayPage } from "./pages/LiveOverlayPage";
+const TournamentPublicPage = lazy(() => import("./pages/TournamentPublicPage").then((m) => ({ default: m.TournamentPublicPage })));
+const TeamRegisterPage = lazy(() => import("./pages/TeamRegisterPage").then((m) => ({ default: m.TeamRegisterPage })));
+const PlayerRegisterPage = lazy(() => import("./pages/PlayerRegisterPage").then((m) => ({ default: m.PlayerRegisterPage })));
+const RegistrationStatusPage = lazy(() => import("./pages/RegistrationStatusPage").then((m) => ({ default: m.RegistrationStatusPage })));
+const TeamProfilePage = lazy(() => import("./pages/TeamProfilePage").then((m) => ({ default: m.TeamProfilePage })));
+const LoginPage = lazy(() => import("./pages/LoginPage").then((m) => ({ default: m.LoginPage })));
+const AdminLoginPage = lazy(() => import("./pages/AdminLoginPage").then((m) => ({ default: m.AdminLoginPage })));
+const AdminPortalPage = lazy(() => import("./pages/AdminPortalPage").then((m) => ({ default: m.AdminPortalPage })));
+const DashboardPage = lazy(() => import("./pages/DashboardPage").then((m) => ({ default: m.DashboardPage })));
+const CreateTournamentPage = lazy(() => import("./pages/CreateTournamentPage").then((m) => ({ default: m.CreateTournamentPage })));
+const TournamentManagePage = lazy(() => import("./pages/TournamentManagePage").then((m) => ({ default: m.TournamentManagePage })));
+const LiveAuctionPage = lazy(() => import("./pages/LiveAuctionPage").then((m) => ({ default: m.LiveAuctionPage })));
+const LiveOverlayPage = lazy(() => import("./pages/LiveOverlayPage").then((m) => ({ default: m.LiveOverlayPage })));
 
 declare const __APP_VERSION__: string | undefined;
 
@@ -65,6 +65,13 @@ export const App: React.FC = () => {
     <AuthProvider>
       <AppVersionGuard />
       <BrowserRouter>
+        <Suspense
+          fallback={
+            <div className="min-h-screen flex items-center justify-center text-slate-500 text-sm">
+              Loading...
+            </div>
+          }
+        >
         <Routes>
           {/* Public Routes */}
           <Route path="/" element={<HomePage />} />
@@ -94,6 +101,7 @@ export const App: React.FC = () => {
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </Suspense>
       </BrowserRouter>
     </AuthProvider>
   );

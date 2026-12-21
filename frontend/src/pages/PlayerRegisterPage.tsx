@@ -21,6 +21,7 @@ import {
 import { Tournament } from "../types";
 import { MainLayout } from "../layouts/MainLayout";
 import { ImageCropModal } from "../components/ImageCropModal";
+import { compressImage } from "../utils/imageCompress";
 
 const RequiredStar = () => (
   <span className="text-red-600 font-bold ml-0.5" aria-hidden="true">
@@ -50,7 +51,6 @@ export const PlayerRegisterPage: React.FC = () => {
     role: "",
     batting_style: "",
     bowling_style: "",
-    transaction_id: "",
   });
 
   // Player photo upload with optional interactive portrait crop
@@ -144,10 +144,10 @@ export const PlayerRegisterPage: React.FC = () => {
       errs.phone = "Phone number must be exactly 10 digits (numbers only).";
     }
 
-    // Email is MANDATORY so duplicate registrations per tournament are prevented reliably
+    // Email is OPTIONAL; validate format only when provided
     const cleanEmail = form.email.trim();
-    if (!cleanEmail || !EMAIL_REGEX.test(cleanEmail)) {
-      errs.email = "Enter a valid email address (required).";
+    if (cleanEmail && !EMAIL_REGEX.test(cleanEmail)) {
+      errs.email = "Enter a valid email address or leave it empty.";
     }
 
     if (!form.city.trim()) errs.city = "City is required.";
@@ -155,10 +155,7 @@ export const PlayerRegisterPage: React.FC = () => {
     if (!form.batting_style) errs.batting_style = "Please select a batting hand.";
     if (!form.bowling_style) errs.bowling_style = "Please select a bowling style.";
 
-    // Mandatory Payment Details: Transaction ID AND Payment Screenshot
-    if (form.transaction_id.trim().length < 4) {
-      errs.transaction_id = "Payment Transaction ID / UTR is mandatory (minimum 4 characters).";
-    }
+    // Mandatory Payment Screenshot
     if (!paymentScreenshot) {
       errs.payment_screenshot = "Payment screenshot / proof photo is mandatory.";
     }
@@ -188,9 +185,12 @@ export const PlayerRegisterPage: React.FC = () => {
       fd.append("role", form.role);
       fd.append("batting_style", form.batting_style);
       fd.append("bowling_style", form.bowling_style);
-      fd.append("transaction_id", form.transaction_id.trim());
-      if (photoFile) fd.append("photo", photoFile);
-      if (paymentScreenshot) fd.append("payment_screenshot", paymentScreenshot);
+      const [photoUpload, screenshotUpload] = await Promise.all([
+        photoFile ? compressImage(photoFile, 1200, 0.85) : Promise.resolve(null),
+        paymentScreenshot ? compressImage(paymentScreenshot, 1600, 0.85) : Promise.resolve(null),
+      ]);
+      if (photoUpload) fd.append("photo", photoUpload);
+      if (screenshotUpload) fd.append("payment_screenshot", screenshotUpload);
 
       const res = await api.post(`/public/register/player/${token}/`, fd);
       setReceipt(res.data);
@@ -473,6 +473,16 @@ export const PlayerRegisterPage: React.FC = () => {
           </div>
         ) : (
           <div className="surface-elevated rounded-2xl p-6 sm:p-8">
+            {resolveMediaUrl(tournament.banner) && (
+              <div className="-mx-6 -mt-6 sm:-mx-8 sm:-mt-8 mb-5 rounded-t-2xl overflow-hidden bg-slate-900/5 border-b border-slate-200">
+                <img
+                  src={resolveMediaUrl(tournament.banner) || ""}
+                  alt={`${tournament.name} banner`}
+                  className="w-full h-auto max-h-[80vh] object-contain mx-auto"
+                  decoding="async"
+                />
+              </div>
+            )}
             <div className="flex items-center justify-between gap-4 pb-5 border-b border-slate-200 flex-wrap">
               <div className="flex items-center gap-3.5">
                 <div className="w-14 h-14 rounded-xl bg-white border-2 border-amber-400 p-1 flex items-center justify-center shrink-0 overflow-hidden shadow-xs">
@@ -644,11 +654,10 @@ export const PlayerRegisterPage: React.FC = () => {
 
                 <div>
                   <label className="field-label">
-                    Email Address <RequiredStar />
+                    Email Address <span className="text-slate-400 font-normal">(Optional)</span>
                   </label>
                   <input
                     type="email"
-                    required
                     value={form.email}
                     onChange={(e) => {
                       setForm({ ...form, email: e.target.value });
@@ -767,7 +776,7 @@ export const PlayerRegisterPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Mandatory Payment Details: Transaction ID + Payment Screenshot */}
+              {/* Mandatory Payment Details: Scan QR + Payment Screenshot */}
               <div className="p-5 rounded-xl surface-gold space-y-4">
                 <div className="flex items-center gap-2 text-sm font-bold text-amber-900">
                   <CreditCard className="w-4 h-4 text-amber-700" /> Registration Fee Payment
@@ -776,7 +785,7 @@ export const PlayerRegisterPage: React.FC = () => {
 
                 <div className="flex flex-col sm:flex-row items-center gap-5">
                   {tournament.payment_qr_code && (
-                    <div className="w-40 h-40 rounded-xl bg-white p-2 border border-amber-300 shrink-0 shadow-xs">
+                    <div className="w-60 h-60 sm:w-56 sm:h-56 rounded-xl bg-white p-2 border border-amber-300 shrink-0 shadow-xs">
                       <img
                         src={resolveMediaUrl(tournament.payment_qr_code) || ""}
                         alt="Scan QR to Pay"
@@ -786,19 +795,21 @@ export const PlayerRegisterPage: React.FC = () => {
                   )}
                   <div className="space-y-1.5 text-sm text-slate-700 flex-1">
                     {tournament.registration_fee > 0 && (
-                      <p>
+                      <p className="text-base">
                         Registration Fee:{" "}
-                        <strong className="text-slate-900">
+                        <strong className="text-slate-900 text-xl font-display">
                           {formatCurrency(tournament.registration_fee, tournament.currency_symbol)}
                         </strong>
                       </p>
                     )}
-                    <p>
-                      GPay / PhonePe / Paytm Number:{" "}
-                      <strong className="text-slate-900 font-mono text-base">
-                        {tournament.payment_phone || "8919910279"}
-                      </strong>
-                    </p>
+                    {tournament.payment_phone && (
+                      <p>
+                        PhonePe / UPI Number:{" "}
+                        <strong className="text-slate-900 font-mono text-base">
+                          {tournament.payment_phone}
+                        </strong>
+                      </p>
+                    )}
                     {tournament.payment_upi_id && (
                       <p>
                         UPI ID:{" "}
@@ -809,31 +820,9 @@ export const PlayerRegisterPage: React.FC = () => {
                     )}
                     <p className="text-xs text-slate-500 pt-1">
                       {tournament.payment_instructions ||
-                        "Complete payment via GPay / PhonePe / Paytm to the number or QR code above, then enter your Transaction ID and upload the payment screenshot below."}
+                        "Scan the QR code above with PhonePe (or any UPI app), pay the registration fee, then upload the payment screenshot below."}
                     </p>
                   </div>
-                </div>
-
-                <div>
-                  <label className="field-label">
-                    Transaction ID / UTR Number <RequiredStar />
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={form.transaction_id}
-                    onChange={(e) => {
-                      setForm({ ...form, transaction_id: e.target.value });
-                      setFieldErrors({ ...fieldErrors, transaction_id: "" });
-                    }}
-                    placeholder="Enter UPI Transaction ID / UTR (letters & numbers allowed)"
-                    className="field-input bg-white"
-                  />
-                  {fieldErrors.transaction_id && (
-                    <p className="text-xs text-red-600 font-medium mt-1">
-                      {fieldErrors.transaction_id}
-                    </p>
-                  )}
                 </div>
 
                 {/* Mandatory Payment Screenshot Upload */}
@@ -867,7 +856,7 @@ export const PlayerRegisterPage: React.FC = () => {
                         />
                       </label>
                       <p className="text-xs text-slate-500 mt-1">
-                        Upload the GPay / PhonePe / UPI payment confirmation screenshot.
+                        Upload the PhonePe / UPI payment success screenshot. Required to submit.
                       </p>
                       {fieldErrors.payment_screenshot && (
                         <p className="text-xs text-red-600 font-medium mt-1">
@@ -881,10 +870,14 @@ export const PlayerRegisterPage: React.FC = () => {
 
               <button
                 type="submit"
-                disabled={submitting}
-                className="w-full py-3 rounded-xl btn-primary font-display font-bold text-base"
+                disabled={submitting || !paymentScreenshot}
+                className="w-full py-3 rounded-xl btn-primary font-display font-bold text-base disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                {submitting ? "Submitting Registration..." : "Submit Player Registration"}
+                {submitting
+                  ? "Submitting Registration..."
+                  : !paymentScreenshot
+                  ? "Upload Payment Screenshot to Submit"
+                  : "Submit Player Registration"}
               </button>
             </form>
           </div>

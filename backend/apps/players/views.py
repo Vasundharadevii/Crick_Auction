@@ -492,11 +492,7 @@ class PublicPlayerRegistrationView(APIView):
             errors["bowling_style"] = ["Please select a bowling style."]
         if not photo:
             errors["photo"] = ["Player photo is required."]
-        # Mandatory payment details: Transaction ID AND Payment Screenshot
-        if len(transaction_id) < 4:
-            errors["transaction_id"] = [
-                "Payment Transaction ID / UTR is mandatory (minimum 4 characters)."
-            ]
+        # Mandatory payment proof: Payment Screenshot (Transaction ID is optional / not collected)
         if not payment_screenshot:
             errors["payment_screenshot"] = [
                 "Payment screenshot / proof photo is mandatory."
@@ -535,7 +531,7 @@ class PublicPlayerRegistrationView(APIView):
             player=player,
             amount=tournament.registration_fee,
             currency=tournament.currency,
-            payment_method=Payment.Method.UPI if transaction_id else Payment.Method.MANUAL,
+            payment_method=Payment.Method.UPI,
             status=Payment.Status.PENDING,
             transaction_id=transaction_id,
             screenshot=payment_screenshot,

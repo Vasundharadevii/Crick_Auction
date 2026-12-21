@@ -27,6 +27,7 @@ import { api, extractErrorMessage, formatCurrency, resolveMediaUrl } from "../se
 import { useAuth } from "../hooks/useAuth";
 import { PaymentRecord, Player, Team, Tournament } from "../types";
 import { MainLayout } from "../layouts/MainLayout";
+import { compressImage } from "../utils/imageCompress";
 import { TeamsManagerTab } from "../components/dashboard/TeamsManagerTab";
 import { PlayersManagerTab } from "../components/dashboard/PlayersManagerTab";
 import { PaymentsManagerTab } from "../components/dashboard/PaymentsManagerTab";
@@ -61,7 +62,10 @@ export const TournamentManagePage: React.FC = () => {
   const [pricingError, setPricingError] = useState("");
 
   // Payment details
-  const [payPhone, setPayPhone] = useState("8919910279");
+  const [payPhone, setPayPhone] = useState("");
+  const [payFee, setPayFee] = useState("");
+  const [bannerFile, setBannerFile] = useState<File | null>(null);
+  const [paySaving, setPaySaving] = useState(false);
   const [payUpi, setPayUpi] = useState("");
   const [payNote, setPayNote] = useState("");
   const [qrFile, setQrFile] = useState<File | null>(null);
@@ -109,7 +113,8 @@ export const TournamentManagePage: React.FC = () => {
         )
       );
       setBidIncrementInput(String(Math.round(tRes.data.settings?.min_bid_increment || 1000)));
-      setPayPhone(tRes.data.payment_phone || "8919910279");
+      setPayPhone(tRes.data.payment_phone || "");
+      setPayFee(String(Math.round(Number(tRes.data.registration_fee) || 0)));
       setPayUpi(tRes.data.payment_upi_id || "");
       setPayNote(tRes.data.payment_instructions || "");
       setCreatorNameInput(tRes.data.creator_name || tRes.data.organizer_name || "");
@@ -211,16 +216,26 @@ export const TournamentManagePage: React.FC = () => {
   const handleSavePaymentDetails = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!tournament) return;
-    const fd = new FormData();
-    fd.append("payment_phone", payPhone.trim());
-    fd.append("payment_upi_id", payUpi.trim());
-    fd.append("payment_instructions", payNote.trim());
-    if (qrFile) fd.append("payment_qr_code", qrFile);
-    await api.patch(`/tournaments/${tournament.id}/`, fd);
-    setQrFile(null);
-    setPaySavedMsg("Payment details saved!");
-    window.setTimeout(() => setPaySavedMsg(""), 3000);
-    loadAll();
+    setPaySaving(true);
+    try {
+      const fd = new FormData();
+      fd.append("payment_phone", payPhone.trim());
+      fd.append("payment_upi_id", payUpi.trim());
+      fd.append("payment_instructions", payNote.trim());
+      fd.append("registration_fee", payFee || "0");
+      if (qrFile) fd.append("payment_qr_code", qrFile);
+      if (bannerFile) fd.append("banner", await compressImage(bannerFile, 2000, 0.88));
+      await api.patch(`/tournaments/${tournament.id}/`, fd);
+      setQrFile(null);
+      setBannerFile(null);
+      setPaySavedMsg("Payment details saved!");
+      window.setTimeout(() => setPaySavedMsg(""), 3000);
+      loadAll();
+    } catch (err: any) {
+      alert(extractErrorMessage(err, "Could not save payment details."));
+    } finally {
+      setPaySaving(false);
+    }
   };
 
   const handleAdminApprove = async () => {
@@ -901,13 +916,49 @@ export const TournamentManagePage: React.FC = () => {
 
                 <div className="md:col-span-3 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
+                    <label className="field-label">
+                      Player Registration Fee ({tournament.currency_symbol})
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={payFee}
+                      onChange={(e) => setPayFee(e.target.value.replace(/[^\d]/g, ""))}
+                      className="field-input"
+                    />
+                  </div>
+                  <div>
+                    <label className="field-label">Tournament Banner</label>
+                    <div className="flex items-center gap-2">
+                      {tournament.banner && (
+                        <img
+                          src={resolveMediaUrl(tournament.banner) || ""}
+                          alt="Banner"
+                          className="h-10 w-20 rounded object-contain bg-white border border-slate-300"
+                        />
+                      )}
+                      <label className="px-3 py-2 rounded-lg surface-blue hover:bg-blue-100 text-xs font-semibold text-blue-800 cursor-pointer inline-flex items-center gap-1.5 min-w-0">
+                        <Upload className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">
+                          {bannerFile ? bannerFile.name : tournament.banner ? "Change Banner" : "Upload Banner"}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => setBannerFile(e.target.files?.[0] || null)}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                  <div>
                     <label className="field-label">Payment Phone (GPay / PhonePe / Paytm)</label>
                     <input
                       type="tel"
                       inputMode="numeric"
                       value={payPhone}
                       onChange={(e) => setPayPhone(e.target.value.replace(/[^\d+ ]/g, ""))}
-                      placeholder="8919910279"
+                      placeholder="10-digit payment number"
                       className="field-input"
                     />
                   </div>
@@ -916,7 +967,7 @@ export const TournamentManagePage: React.FC = () => {
                     <input
                       value={payUpi}
                       onChange={(e) => setPayUpi(e.target.value)}
-                      placeholder="8919910279@ybl"
+                      placeholder="yourname@ybl"
                       className="field-input"
                     />
                   </div>
@@ -925,16 +976,17 @@ export const TournamentManagePage: React.FC = () => {
                     <input
                       value={payNote}
                       onChange={(e) => setPayNote(e.target.value)}
-                      placeholder="Pay fee via GPay / PhonePe and enter your Transaction ID."
+                      placeholder="Scan the PhonePe QR, pay the fee, and upload the payment screenshot."
                       className="field-input"
                     />
                   </div>
                   <div className="sm:col-span-2">
                     <button
                       type="submit"
-                      className="px-5 py-2.5 rounded-lg btn-primary text-sm inline-flex items-center gap-1.5"
+                      disabled={paySaving}
+                      className="px-5 py-2.5 rounded-lg btn-primary text-sm inline-flex items-center gap-1.5 disabled:opacity-50"
                     >
-                      <Save className="w-4 h-4" /> Save Payment Details
+                      <Save className="w-4 h-4" /> {paySaving ? "Saving..." : "Save Payment Details"}
                     </button>
                   </div>
                 </div>

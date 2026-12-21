@@ -1486,7 +1486,7 @@ export const LiveAuctionPage: React.FC = () => {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -10 }}
                 transition={{ duration: 0.25, ease: "easeOut" }}
-                className="w-full grid grid-cols-1 lg:grid-cols-[305px_305px_305px] xl:grid-cols-[340px_340px_340px] justify-center gap-5 xl:gap-7 items-center"
+                className="w-full grid grid-cols-1 lg:grid-cols-[340px_305px_305px] xl:grid-cols-[390px_340px_340px] justify-center gap-5 xl:gap-7 items-center"
               >
                 {/* --------------------------------------------------------- */}
                 {/* RIGHT CARD — BIDDING DETAILS (Balanced Equal Size)        */}
@@ -1672,7 +1672,7 @@ export const LiveAuctionPage: React.FC = () => {
                 {/* --------------------------------------------------------- */}
                 {/* LEFT CARD — PLAYER DETAILS (Balanced Equal Size)          */}
                 {/* --------------------------------------------------------- */}
-                <section className="order-2 lg:order-1 w-full lg:h-[420px] xl:h-[455px] ipl-luxury-card rounded-2xl px-4 xl:px-5 py-3.5 xl:py-4 flex flex-col justify-between">
+                <section className="order-2 lg:order-1 w-full lg:h-[420px] xl:h-[455px] ipl-luxury-card rounded-2xl px-3 xl:px-4 py-3.5 xl:py-4 flex flex-col justify-between">
                   {/* Top Angled Metallic Gold Ribbon — Playing Role (Noticeably Larger for Live Broadcast & YouTube) */}
                   <div className="relative z-10 flex justify-center shrink-0">
                     <div className="ipl-gold-ribbon px-8 py-2 font-display text-base sm:text-lg xl:text-[1.3rem] font-black uppercase tracking-[0.14em] leading-none">
@@ -1690,10 +1690,10 @@ export const LiveAuctionPage: React.FC = () => {
                         .reduce((max, w) => Math.max(max, w.length), 0);
                       const nameSizeCls =
                         longestWord >= 12
-                          ? "text-lg xl:text-[1.52rem] tracking-[0.03em]"
+                          ? "text-xl xl:text-[1.75rem] tracking-[0.02em]"
                           : longestWord >= 10
-                          ? "text-xl xl:text-[1.78rem] tracking-[0.04em]"
-                          : "text-2xl xl:text-[2.02rem] tracking-[0.05em]";
+                          ? "text-2xl xl:text-[2.05rem] tracking-[0.03em]"
+                          : "text-[1.7rem] xl:text-[2.35rem] tracking-[0.04em]";
                       return (
                         <h2
                           className={`font-display ${nameSizeCls} font-extrabold uppercase leading-tight break-words ipl-player-name-glow`}
@@ -1707,84 +1707,84 @@ export const LiveAuctionPage: React.FC = () => {
                   {/* Clean Spacious Icon-Led Rows */}
                   <div className="relative z-10 flex-1 flex flex-col justify-evenly divide-y divide-blue-300/20">
                     {displaySettings.show_age && (
-                      <div className="flex items-center justify-between gap-2 py-1.5">
-                        <div className="flex items-center gap-2.5 text-blue-200/90">
-                          <Calendar className="w-4 h-4 text-[#f4ca44] shrink-0" />
-                          <span className="text-[10.5px] font-bold uppercase tracking-[0.14em]">AGE</span>
+                      <div className="flex items-center justify-between gap-2 py-1.5 xl:py-2">
+                        <div className="flex items-center gap-1.5 text-blue-200/90 shrink-0">
+                          <Calendar className="w-3.5 h-3.5 text-[#f4ca44] shrink-0" />
+                          <span className="text-[10px] xl:text-[11px] font-bold uppercase tracking-[0.04em] whitespace-nowrap">AGE</span>
                         </div>
-                        <span className="font-display text-xs xl:text-sm font-extrabold uppercase text-[#f4ca44]">
+                        <span className="font-display text-base xl:text-xl font-extrabold uppercase text-[#f4ca44] min-w-0 flex-1 text-right leading-tight break-words">
                           {currentPlayer.age ? `${currentPlayer.age} YEARS` : "—"}
                         </span>
                       </div>
                     )}
 
                     {displaySettings.show_city && (
-                      <div className="flex items-center justify-between gap-2 py-1.5">
-                        <div className="flex items-center gap-2.5 text-blue-200/90">
-                          <MapPin className="w-4 h-4 text-[#f4ca44] shrink-0" />
-                          <span className="text-[10.5px] font-bold uppercase tracking-[0.14em]">
+                      <div className="flex items-center justify-between gap-2 py-1.5 xl:py-2">
+                        <div className="flex items-center gap-1.5 text-blue-200/90 shrink-0">
+                          <MapPin className="w-3.5 h-3.5 text-[#f4ca44] shrink-0" />
+                          <span className="text-[10px] xl:text-[11px] font-bold uppercase tracking-[0.04em] whitespace-nowrap">
                             {displaySettings.show_overseas && currentPlayer.is_overseas
                               ? "OVERSEAS • CITY"
                               : "CITY"}
                           </span>
                         </div>
-                        <span className="font-display text-xs xl:text-sm font-bold text-white truncate max-w-[165px] text-right">
+                        <span className="font-display text-base xl:text-xl font-bold text-white min-w-0 flex-1 text-right leading-tight break-words">
                           {currentPlayer.city || "—"}
                         </span>
                       </div>
                     )}
 
                     {displaySettings.show_batting_style && (
-                      <div className="flex items-center justify-between gap-2 py-1.5">
-                        <div className="flex items-center gap-2.5 text-blue-200/90">
-                          <Activity className="w-4 h-4 text-[#f4ca44] shrink-0" />
-                          <span className="text-[10.5px] font-bold uppercase tracking-[0.14em]">
-                            BATTING STYLE
+                      <div className="flex items-center justify-between gap-2 py-1.5 xl:py-2">
+                        <div className="flex items-center gap-1.5 text-blue-200/90 shrink-0">
+                          <Activity className="w-3.5 h-3.5 text-[#f4ca44] shrink-0" />
+                          <span className="text-[10px] xl:text-[11px] font-bold uppercase tracking-[0.04em] whitespace-nowrap">
+                            BATTING
                           </span>
                         </div>
-                        <span className="font-display text-xs xl:text-sm font-bold text-white truncate max-w-[165px] text-right">
+                        <span className="font-display text-base xl:text-xl font-bold text-white min-w-0 flex-1 text-right leading-tight break-words">
                           {currentPlayer.batting_style_display || "—"}
                         </span>
                       </div>
                     )}
 
                     {displaySettings.show_bowling_style && (
-                      <div className="flex items-center justify-between gap-2 py-1.5">
-                        <div className="flex items-center gap-2.5 text-blue-200/90">
-                          <Crosshair className="w-4 h-4 text-[#f4ca44] shrink-0" />
-                          <span className="text-[10.5px] font-bold uppercase tracking-[0.14em]">
-                            BOWLING STYLE
+                      <div className="flex items-center justify-between gap-2 py-1.5 xl:py-2">
+                        <div className="flex items-center gap-1.5 text-blue-200/90 shrink-0">
+                          <Crosshair className="w-3.5 h-3.5 text-[#f4ca44] shrink-0" />
+                          <span className="text-[10px] xl:text-[11px] font-bold uppercase tracking-[0.04em] whitespace-nowrap">
+                            BOWLING
                           </span>
                         </div>
-                        <span className="font-display text-xs xl:text-sm font-bold text-white truncate max-w-[165px] text-right">
+                        <span className="font-display text-base xl:text-xl font-bold text-white min-w-0 flex-1 text-right leading-tight break-words">
                           {currentPlayer.bowling_style_display || "—"}
                         </span>
                       </div>
                     )}
 
                     {displaySettings.show_category && (
-                      <div className="flex items-center justify-between gap-2 py-1.5">
-                        <div className="flex items-center gap-2.5 text-blue-200/90">
-                          <Star className="w-4 h-4 text-[#f4ca44] shrink-0" />
-                          <span className="text-[10.5px] font-bold uppercase tracking-[0.14em]">
+                      <div className="flex items-center justify-between gap-2 py-1.5 xl:py-2">
+                        <div className="flex items-center gap-1.5 text-blue-200/90 shrink-0">
+                          <Star className="w-3.5 h-3.5 text-[#f4ca44] shrink-0" />
+                          <span className="text-[10px] xl:text-[11px] font-bold uppercase tracking-[0.04em] whitespace-nowrap">
                             CATEGORY
                           </span>
                         </div>
-                        <span className="font-display text-xs xl:text-sm font-extrabold uppercase text-[#f4ca44] truncate max-w-[165px] text-right">
+                        <span className="font-display text-base xl:text-xl font-extrabold uppercase text-[#f4ca44] min-w-0 flex-1 text-right leading-tight break-words">
                           {currentPlayer.category_tier_display || currentPlayer.category_name || "Silver Player"}
                         </span>
                       </div>
                     )}
 
                     {displaySettings.show_stats && hasPlayerStats && (
-                      <div className="flex items-center justify-between gap-2 py-1.5">
-                        <div className="flex items-center gap-2.5 text-blue-200/90">
-                          <Trophy className="w-4 h-4 text-[#f4ca44] shrink-0" />
-                          <span className="text-[10.5px] font-bold uppercase tracking-[0.14em]">
+                      <div className="flex items-center justify-between gap-2 py-1.5 xl:py-2">
+                        <div className="flex items-center gap-1.5 text-blue-200/90 shrink-0">
+                          <Trophy className="w-3.5 h-3.5 text-[#f4ca44] shrink-0" />
+                          <span className="text-[10px] xl:text-[11px] font-bold uppercase tracking-[0.04em] whitespace-nowrap">
                             STATS
                           </span>
                         </div>
-                        <span className="font-display text-xs xl:text-sm font-bold text-white tabular-nums text-right">
+                        <span className="font-display text-base xl:text-xl font-bold text-white tabular-nums min-w-0 flex-1 text-right leading-tight break-words">
                           {currentPlayer.matches}M • {currentPlayer.runs}R • {currentPlayer.wickets}W
                         </span>
                       </div>

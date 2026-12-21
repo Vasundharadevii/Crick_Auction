@@ -178,6 +178,9 @@ class TournamentViewSet(viewsets.ModelViewSet):
             extra["organizer_email"] = user.email
         if not serializer.validated_data.get("organizer_phone") and getattr(user, "phone", ""):
             extra["organizer_phone"] = user.phone
+        # Each tournament uses only its organizer-provided payment number (no hardcoded fallback)
+        if "payment_phone" not in serializer.validated_data:
+            extra["payment_phone"] = ""
         serializer.save(**extra)
 
     @action(detail=True, methods=["post"], url_path="approve-tournament")

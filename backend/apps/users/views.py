@@ -4,10 +4,11 @@ from django.utils.text import slugify
 from rest_framework import permissions, status, viewsets
 from rest_framework.authtoken.models import Token
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from .models import User, Organization
-from .permissions import IsOrganizerOrAdmin, IsPlatformAdmin
+from .permissions import IsOrganizerOrAdmin, IsPlatformAdmin, is_platform_admin
 from .serializers import (
     UserSerializer,
     UserCreateSerializer,
@@ -210,6 +211,25 @@ class UpdateAdminCredentialsView(APIView):
 class UserViewSet(viewsets.ModelViewSet):
     queryset = User.objects.all().order_by("-created_at")
     permission_classes = [IsOrganizerOrAdmin]
+
+    def get_permissions(self):
+        # Editing/deleting arbitrary accounts is Platform Admin only (enforced server-side)
+        if self.action in ("update", "partial_update", "destroy"):
+            return [IsPlatformAdmin()]
+        return super().get_permissions()
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if is_platform_admin(self.request.user):
+            return qs
+        # Organizers never see Platform Admin accounts
+        return qs.filter(is_superuser=False).exclude(role=User.Role.ADMIN)
+
+    def perform_create(self, serializer):
+        if not is_platform_admin(self.request.user):
+            if serializer.validated_data.get("role") == User.Role.ADMIN:
+                raise PermissionDenied("Only the Platform Admin can create administrator accounts.")
+        serializer.save()
 
     def get_serializer_class(self):
         if self.action == "create":

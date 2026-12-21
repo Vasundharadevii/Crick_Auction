@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { Shield, Upload, CheckCircle2, Trophy, Crop } from "lucide-react";
-import { api, extractErrorMessage, formatCurrency } from "../services/api";
+import { api, extractErrorMessage, formatCurrency, resolveMediaUrl } from "../services/api";
 import { Tournament } from "../types";
 import { MainLayout } from "../layouts/MainLayout";
 import { ImageCropModal } from "../components/ImageCropModal";
@@ -138,6 +138,16 @@ export const TeamRegisterPage: React.FC = () => {
           </div>
         ) : (
           <div className="surface-elevated rounded-2xl p-6 sm:p-8">
+            {resolveMediaUrl(tournament.banner) && (
+              <div className="-mx-6 -mt-6 sm:-mx-8 sm:-mt-8 mb-5 rounded-t-2xl overflow-hidden bg-slate-900/5 border-b border-slate-200">
+                <img
+                  src={resolveMediaUrl(tournament.banner) || ""}
+                  alt={`${tournament.name} banner`}
+                  className="w-full h-auto max-h-[80vh] object-contain mx-auto"
+                  decoding="async"
+                />
+              </div>
+            )}
             <div className="flex items-center gap-3.5 pb-5 border-b border-slate-200">
               <div className="w-12 h-12 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center">
                 <Trophy className="w-6 h-6 text-blue-700" />
