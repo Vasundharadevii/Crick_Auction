@@ -427,6 +427,15 @@ export const AdminPortalPage: React.FC = () => {
                   key={t.id}
                   className="p-4 rounded-xl bg-[#fffdf8] border border-[#d8cfbe] flex flex-wrap items-center justify-between gap-4"
                 >
+                  <div className="flex items-center gap-3 min-w-0">
+                  {resolveMediaUrl(t.banner) && (
+                    <img
+                      src={resolveMediaUrl(t.banner) || ""}
+                      alt={`${t.name} banner`}
+                      className="h-16 w-32 rounded-lg object-contain bg-white border border-[#d8cfbe] shrink-0"
+                      loading="lazy"
+                    />
+                  )}
                   <div>
                     <div className="font-display text-lg font-bold text-[#0f2147]">{t.name}</div>
                     <div className="text-sm text-[#354c73] mt-0.5">
@@ -438,6 +447,7 @@ export const AdminPortalPage: React.FC = () => {
                       • Purse:{" "}
                       <strong>{formatCurrency(t.settings?.team_purse, t.currency_symbol)}</strong>
                     </div>
+                  </div>
                   </div>
                   <div className="flex items-center gap-2">
                     <button

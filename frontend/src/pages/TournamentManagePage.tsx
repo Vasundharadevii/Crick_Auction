@@ -28,6 +28,14 @@ import { useAuth } from "../hooks/useAuth";
 import { PaymentRecord, Player, Team, Tournament } from "../types";
 import { MainLayout } from "../layouts/MainLayout";
 import { compressImage } from "../utils/imageCompress";
+import { HelpContact } from "../types";
+import {
+  HelpContactsEditor,
+  TournamentBanner,
+  cleanHelpContacts,
+  emptyHelpContact,
+  validateHelpContacts,
+} from "../components/shared/TournamentInfo";
 import { TeamsManagerTab } from "../components/dashboard/TeamsManagerTab";
 import { PlayersManagerTab } from "../components/dashboard/PlayersManagerTab";
 import { PaymentsManagerTab } from "../components/dashboard/PaymentsManagerTab";
@@ -79,6 +87,7 @@ export const TournamentManagePage: React.FC = () => {
   const [creatorSaving, setCreatorSaving] = useState(false);
   const [creatorSavedMsg, setCreatorSavedMsg] = useState("");
   const [resettingDemo, setResettingDemo] = useState(false);
+  const [helpContacts, setHelpContacts] = useState<HelpContact[]>([emptyHelpContact()]);
 
   const loadAll = useCallback(async () => {
     if (!tournamentId) return;
@@ -119,6 +128,11 @@ export const TournamentManagePage: React.FC = () => {
       setPayNote(tRes.data.payment_instructions || "");
       setCreatorNameInput(tRes.data.creator_name || tRes.data.organizer_name || "");
       setCreatorPhoneInput(tRes.data.creator_phone || tRes.data.organizer_phone || "");
+      setHelpContacts(
+        tRes.data.help_contacts && tRes.data.help_contacts.length > 0
+          ? tRes.data.help_contacts
+          : [emptyHelpContact()]
+      );
       setTeams(tmRes.data);
       setPlayers(pRes.data);
       setPayments(payRes.data);
@@ -267,14 +281,20 @@ export const TournamentManagePage: React.FC = () => {
   const handleSaveCreatorDetails = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!tournament) return;
+    const helpError = validateHelpContacts(helpContacts);
+    if (helpError) {
+      alert(helpError);
+      return;
+    }
     setCreatorSaving(true);
     setCreatorSavedMsg("");
     try {
       await api.patch(`/tournaments/${tournament.id}/`, {
         organizer_name: creatorNameInput.trim(),
         organizer_phone: creatorPhoneInput.trim(),
+        help_contacts: cleanHelpContacts(helpContacts),
       });
-      setCreatorSavedMsg("Creator details saved!");
+      setCreatorSavedMsg("Creator & help contact details saved!");
       window.setTimeout(() => setCreatorSavedMsg(""), 3000);
       await loadAll();
     } catch (err: any) {
@@ -376,6 +396,11 @@ export const TournamentManagePage: React.FC = () => {
   return (
     <MainLayout>
       <div className="w-full max-w-[1800px] mx-auto px-3 sm:px-5 lg:px-6 py-6 space-y-6">
+        <TournamentBanner
+          tournament={tournament}
+          maxHeightClass="max-h-[45vh]"
+          className="rounded-2xl border border-slate-200 bg-white"
+        />
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0">
@@ -798,7 +823,7 @@ export const TournamentManagePage: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <Trophy className="w-5 h-5 text-blue-700" />
                   <h2 className="font-display text-lg font-bold text-slate-900">
-                    Tournament Logo &amp; Auction Creator Details
+                    Tournament Logo, Creator &amp; Help Contacts
                   </h2>
                 </div>
                 {(creatorSavedMsg || logoSavedMsg) && (
@@ -858,13 +883,22 @@ export const TournamentManagePage: React.FC = () => {
                     />
                   </div>
                   <div className="sm:col-span-2">
+                    <label className="field-label">
+                      Help Contact Numbers <span className="text-red-600 font-bold">*</span>
+                    </label>
+                    <p className="text-[11px] text-slate-600 mb-2">
+                      Shown to players and teams on the registration pages. At least one is required.
+                    </p>
+                    <HelpContactsEditor value={helpContacts} onChange={setHelpContacts} />
+                  </div>
+                  <div className="sm:col-span-2">
                     <button
                       type="submit"
                       disabled={creatorSaving}
                       className="px-5 py-2.5 rounded-lg btn-primary text-sm inline-flex items-center gap-1.5 disabled:opacity-50"
                     >
                       <Save className="w-4 h-4" />
-                      {creatorSaving ? "Saving..." : "Save Creator Details"}
+                      {creatorSaving ? "Saving..." : "Save Creator & Help Contacts"}
                     </button>
                   </div>
                 </div>

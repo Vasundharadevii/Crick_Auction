@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { HelpContactsBox, TournamentBanner } from "../components/shared/TournamentInfo";
 import { Link, useParams } from "react-router-dom";
 import {
   Gavel,
@@ -76,6 +77,12 @@ export const TournamentPublicPage: React.FC = () => {
   return (
     <MainLayout>
       <div className="w-full max-w-[1800px] mx-auto px-3 sm:px-5 lg:px-6 py-6 space-y-6">
+        <TournamentBanner
+          tournament={tournament}
+          maxHeightClass="max-h-[60vh]"
+          className="rounded-2xl border border-slate-200"
+        />
+        <HelpContactsBox contacts={tournament.help_contacts} />
         <div className="surface-card rounded-2xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="flex items-center gap-4">
             <div className="w-20 h-20 rounded-2xl bg-white border-2 border-amber-400 p-1.5 flex items-center justify-center overflow-hidden shrink-0 shadow-sm">

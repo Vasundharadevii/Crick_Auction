@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Search, Shield, User, RefreshCw, Trophy, Clock, CheckCircle2, XCircle } from "lucide-react";
+import { Search, Shield, User, RefreshCw, Trophy, CheckCircle2, XCircle } from "lucide-react";
 import { api, extractErrorMessage } from "../services/api";
 import { MainLayout } from "../layouts/MainLayout";
 import { PLAYER_GRID_CLASS, PlayerCard } from "../components/shared/PlayerCard";
@@ -80,23 +80,17 @@ export const RegistrationStatusPage: React.FC = () => {
 
   const renderStatusBadge = (st: string) => {
     const upper = (st || "PENDING").toUpperCase();
-    if (upper === "APPROVED") {
-      return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-300 text-xs font-extrabold">
-          <CheckCircle2 className="w-3.5 h-3.5" /> APPROVED
-        </span>
-      );
-    }
+    // Players & teams never see "pending" — approval progress is shown only to the organizer.
     if (upper === "REJECTED") {
       return (
         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-300 text-xs font-extrabold">
-          <XCircle className="w-3.5 h-3.5" /> REJECTED
+          <XCircle className="w-3.5 h-3.5" /> NOT ACCEPTED
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-300 text-xs font-extrabold">
-        <Clock className="w-3.5 h-3.5" /> PENDING APPROVAL
+      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-300 text-xs font-extrabold">
+        <CheckCircle2 className="w-3.5 h-3.5" /> REGISTRATION SUCCESSFUL
       </span>
     );
   };
@@ -108,10 +102,10 @@ export const RegistrationStatusPage: React.FC = () => {
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900">
-                Check Registration &amp; Payment Status
+                View My Registration
               </h1>
               <p className="text-sm text-slate-600 mt-1">
-                Enter your Registration Code, Player Serial Code, Email, or 10-digit Phone number to view live approval updates.
+                Enter your Registration Code, Player Serial Code, Email, or 10-digit Phone number to view your registration details.
               </p>
               {results?.scoped_tournament && (
                 <div className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-900 text-xs font-bold">
@@ -129,7 +123,7 @@ export const RegistrationStatusPage: React.FC = () => {
                 className="px-4 py-2 rounded-xl btn-secondary text-xs font-semibold inline-flex items-center gap-1.5"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-                Refresh Live Status
+                Refresh
               </button>
             )}
           </div>
@@ -226,16 +220,21 @@ export const RegistrationStatusPage: React.FC = () => {
                             </div>
                             <div className="flex flex-wrap items-center gap-1.5">
                               {renderStatusBadge(p.registration_status)}
-                              <span
-                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                                  p.payment_status === "PAID" || p.payment_status === "MANUALLY_VERIFIED"
-                                    ? "bg-blue-50 text-blue-800 border-blue-200"
-                                    : "bg-amber-50 text-amber-800 border-amber-200"
-                                }`}
-                              >
-                                Payment: {p.payment_status}
-                              </span>
+                              {(p.payment_status === "PAID" || p.payment_status === "MANUALLY_VERIFIED") && (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold border bg-blue-50 text-blue-800 border-blue-200">
+                                  Payment Received
+                                </span>
+                              )}
                             </div>
+                            {(p.jersey_number || p.tshirt_size) && (
+                              <div className="text-[11px] text-slate-600">
+                                Jersey: <strong className="text-slate-800">{p.jersey_number ? `#${p.jersey_number}` : "—"}</strong>
+                                {" • "}T-Shirt:{" "}
+                                <strong className="text-slate-800">
+                                  {p.tshirt_size === "XXXL" ? "3XL" : p.tshirt_size || "—"}
+                                </strong>
+                              </div>
+                            )}
                           </div>
                         }
                       />

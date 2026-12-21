@@ -5,6 +5,7 @@ import { api, extractErrorMessage, formatCurrency, resolveMediaUrl } from "../se
 import { Tournament } from "../types";
 import { MainLayout } from "../layouts/MainLayout";
 import { ImageCropModal } from "../components/ImageCropModal";
+import { HelpContactsBox, TournamentBanner } from "../components/shared/TournamentInfo";
 
 const RequiredStar = () => (
   <span className="text-red-600 font-bold ml-0.5" aria-hidden="true">
@@ -101,14 +102,22 @@ export const TeamRegisterPage: React.FC = () => {
         ) : !tournament ? (
           <div className="surface-card rounded-2xl p-8 text-center text-red-600">{error}</div>
         ) : receipt ? (
-          <div className="surface-elevated rounded-2xl p-8 text-center border-emerald-200">
+          <div className="surface-elevated rounded-2xl p-6 sm:p-8 text-center border-emerald-200">
+            <TournamentBanner
+              tournament={tournament}
+              maxHeightClass="max-h-[50vh]"
+              className="-mx-6 -mt-6 sm:-mx-8 sm:-mt-8 mb-5 rounded-t-2xl border-b border-slate-200"
+            />
             <div className="w-14 h-14 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center mx-auto">
               <CheckCircle2 className="w-8 h-8 text-emerald-600" />
             </div>
             <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 mt-4">
-              Team Registration Submitted!
+              Team Registration Successful!
             </h1>
-            <p className="text-sm text-slate-600 mt-2">{receipt.detail}</p>
+            <p className="text-sm text-slate-600 mt-2">
+              Thank you for registering <strong className="text-slate-900">{receipt.team.name}</strong>{" "}
+              for <strong className="text-slate-900">{tournament.name}</strong>.
+            </p>
             <div className="mt-6 bg-slate-50 border border-slate-200 rounded-xl p-4 text-sm space-y-1.5 max-w-md mx-auto text-left">
               <div className="flex justify-between">
                 <span className="text-slate-500">Team:</span>
@@ -124,33 +133,39 @@ export const TeamRegisterPage: React.FC = () => {
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Status:</span>
-                <strong className="text-amber-700">{receipt.team.registration_status}</strong>
+                <strong className="text-emerald-700">Registration Successful</strong>
               </div>
             </div>
+            <HelpContactsBox
+              contacts={tournament.help_contacts}
+              className="mt-5 max-w-md mx-auto text-left"
+            />
             <div className="mt-6 flex justify-center">
               <Link
                 to="/registration-status"
                 className="px-6 py-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-semibold text-sm"
               >
-                Check Registration Status
+                View My Registration
               </Link>
             </div>
           </div>
         ) : (
           <div className="surface-elevated rounded-2xl p-6 sm:p-8">
-            {resolveMediaUrl(tournament.banner) && (
-              <div className="-mx-6 -mt-6 sm:-mx-8 sm:-mt-8 mb-5 rounded-t-2xl overflow-hidden bg-slate-900/5 border-b border-slate-200">
-                <img
-                  src={resolveMediaUrl(tournament.banner) || ""}
-                  alt={`${tournament.name} banner`}
-                  className="w-full h-auto max-h-[80vh] object-contain mx-auto"
-                  decoding="async"
-                />
-              </div>
-            )}
+            <TournamentBanner
+              tournament={tournament}
+              className="-mx-6 -mt-6 sm:-mx-8 sm:-mt-8 mb-5 rounded-t-2xl border-b border-slate-200"
+            />
             <div className="flex items-center gap-3.5 pb-5 border-b border-slate-200">
-              <div className="w-12 h-12 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center">
-                <Trophy className="w-6 h-6 text-blue-700" />
+              <div className="w-12 h-12 rounded-xl bg-white border-2 border-amber-400 p-1 flex items-center justify-center overflow-hidden">
+                {resolveMediaUrl(tournament.logo) ? (
+                  <img
+                    src={resolveMediaUrl(tournament.logo) || ""}
+                    alt={tournament.name}
+                    className="w-full h-full object-contain"
+                  />
+                ) : (
+                  <Trophy className="w-6 h-6 text-blue-700" />
+                )}
               </div>
               <div>
                 <div className="text-xs font-bold uppercase tracking-wider text-blue-700">
@@ -166,6 +181,7 @@ export const TeamRegisterPage: React.FC = () => {
               </div>
             </div>
 
+            <HelpContactsBox contacts={tournament.help_contacts} className="mt-4" />
             <p className="mt-4 text-xs text-slate-500">
               Fields marked with <span className="text-red-600 font-bold">*</span> are mandatory.
             </p>

@@ -383,6 +383,8 @@ def _build_player_registration_status_payload(player: Player, request) -> dict:
         "currency_symbol": player.tournament.currency_symbol,
         "role": player.get_role_display(),
         "batting_style": player.get_batting_style_display(),
+        "tshirt_size": player.tshirt_size,
+        "jersey_number": player.jersey_number,
         "category_tier": player.category_tier,
         "base_price": float(player.base_price or 0),
         "registration_status": player.registration_status,
@@ -548,7 +550,7 @@ class PublicPlayerRegistrationView(APIView):
 
         return Response(
             {
-                "detail": "Player registration submitted successfully! Pending organizer verification.",
+                "detail": "Registration successful! Thank you for registering for the tournament.",
                 "player": PlayerSerializer(player, context={"request": request}).data,
                 "payment": {
                     "id": payment.id,
@@ -648,6 +650,8 @@ class PublicRegistrationStatusView(APIView):
                         "currency_symbol": p.tournament.currency_symbol,
                         "role": p.get_role_display(),
                         "batting_style": p.get_batting_style_display(),
+                        "tshirt_size": p.tshirt_size,
+                        "jersey_number": p.jersey_number,
                         "category_tier": p.category_tier,
                         "base_price": float(p.base_price or 0),
                         "registration_status": p.registration_status,

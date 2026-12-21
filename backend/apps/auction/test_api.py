@@ -72,6 +72,7 @@ class CricBidEndToEndAPITests(TestCase):
                 "min_bid_increment": "5000",
                 "registration_fee": "500",
                 "logo": _dummy_png_upload("t_logo.png"),
+                "help_contacts": '[{"name": "Desk", "phone": "9876543210"}]',
             },
             format="multipart",
         )

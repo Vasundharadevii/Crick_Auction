@@ -81,12 +81,23 @@ export const DashboardPage: React.FC = () => {
               <div className="space-y-4">
                 {data.recent_tournaments.map((t) => {
                   const logo = resolveMediaUrl(t.logo);
+                  const banner = resolveMediaUrl(t.banner);
                   const isApproved = t.approval_status === "APPROVED";
                   return (
                     <div
                       key={t.id}
                       className="rounded-2xl p-5 bg-[#e6f0fe] border-2 border-[#92b7ea] hover:border-[#163d8a] shadow-sm space-y-3 transition"
                     >
+                      {banner && (
+                        <div className="-mx-5 -mt-5 mb-1 rounded-t-[14px] overflow-hidden bg-white border-b border-[#92b7ea]">
+                          <img
+                            src={banner}
+                            alt={`${t.name} banner`}
+                            className="w-full h-auto max-h-56 object-contain mx-auto"
+                            loading="lazy"
+                          />
+                        </div>
+                      )}
                       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                         <div className="flex items-center gap-4">
                           <div className="w-14 h-14 rounded-xl bg-white border border-slate-200 p-1 flex items-center justify-center overflow-hidden shrink-0">

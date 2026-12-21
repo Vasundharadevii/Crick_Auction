@@ -22,6 +22,9 @@ import { Tournament } from "../types";
 import { MainLayout } from "../layouts/MainLayout";
 import { ImageCropModal } from "../components/ImageCropModal";
 import { compressImage } from "../utils/imageCompress";
+import { HelpContactsBox, TournamentBanner } from "../components/shared/TournamentInfo";
+
+const tshirtLabel = (size?: string) => (size === "XXXL" ? "3XL" : size || "");
 
 const RequiredStar = () => (
   <span className="text-red-600 font-bold ml-0.5" aria-hidden="true">
@@ -255,6 +258,11 @@ export const PlayerRegisterPage: React.FC = () => {
             data-testid="already-registered-card"
             className="surface-elevated rounded-2xl p-6 sm:p-8 text-center border border-blue-200"
           >
+            <TournamentBanner
+              tournament={tournament}
+              maxHeightClass="max-h-[50vh]"
+              className="-mx-6 -mt-6 sm:-mx-8 sm:-mt-8 mb-5 rounded-t-2xl border-b border-slate-200"
+            />
             <div className="w-14 h-14 rounded-full bg-blue-50 border border-blue-200 flex items-center justify-center mx-auto">
               <AlertCircle className="w-8 h-8 text-blue-700" />
             </div>
@@ -263,8 +271,8 @@ export const PlayerRegisterPage: React.FC = () => {
             </h1>
             <p className="text-sm text-slate-600 mt-1.5 max-w-lg mx-auto">
               Duplicate registrations with the same email address are not allowed for{" "}
-              <strong className="text-[#0f2147]">{tournament.name}</strong>. Your current
-              registration status is shown below.
+              <strong className="text-[#0f2147]">{tournament.name}</strong>. Your registration
+              details are shown below.
             </p>
 
             {/* Player Photo + Clear Status Badges */}
@@ -286,32 +294,20 @@ export const PlayerRegisterPage: React.FC = () => {
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <span
                   className={`px-3.5 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider border ${
-                    alreadyRegistered.registration_status === "APPROVED"
-                      ? "bg-emerald-50 border-emerald-300 text-emerald-800"
-                      : alreadyRegistered.registration_status === "REJECTED"
+                    alreadyRegistered.registration_status === "REJECTED"
                       ? "bg-rose-50 border-rose-300 text-rose-800"
-                      : "bg-amber-50 border-amber-300 text-amber-900"
+                      : "bg-emerald-50 border-emerald-300 text-emerald-800"
                   }`}
                 >
-                  Registration:{" "}
-                  {alreadyRegistered.registration_status === "APPROVED"
-                    ? "Approved"
-                    : alreadyRegistered.registration_status === "REJECTED"
-                    ? "Rejected"
-                    : "Registration Submitted (Pending Approval)"}
+                  {alreadyRegistered.registration_status === "REJECTED"
+                    ? "Registration Not Accepted"
+                    : "Registration Successful"}
                 </span>
-                <span
-                  className={`px-3.5 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider border ${
-                    ["PAID", "MANUALLY_VERIFIED"].includes(alreadyRegistered.payment_status)
-                      ? "bg-emerald-50 border-emerald-300 text-emerald-800"
-                      : "bg-amber-50 border-amber-300 text-amber-900"
-                  }`}
-                >
-                  Payment:{" "}
-                  {["PAID", "MANUALLY_VERIFIED"].includes(alreadyRegistered.payment_status)
-                    ? "Payment Verified"
-                    : "Payment Verification Pending"}
-                </span>
+                {["PAID", "MANUALLY_VERIFIED"].includes(alreadyRegistered.payment_status) && (
+                  <span className="px-3.5 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider border bg-emerald-50 border-emerald-300 text-emerald-800">
+                    Payment Received
+                  </span>
+                )}
               </div>
             </div>
 
@@ -344,16 +340,30 @@ export const PlayerRegisterPage: React.FC = () => {
                   </strong>
                 </div>
               )}
-              <div className="flex justify-between gap-2">
-                <span className="text-slate-500">Auction Status:</span>
-                <strong className="text-slate-900">
-                  {alreadyRegistered.auction_status}
-                  {alreadyRegistered.sold_to_team_name
-                    ? ` (${alreadyRegistered.sold_to_team_name})`
-                    : ""}
-                </strong>
-              </div>
+              {(alreadyRegistered.jersey_number || alreadyRegistered.tshirt_size) && (
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">Jersey No. / T-Shirt Size:</span>
+                  <strong className="text-slate-900">
+                    {alreadyRegistered.jersey_number ? `#${alreadyRegistered.jersey_number}` : "—"}
+                    {" / "}
+                    {tshirtLabel(alreadyRegistered.tshirt_size) || "—"}
+                  </strong>
+                </div>
+              )}
+              {alreadyRegistered.auction_status === "SOLD" && (
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">Auction Result:</span>
+                  <strong className="text-emerald-800">
+                    SOLD
+                    {alreadyRegistered.sold_to_team ? ` to ${alreadyRegistered.sold_to_team}` : ""}
+                  </strong>
+                </div>
+              )}
             </div>
+            <HelpContactsBox
+              contacts={tournament.help_contacts}
+              className="mt-5 max-w-lg mx-auto text-left"
+            />
 
             <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
               <button
@@ -363,7 +373,7 @@ export const PlayerRegisterPage: React.FC = () => {
                 className="px-5 py-2.5 rounded-lg btn-primary text-sm inline-flex items-center gap-1.5 disabled:opacity-50"
               >
                 <RefreshCw className={`w-4 h-4 ${checkingEmail ? "animate-spin" : ""}`} />
-                {checkingEmail ? "Refreshing..." : "Refresh Status"}
+                {checkingEmail ? "Refreshing..." : "Refresh"}
               </button>
               <Link
                 to={`/registration-status?q=${encodeURIComponent(
@@ -371,7 +381,7 @@ export const PlayerRegisterPage: React.FC = () => {
                 )}&token=${encodeURIComponent(token || "")}`}
                 className="px-5 py-2.5 rounded-lg btn-secondary text-sm"
               >
-                Full Status Page
+                View My Registration
               </Link>
               <button
                 type="button"
@@ -390,18 +400,25 @@ export const PlayerRegisterPage: React.FC = () => {
             </div>
           </div>
         ) : receipt ? (
-          <div className="surface-elevated rounded-2xl p-8 text-center border-emerald-200">
+          <div className="surface-elevated rounded-2xl p-6 sm:p-8 text-center border-emerald-200">
+            <TournamentBanner
+              tournament={tournament}
+              maxHeightClass="max-h-[50vh]"
+              className="-mx-6 -mt-6 sm:-mx-8 sm:-mt-8 mb-5 rounded-t-2xl border-b border-slate-200"
+            />
             <div className="w-14 h-14 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center mx-auto">
               <CheckCircle2 className="w-8 h-8 text-emerald-600" />
             </div>
             <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 mt-4">
-              Registration Submitted!
+              Registration Successful!
             </h1>
-            <p className="text-sm text-slate-600 mt-1">{receipt.detail}</p>
+            <p className="text-sm text-slate-600 mt-1">
+              Thank you, {receipt.player.full_name}. You are registered for{" "}
+              <strong className="text-slate-900">{tournament.name}</strong>.
+            </p>
 
-            {/* Clear Registration Status Pill */}
-            <div className="mt-4 inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-50 border border-amber-300 text-amber-900 text-xs font-extrabold uppercase tracking-wider">
-              Registration Status: {receipt.player.registration_status || "PENDING"}
+            <div className="mt-4 inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-extrabold uppercase tracking-wider">
+              <CheckCircle2 className="w-3.5 h-3.5" /> Registration Successful
             </div>
 
             <div className="mt-5 bg-slate-50 border border-slate-200 rounded-xl p-5 text-sm space-y-2 text-left max-w-lg mx-auto">
@@ -440,20 +457,26 @@ export const PlayerRegisterPage: React.FC = () => {
                 </div>
               )}
               <div className="flex justify-between gap-2">
-                <span className="text-slate-500">Registration Status:</span>
-                <strong className="text-amber-800">
-                  {receipt.player.registration_status || "PENDING"}
-                </strong>
+                <span className="text-slate-500">Jersey Number:</span>
+                <strong className="text-slate-900">#{receipt.player.jersey_number}</strong>
               </div>
               <div className="flex justify-between gap-2">
-                <span className="text-slate-500">Payment Status:</span>
-                <strong className="text-amber-700">{receipt.payment.status}</strong>
+                <span className="text-slate-500">T-Shirt Size:</span>
+                <strong className="text-slate-900">{tshirtLabel(receipt.player.tshirt_size)}</strong>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500">Payment Screenshot:</span>
+                <strong className="text-emerald-700">Received</strong>
               </div>
             </div>
 
             <p className="text-xs text-slate-500 mt-4">
-              Save your Registration Code or bookmark the link below to check approval updates anytime.
+              Save your Registration Code to view your registration details anytime.
             </p>
+            <HelpContactsBox
+              contacts={tournament.help_contacts}
+              className="mt-4 max-w-lg mx-auto text-left"
+            />
 
             <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
               <Link
@@ -462,7 +485,7 @@ export const PlayerRegisterPage: React.FC = () => {
                 )}&token=${encodeURIComponent(token || "")}`}
                 className="px-6 py-2.5 rounded-lg btn-primary text-sm"
               >
-                Track My Registration Status
+                View My Registration
               </Link>
               <button
                 type="button"
@@ -471,26 +494,20 @@ export const PlayerRegisterPage: React.FC = () => {
                     receipt.player.registration_code || receipt.payment.registration_id
                   )}&token=${encodeURIComponent(token || "")}`;
                   navigator.clipboard.writeText(statusUrl).catch(() => {});
-                  alert("Registration status tracking link copied!");
+                  alert("Registration link copied!");
                 }}
                 className="px-5 py-2.5 rounded-lg btn-secondary text-sm"
               >
-                Copy Status Link
+                Copy Link
               </button>
             </div>
           </div>
         ) : (
           <div className="surface-elevated rounded-2xl p-6 sm:p-8">
-            {resolveMediaUrl(tournament.banner) && (
-              <div className="-mx-6 -mt-6 sm:-mx-8 sm:-mt-8 mb-5 rounded-t-2xl overflow-hidden bg-slate-900/5 border-b border-slate-200">
-                <img
-                  src={resolveMediaUrl(tournament.banner) || ""}
-                  alt={`${tournament.name} banner`}
-                  className="w-full h-auto max-h-[80vh] object-contain mx-auto"
-                  decoding="async"
-                />
-              </div>
-            )}
+            <TournamentBanner
+              tournament={tournament}
+              className="-mx-6 -mt-6 sm:-mx-8 sm:-mt-8 mb-5 rounded-t-2xl border-b border-slate-200"
+            />
             <div className="flex items-center justify-between gap-4 pb-5 border-b border-slate-200 flex-wrap">
               <div className="flex items-center gap-3.5">
                 <div className="w-14 h-14 rounded-xl bg-white border-2 border-amber-400 p-1 flex items-center justify-center shrink-0 overflow-hidden shadow-xs">
@@ -531,6 +548,7 @@ export const PlayerRegisterPage: React.FC = () => {
               Fields marked with <span className="text-red-600 font-bold">*</span> are mandatory.
               Player category (Star, Gold, or Silver) will be assigned by the tournament organizer.
             </p>
+            <HelpContactsBox contacts={tournament.help_contacts} className="mt-4" />
 
             {error && (
               <div className="mt-4 p-3.5 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700 font-medium">

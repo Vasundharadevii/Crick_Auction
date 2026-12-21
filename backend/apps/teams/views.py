@@ -356,7 +356,7 @@ class PublicTeamRegistrationView(APIView):
         )
         return Response(
             {
-                "detail": "Team registration submitted successfully! Pending organizer approval.",
+                "detail": "Team registration successful! Thank you for registering for the tournament.",
                 "team": TeamSerializer(team, context={"request": request}).data,
             },
             status=status.HTTP_201_CREATED,

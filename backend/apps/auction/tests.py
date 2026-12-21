@@ -324,7 +324,7 @@ class MaxBidAndAuctionEngineTests(TestCase):
         client.credentials(HTTP_AUTHORIZATION=f"Token {org_token}")
         create_t = client.post(
             "/api/tournaments/",
-            {"name": "Deccan Cup", "season": "2026"},
+            {"name": "Deccan Cup", "season": "2026", "help_contacts": [{"name": "Desk", "phone": "9876543210"}]},
             format="json",
         )
         self.assertEqual(create_t.status_code, 201)

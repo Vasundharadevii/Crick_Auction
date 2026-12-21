@@ -28,7 +28,11 @@ class NewRegistrationFlowTests(TestCase):
         self.assertEqual(self.oc.delete(f"/api/auth/users/{self.admin.id}/").status_code, 403)
         self.assertEqual(self.oc.post(f"/api/auth/users/{self.org.id}/approve-organizer/").status_code, 403)
 
+        no_help = self.oc.post("/api/tournaments/", {"name": "GMPL"}, format="multipart")
+        self.assertEqual(no_help.status_code, 400)
+        self.assertIn("help_contacts", no_help.data)
         r = self.oc.post("/api/tournaments/", {
+            "help_contacts": '[{"name": "Ravi", "phone": "98765 43210"}, {"name": "", "phone": "9123456789"}]',
             "name": "GMPL", "registration_fee": "350", "payment_instructions": "Pay via PhonePe",
             "banner": _dummy_png_upload("b.png"), "payment_qr_code": _dummy_png_upload("q.png"),
         }, format="multipart")
@@ -43,6 +47,7 @@ class NewRegistrationFlowTests(TestCase):
 
         pub = anon.get(f"/api/public/registration/player/{t.player_registration_token}/")
         self.assertEqual(pub.status_code, 200)
+        self.assertEqual(pub.data["help_contacts"], [{"name": "Ravi", "phone": "9876543210"}, {"name": "", "phone": "9123456789"}])
         self.assertTrue(pub.data["banner"]); self.assertTrue(pub.data["payment_qr_code"])
         self.assertEqual(float(pub.data["registration_fee"]), 350.0)
 
@@ -62,3 +67,4 @@ class NewRegistrationFlowTests(TestCase):
         self.assertTrue(ok.data["payment"]["screenshot"])
         self.assertEqual(ok.data["player"]["tshirt_size"], "XL")
         self.assertEqual(ok.data["player"]["jersey_number"], "18")
+        self.assertNotIn("pending", ok.data["detail"].lower())

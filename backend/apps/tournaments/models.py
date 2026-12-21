@@ -49,6 +49,11 @@ class Tournament(models.Model):
     organizer_name = models.CharField(max_length=200, blank=True)
     organizer_email = models.EmailField(blank=True)
     organizer_phone = models.CharField(max_length=30, blank=True)
+    help_contacts = models.JSONField(
+        default=list,
+        blank=True,
+        help_text='Helpline contacts shown to players and teams, e.g. [{"name": "Ravi", "phone": "9876543210"}]',
+    )
 
     currency = models.CharField(max_length=10, default="INR")
     currency_symbol = models.CharField(max_length=6, default="₹")

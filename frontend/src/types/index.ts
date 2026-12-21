@@ -78,6 +78,11 @@ export interface TournamentStats {
   auction_status: string;
 }
 
+export interface HelpContact {
+  name: string;
+  phone: string;
+}
+
 export interface Tournament {
   id: number;
   organization: number | null;
@@ -96,6 +101,7 @@ export interface Tournament {
   organizer_name: string;
   organizer_email: string;
   organizer_phone: string;
+  help_contacts?: HelpContact[];
   creator_name?: string;
   creator_phone?: string;
   currency: string;

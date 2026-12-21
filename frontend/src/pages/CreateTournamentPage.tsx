@@ -1,10 +1,17 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Trophy, Upload, Star, Image as ImageIcon } from "lucide-react";
+import { Trophy, Upload, Star, Image as ImageIcon, LifeBuoy } from "lucide-react";
 import { api, extractErrorMessage } from "../services/api";
 import { useAuth } from "../hooks/useAuth";
 import { MainLayout } from "../layouts/MainLayout";
 import { compressImage } from "../utils/imageCompress";
+import { HelpContact } from "../types";
+import {
+  HelpContactsEditor,
+  cleanHelpContacts,
+  emptyHelpContact,
+  validateHelpContacts,
+} from "../components/shared/TournamentInfo";
 
 const RequiredStar = () => <span className="text-red-600 font-bold ml-0.5">*</span>;
 
@@ -21,6 +28,11 @@ export const CreateTournamentPage: React.FC = () => {
       navigate("/admin-portal", { replace: true });
     }
     if (user) {
+      setHelpContacts((prev) =>
+        prev.length === 1 && !prev[0].phone && !prev[0].name && user.phone
+          ? [{ name: user.full_name || user.username || "", phone: String(user.phone).replace(/\D/g, "").slice(-10) }]
+          : prev
+      );
       setForm((prev) => ({
         ...prev,
         organizer_name: prev.organizer_name || user.full_name || user.username || "",
@@ -36,6 +48,7 @@ export const CreateTournamentPage: React.FC = () => {
   const [qrPreview, setQrPreview] = useState<string | null>(null);
   const [bannerFile, setBannerFile] = useState<File | null>(null);
   const [bannerPreview, setBannerPreview] = useState<string | null>(null);
+  const [helpContacts, setHelpContacts] = useState<HelpContact[]>([emptyHelpContact()]);
 
   const [form, setForm] = useState({
     name: "",
@@ -80,6 +93,11 @@ export const CreateTournamentPage: React.FC = () => {
       setError("Bid Increment must be greater than 0.");
       return;
     }
+    const helpError = validateHelpContacts(helpContacts);
+    if (helpError) {
+      setError(helpError);
+      return;
+    }
     setSubmitting(true);
     try {
       const fd = new FormData();
@@ -87,6 +105,7 @@ export const CreateTournamentPage: React.FC = () => {
         if (v !== "") fd.append(k, v);
       });
       fd.append("default_base_price", form.silver_base_price);
+      fd.append("help_contacts", JSON.stringify(cleanHelpContacts(helpContacts)));
       if (logoFile) fd.append("logo", logoFile);
       if (qrFile) fd.append("payment_qr_code", qrFile);
       if (bannerFile) fd.append("banner", await compressImage(bannerFile, 2000, 0.88));
@@ -217,9 +236,9 @@ export const CreateTournamentPage: React.FC = () => {
                   <Upload className="w-5 h-5 text-blue-700 shrink-0" />
                 )}
                 <div className="text-sm min-w-0">
-                  <div className="font-semibold text-slate-900">Tournament Logo</div>
+                  <div className="font-semibold text-slate-900">Tournament Logo (Icon)</div>
                   <div className="text-xs text-slate-600 truncate">
-                    {logoFile ? logoFile.name : "Upload PNG or JPG"}
+                    {logoFile ? logoFile.name : "Small square icon — separate from the banner below"}
                   </div>
                 </div>
                 <input
@@ -287,9 +306,10 @@ export const CreateTournamentPage: React.FC = () => {
                 <div className="flex items-center gap-3 p-4">
                   <ImageIcon className="w-5 h-5 text-blue-700 shrink-0" />
                   <div className="text-sm">
-                    <div className="font-semibold text-slate-900">Tournament Banner / Poster</div>
+                    <div className="font-semibold text-slate-900">Tournament Banner / Poster (Wide Image)</div>
                     <div className="text-xs text-slate-600">
-                      Upload PNG or JPG. Displayed prominently on Player & Team Registration pages.
+                      Upload PNG or JPG. Shown on Player & Team Registration pages, the success
+                      screen, and your dashboards.
                     </div>
                   </div>
                 </div>
@@ -316,6 +336,23 @@ export const CreateTournamentPage: React.FC = () => {
                 className="hidden"
               />
             </label>
+
+            {/* Help / Support Contact Numbers (at least one) */}
+            <div className="p-5 rounded-xl surface-blue space-y-3">
+              <div className="flex items-start gap-2.5">
+                <LifeBuoy className="w-5 h-5 text-blue-700 mt-0.5 shrink-0" />
+                <div>
+                  <h2 className="font-display text-lg font-bold text-slate-900">
+                    Help Contact Numbers <RequiredStar />
+                  </h2>
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    Players and teams will see these numbers on the registration pages if they need
+                    help. Add at least one.
+                  </p>
+                </div>
+              </div>
+              <HelpContactsEditor value={helpContacts} onChange={setHelpContacts} />
+            </div>
 
             {/* Player Category Base Prices (Star / Gold / Silver — Organizer Assigned Only) */}
             <div className="p-5 rounded-xl surface-blue space-y-4">

@@ -1,3 +1,5 @@
+import json
+import re
 from decimal import Decimal
 from rest_framework import serializers
 from .models import Tournament, TournamentSettings, PlayerCategory, OperatorPermission
@@ -133,6 +135,7 @@ class TournamentSerializer(serializers.ModelSerializer):
             "organizer_name",
             "organizer_email",
             "organizer_phone",
+            "help_contacts",
             "creator_name",
             "creator_phone",
             "currency",
@@ -177,6 +180,36 @@ class TournamentSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
 
+    def validate_help_contacts(self, value):
+        """Accepts a list (JSON body) or a JSON string (multipart form) of {name, phone} contacts."""
+        if value in (None, ""):
+            return []
+        if isinstance(value, str):
+            try:
+                value = json.loads(value)
+            except ValueError:
+                raise serializers.ValidationError("Help contacts must be a valid list.")
+        if not isinstance(value, list):
+            raise serializers.ValidationError("Help contacts must be a list.")
+        cleaned = []
+        for idx, item in enumerate(value, start=1):
+            if isinstance(item, str):
+                item = {"name": "", "phone": item}
+            if not isinstance(item, dict):
+                raise serializers.ValidationError(f"Help contact #{idx} is invalid.")
+            name = str(item.get("name") or "").strip()[:100]
+            phone = re.sub(r"[^\d]", "", str(item.get("phone") or ""))
+            if not phone and not name:
+                continue
+            if not (10 <= len(phone) <= 13):
+                raise serializers.ValidationError(
+                    f"Help contact #{idx}: phone number must be 10 digits."
+                )
+            cleaned.append({"name": name, "phone": phone})
+        if len(cleaned) > 10:
+            raise serializers.ValidationError("You can add at most 10 help contact numbers.")
+        return cleaned
+
     def get_creator_name(self, obj):
         if obj.organizer_name and obj.organizer_name.strip():
             return obj.organizer_name.strip()
@@ -219,6 +252,19 @@ class TournamentSerializer(serializers.ModelSerializer):
             "pending_payments": payments_qs.filter(status="PENDING").count(),
             "auction_status": auction_status,
         }
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        # New tournaments must publish at least one helpline number for players & teams
+        if self.instance is None and not attrs.get("help_contacts"):
+            raise serializers.ValidationError(
+                {"help_contacts": ["Add at least one help contact phone number."]}
+            )
+        if self.instance is not None and "help_contacts" in attrs and not attrs["help_contacts"]:
+            raise serializers.ValidationError(
+                {"help_contacts": ["Keep at least one help contact phone number."]}
+            )
+        return attrs
 
     def create(self, validated_data):
         settings_keys = [
