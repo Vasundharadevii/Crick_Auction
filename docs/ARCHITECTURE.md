@@ -1,4 +1,4 @@
-# CricBid Architecture & Technical Notes
+# HammerSold Architecture & Technical Notes
 
 ## 1. Real-Time Auction Architecture
 - **HTTP + WebSockets over ASGI (Daphne + Django Channels)**:

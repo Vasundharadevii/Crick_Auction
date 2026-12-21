@@ -1,7 +1,7 @@
 @echo off
-title CricBid - Cricket Auction & Live LED Broadcast
+title HammerSold - Cricket Auction & Live LED Broadcast
 echo ============================================================
-echo   Starting CricBid Complete Website at http://127.0.0.1:8000
+echo   Starting HammerSold Complete Website at http://127.0.0.1:8000
 echo ============================================================
 echo.
 echo   Demo Organizer Login: organizer / cricbid123

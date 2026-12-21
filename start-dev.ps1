@@ -1,5 +1,5 @@
-# CricBid Local Development Launcher
-Write-Host "Starting CricBid Backend (Daphne ASGI on :8000) and Frontend (Vite on :5173)..." -ForegroundColor Cyan
+# HammerSold Local Development Launcher
+Write-Host "Starting HammerSold Backend (Daphne ASGI on :8000) and Frontend (Vite on :5173)..." -ForegroundColor Cyan
 
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 

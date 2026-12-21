@@ -1,4 +1,4 @@
-# CricBid — Cricket Player Auction Platform & Live LED Broadcast System
+# HammerSold — Cricket Player Auction Platform & Live LED Broadcast System
 
 A complete full-stack cricket player auction management and real-time LED stadium broadcasting platform built with **React + TypeScript + Tailwind CSS + Framer Motion** and **Django + Django REST Framework + Django Channels (WebSockets) + MySQL/SQLite**.
 

@@ -12,7 +12,7 @@ def health_check(request):
     return JsonResponse(
         {
             "status": "ok",
-            "service": "CricBid API",
+            "service": "HammerSold API",
             "db_engine": settings.DB_ENGINE,
             "cloudinary_enabled": settings.USE_CLOUDINARY,
             "razorpay_configured": settings.RAZORPAY_ENABLED,
@@ -25,7 +25,7 @@ def spa_index(request):
     if not index_file.exists():
         return JsonResponse(
             {
-                "service": "CricBid Backend API",
+                "service": "HammerSold Backend API",
                 "status": "ok",
                 "health": "/api/health/",
             }

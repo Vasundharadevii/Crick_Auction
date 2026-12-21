@@ -41,7 +41,7 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
             </div>
             <div className="leading-tight">
               <span className="font-display text-xl font-extrabold tracking-tight text-[#0f2147]">
-                Cric<span className="text-[#163d8a]">Bid</span>
+                Hammer<span className="text-[#163d8a]">Sold</span>
               </span>
               <span className="block text-[11px] font-semibold text-[#4a5d80]">
                 Cricket Auction Platform
@@ -133,7 +133,7 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
       <footer className="border-t border-[#d9cfbd] bg-[#fdfaf2] py-5 mt-12">
         <div className={`${containerClass} flex flex-col sm:flex-row items-center justify-between gap-2 text-sm text-[#354c73]`}>
           <div>
-            <strong className="text-[#0f2147]">CricBid</strong> — Cricket Player Auction Platform
+            <strong className="text-[#0f2147]">HammerSold</strong> — Cricket Player Auction Platform
           </div>
           <div>Real-Time Live Auction • Star / Gold / Silver Categories • Purse Protection</div>
         </div>

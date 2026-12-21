@@ -1,7 +1,7 @@
 @echo off
-title CricBid - Change Website Admin Email & Password
+title HammerSold - Change Website Admin Email & Password
 echo ============================================================
-echo   Change Your CricBid Website Admin Email ^& Password
+echo   Change Your HammerSold Website Admin Email ^& Password
 echo ============================================================
 echo.
 echo   Enter your new Admin email and password below.

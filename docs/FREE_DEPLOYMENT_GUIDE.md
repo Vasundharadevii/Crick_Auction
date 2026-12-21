@@ -1,6 +1,6 @@
-# CricBid Free Cloud Deployment Guide (Vercel + Render + Neon + Cloudinary)
+# HammerSold Free Cloud Deployment Guide (Vercel + Render + Neon + Cloudinary)
 
-This guide deploys CricBid completely **FREE** (no credit card required on Neon, Cloudinary, or Vercel; Render Free Web Service for the Django + WebSockets backend; no Netlify).
+This guide deploys HammerSold completely **FREE** (no credit card required on Neon, Cloudinary, or Vercel; Render Free Web Service for the Django + WebSockets backend; no Netlify).
 
 ---
 
@@ -29,7 +29,7 @@ This guide deploys CricBid completely **FREE** (no credit card required on Neon,
 Run in VS Code terminal (`c:\Users\Admin\OneDrive\Documents\Desktop\Crick_Auction`):
 ```powershell
 git add .
-git commit -m "Prepare CricBid for free cloud deployment (Render, Vercel, Neon, Cloudinary)"
+git commit -m "Prepare HammerSold for free cloud deployment (Render, Vercel, Neon, Cloudinary)"
 git push origin main
 ```
 *(Your local `backend/db.sqlite3`, `.env`, and `.venv/` are safely ignored by `.gitignore` and are NEVER uploaded to GitHub.)*

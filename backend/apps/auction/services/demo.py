@@ -113,7 +113,7 @@ def reset_demo_tournament(tournament: Tournament, owner_user=None) -> Tournament
         PlayerCategory.objects.filter(tournament=tournament).delete()
 
         # Restore original tournament branding & details
-        tournament.name = "CricBid Premier League [DEMO]"
+        tournament.name = "HammerSold Premier League [DEMO]"
         tournament.season = "Season 2026 — Demo Edition"
         tournament.description = (
             "Interactive cricket auction demo featuring ArenaOS live broadcast display, "
@@ -348,7 +348,7 @@ def get_or_create_public_demo_tournament() -> Tournament:
     org, _ = Organization.objects.get_or_create(
         slug="cricbid-premier-sports-demo",
         defaults={
-            "name": "CricBid Premier Sports League [DEMO]",
+            "name": "HammerSold Premier Sports League [DEMO]",
             "description": "Public ArenaOS demo organization.",
             "contact_email": "events@cricbid.demo",
             "city": "Mumbai",
@@ -357,7 +357,7 @@ def get_or_create_public_demo_tournament() -> Tournament:
     tournament = Tournament.objects.create(
         organization=org,
         created_by=None,
-        name="CricBid Premier League [DEMO]",
+        name="HammerSold Premier League [DEMO]",
         slug=PUBLIC_DEMO_SLUG,
         season="Season 2026 — Demo Edition",
         logo="demo/logos/tournament_cpl.png",
@@ -389,7 +389,7 @@ def get_or_create_user_demo_tournament(user) -> Tournament:
         org, _ = Organization.objects.get_or_create(
             slug="cricbid-premier-sports-demo",
             defaults={
-                "name": "CricBid Premier Sports League [DEMO]",
+                "name": "HammerSold Premier Sports League [DEMO]",
                 "description": "ArenaOS demo sandbox organization.",
                 "contact_email": "events@cricbid.demo",
                 "city": "Mumbai",
@@ -398,7 +398,7 @@ def get_or_create_user_demo_tournament(user) -> Tournament:
         tournament = Tournament.objects.create(
             organization=org,
             created_by=user,
-            name="CricBid Premier League [DEMO]",
+            name="HammerSold Premier League [DEMO]",
             slug=user_slug,
             season="Season 2026 — Demo Edition",
             logo="demo/logos/tournament_cpl.png",

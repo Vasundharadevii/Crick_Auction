@@ -6,7 +6,7 @@ from .models import User, Organization
 @admin.register(User)
 class CustomUserAdmin(UserAdmin):
     list_display = ("username", "email", "role", "is_active", "is_staff")
-    fieldsets = UserAdmin.fieldsets + (("CricBid Profile", {"fields": ("role", "phone", "avatar")}),)
+    fieldsets = UserAdmin.fieldsets + (("HammerSold Profile", {"fields": ("role", "phone", "avatar")}),)
 
 
 @admin.register(Organization)

@@ -46,7 +46,7 @@ INSTALLED_APPS = [
     "rest_framework.authtoken",
     "corsheaders",
     "channels",
-    # CricBid apps
+    # HammerSold apps
     "apps.users",
     "apps.tournaments",
     "apps.teams",

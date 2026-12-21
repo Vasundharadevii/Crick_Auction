@@ -101,7 +101,7 @@ def _generate_fallback_player_portrait(path: Path, initials: str, role_color: st
 
 
 class Command(BaseCommand):
-    help = "Seeds demo CricBid data (clearly marked as demo data) for full end-to-end testing."
+    help = "Seeds demo HammerSold data (clearly marked as demo data) for full end-to-end testing."
 
     def add_arguments(self, parser):
         parser.add_argument("--reset", action="store_true", help="Delete existing demo tournament before seeding.")
@@ -145,7 +145,7 @@ class Command(BaseCommand):
         org, _ = Organization.objects.get_or_create(
             slug="cricbid-premier-sports-demo",
             defaults={
-                "name": "CricBid Premier Sports League [DEMO]",
+                "name": "HammerSold Premier Sports League [DEMO]",
                 "description": "Demo sports organization for testing live cricket player auctions.",
                 "contact_email": "events@cricbid.demo",
                 "contact_phone": "+91 98201 11223",
@@ -179,17 +179,17 @@ class Command(BaseCommand):
         tournament = Tournament.objects.create(
             organization=org,
             created_by=organizer,
-            name="CricBid Premier League [DEMO]",
+            name="HammerSold Premier League [DEMO]",
             slug="cricbid-premier-league-2026-demo",
             season="Season 2026 — Demo Edition",
-            description="Official demo tournament showcasing CricBid's live LED broadcast system, dynamic maximum bid calculator, real-time bidding console, and automated squad management.",
+            description="Official demo tournament showcasing HammerSold's live LED broadcast system, dynamic maximum bid calculator, real-time bidding console, and automated squad management.",
             logo=t_logo_rel,
             venue="Wankhede Broadcast Arena",
             location="Mumbai, India",
             start_date=timezone.now().date() + timezone.timedelta(days=14),
             end_date=timezone.now().date() + timezone.timedelta(days=30),
             auction_date=timezone.now().date(),
-            organizer_name="CricBid Events (Demo)",
+            organizer_name="HammerSold Events (Demo)",
             organizer_email="events@cricbid.demo",
             organizer_phone="+91 98201 11223",
             currency="INR",
@@ -270,7 +270,7 @@ class Command(BaseCommand):
         teams = []
         for name, short, bg, acc, owner, city, purse, reg_status in team_specs:
             logo_rel = f"demo/logos/team_{short.lower()}.png"
-            _generate_crest_png(media_root / logo_rel, short, bg, acc, "CRICBID")
+            _generate_crest_png(media_root / logo_rel, short, bg, acc, "HAMMERSOLD")
             t = Team.objects.create(
                 tournament=tournament,
                 name=name,
