@@ -27,6 +27,7 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
   };
 
   const isHomePage = location.pathname === "/";
+  const isPlayerRegistration = location.pathname.startsWith("/register/player/");
   const containerClass = isHomePage
     ? "max-w-7xl mx-auto px-4 sm:px-6"
     : "w-full max-w-[1800px] mx-auto px-3 sm:px-5 lg:px-6";
@@ -116,7 +117,7 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
                   <LogOut className="w-4 h-4" /> Logout
                 </button>
               </div>
-            ) : (
+            ) : isPlayerRegistration ? null : (
               <Link
                 to="/login"
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg btn-primary text-sm"
