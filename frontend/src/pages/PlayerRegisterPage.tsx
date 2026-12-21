@@ -51,6 +51,8 @@ export const PlayerRegisterPage: React.FC = () => {
     role: "",
     batting_style: "",
     bowling_style: "",
+    tshirt_size: "",
+    jersey_number: "",
   });
 
   // Player photo upload with optional interactive portrait crop
@@ -154,6 +156,10 @@ export const PlayerRegisterPage: React.FC = () => {
     if (!form.role) errs.role = "Please select a player role.";
     if (!form.batting_style) errs.batting_style = "Please select a batting hand.";
     if (!form.bowling_style) errs.bowling_style = "Please select a bowling style.";
+    if (!form.tshirt_size) errs.tshirt_size = "Please select a T-shirt size.";
+    if (!/^\d{1,3}$/.test(form.jersey_number.trim())) {
+      errs.jersey_number = "Enter a jersey number (1–3 digits).";
+    }
 
     // Mandatory Payment Screenshot
     if (!paymentScreenshot) {
@@ -185,6 +191,8 @@ export const PlayerRegisterPage: React.FC = () => {
       fd.append("role", form.role);
       fd.append("batting_style", form.batting_style);
       fd.append("bowling_style", form.bowling_style);
+      fd.append("tshirt_size", form.tshirt_size);
+      fd.append("jersey_number", form.jersey_number.trim());
       const [photoUpload, screenshotUpload] = await Promise.all([
         photoFile ? compressImage(photoFile, 1200, 0.85) : Promise.resolve(null),
         paymentScreenshot ? compressImage(paymentScreenshot, 1600, 0.85) : Promise.resolve(null),
@@ -772,6 +780,58 @@ export const PlayerRegisterPage: React.FC = () => {
                   </select>
                   {fieldErrors.bowling_style && (
                     <p className="text-xs text-red-600 mt-1">{fieldErrors.bowling_style}</p>
+                  )}
+                </div>
+              </div>
+
+              {/* T-Shirt Size & Jersey Number */}
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="field-label">
+                    T-Shirt Size <RequiredStar />
+                  </label>
+                  <select
+                    required
+                    value={form.tshirt_size}
+                    onChange={(e) => {
+                      setForm({ ...form, tshirt_size: e.target.value });
+                      setFieldErrors({ ...fieldErrors, tshirt_size: "" });
+                    }}
+                    className="field-input"
+                  >
+                    <option value="">Select Size</option>
+                    <option value="XS">XS</option>
+                    <option value="S">S</option>
+                    <option value="M">M</option>
+                    <option value="L">L</option>
+                    <option value="XL">XL</option>
+                    <option value="XXL">XXL</option>
+                    <option value="XXXL">3XL</option>
+                  </select>
+                  {fieldErrors.tshirt_size && (
+                    <p className="text-xs text-red-600 mt-1">{fieldErrors.tshirt_size}</p>
+                  )}
+                </div>
+                <div>
+                  <label className="field-label">
+                    Jersey Number <RequiredStar />
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    maxLength={3}
+                    required
+                    value={form.jersey_number}
+                    onChange={(e) => {
+                      setForm({ ...form, jersey_number: e.target.value.replace(/[^\d]/g, "").slice(0, 3) });
+                      setFieldErrors({ ...fieldErrors, jersey_number: "" });
+                    }}
+                    placeholder="e.g. 7"
+                    className="field-input"
+                  />
+                  {fieldErrors.jersey_number && (
+                    <p className="text-xs text-red-600 mt-1">{fieldErrors.jersey_number}</p>
                   )}
                 </div>
               </div>

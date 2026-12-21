@@ -61,6 +61,15 @@ class Player(models.Model):
         UNSOLD = "UNSOLD", "Unsold"
         SKIPPED = "SKIPPED", "Skipped"
 
+    class TshirtSize(models.TextChoices):
+        XS = "XS", "XS"
+        S = "S", "S"
+        M = "M", "M"
+        L = "L", "L"
+        XL = "XL", "XL"
+        XXL = "XXL", "XXL"
+        XXXL = "XXXL", "3XL"
+
     tournament = models.ForeignKey(
         Tournament, on_delete=models.CASCADE, related_name="players"
     )
@@ -73,6 +82,8 @@ class Player(models.Model):
     phone = models.CharField(max_length=30, blank=True)
     email = models.EmailField(blank=True)
     city = models.CharField(max_length=120, blank=True)
+    tshirt_size = models.CharField(max_length=5, choices=TshirtSize.choices, blank=True)
+    jersey_number = models.CharField(max_length=3, blank=True)
 
     role = models.CharField(max_length=25, choices=Role.choices, default=Role.BATTER)
     batting_style = models.CharField(

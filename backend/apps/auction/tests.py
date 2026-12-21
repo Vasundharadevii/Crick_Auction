@@ -1086,6 +1086,8 @@ class MaxBidAndAuctionEngineTests(TestCase):
             "role": "BATTER",
             "batting_style": "RIGHT_HAND",
             "bowling_style": "NONE",
+            "tshirt_size": "L",
+            "jersey_number": "7",
             "transaction_id": "UTR12345678",
             "photo": make_img("p1.png"),
             "payment_screenshot": make_img("pay1.png"),

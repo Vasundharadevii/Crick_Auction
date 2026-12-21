@@ -47,13 +47,18 @@ class NewRegistrationFlowTests(TestCase):
         self.assertEqual(float(pub.data["registration_fee"]), 350.0)
 
         base = {"full_name": "Sankar", "age": "40", "phone": "9876543210", "city": "Gurla",
-                "role": "BATTER", "batting_style": "RIGHT_HAND", "bowling_style": "NONE"}
+                "role": "BATTER", "batting_style": "RIGHT_HAND", "bowling_style": "NONE", "tshirt_size": "XL", "jersey_number": "18"}
         url = f"/api/public/register/player/{t.player_registration_token}/"
         no_ss = anon.post(url, {**base, "photo": _dummy_png_upload()}, format="multipart")
         self.assertEqual(no_ss.status_code, 400)
         self.assertIn("payment_screenshot", no_ss.data)
+        bad = anon.post(url, {**base, "tshirt_size": "HUGE", "jersey_number": "abcd", "photo": _dummy_png_upload(), "payment_screenshot": _dummy_png_upload("s.png")}, format="multipart")
+        self.assertEqual(bad.status_code, 400)
+        self.assertIn("tshirt_size", bad.data); self.assertIn("jersey_number", bad.data)
         ok = anon.post(url, {**base, "photo": _dummy_png_upload(), "payment_screenshot": _dummy_png_upload("s.png")}, format="multipart")
         self.assertEqual(ok.status_code, 201, ok.data)
         self.assertEqual(ok.data["payment"]["amount"], 350.0)
         self.assertEqual(ok.data["payment"]["transaction_id"], "")
         self.assertTrue(ok.data["payment"]["screenshot"])
+        self.assertEqual(ok.data["player"]["tshirt_size"], "XL")
+        self.assertEqual(ok.data["player"]["jersey_number"], "18")

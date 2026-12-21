@@ -449,6 +449,8 @@ class PublicPlayerRegistrationView(APIView):
         role = (request.data.get("role") or "").strip()
         batting_style = (request.data.get("batting_style") or "").strip()
         bowling_style = (request.data.get("bowling_style") or "").strip()
+        tshirt_size = (request.data.get("tshirt_size") or "").strip().upper()
+        jersey_number = (request.data.get("jersey_number") or "").strip()
         transaction_id = (request.data.get("transaction_id") or "").strip()
         photo = request.FILES.get("photo")
         payment_screenshot = request.FILES.get("payment_screenshot")
@@ -490,6 +492,10 @@ class PublicPlayerRegistrationView(APIView):
             errors["batting_style"] = ["Please select a batting hand."]
         if bowling_style not in dict(Player.BowlingStyle.choices):
             errors["bowling_style"] = ["Please select a bowling style."]
+        if tshirt_size not in dict(Player.TshirtSize.choices):
+            errors["tshirt_size"] = ["Please select a T-shirt size."]
+        if not (jersey_number.isdigit() and 1 <= len(jersey_number) <= 3):
+            errors["jersey_number"] = ["Please enter a jersey number (1-3 digits)."]
         if not photo:
             errors["photo"] = ["Player photo is required."]
         # Mandatory payment proof: Payment Screenshot (Transaction ID is optional / not collected)
@@ -518,6 +524,8 @@ class PublicPlayerRegistrationView(APIView):
         player = serializer.save(
             tournament=tournament,
             email=email,
+            tshirt_size=tshirt_size,
+            jersey_number=jersey_number,
             category=None,
             category_tier=Player.CategoryTier.SILVER,
             base_price=base_price,

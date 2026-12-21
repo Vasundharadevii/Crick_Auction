@@ -66,6 +66,8 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
     full_name: "",
     age: "",
     city: "",
+    tshirt_size: "",
+    jersey_number: "",
     phone: "",
     email: "",
     role: "",
@@ -117,6 +119,8 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
       full_name: p.full_name || "",
       age: String(p.age || ""),
       city: p.city || "",
+      tshirt_size: p.tshirt_size || "",
+      jersey_number: p.jersey_number || "",
       phone: (p.phone || "").replace(/[^\d]/g, "").slice(0, 10),
       email: p.email || "",
       role: p.role || "",
@@ -197,6 +201,8 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
       fd.append("full_name", form.full_name.trim());
       if (form.age) fd.append("age", form.age);
       fd.append("city", form.city.trim());
+      fd.append("tshirt_size", form.tshirt_size);
+      fd.append("jersey_number", form.jersey_number.trim());
       fd.append("phone", form.phone.trim());
       fd.append("email", form.email.trim());
       fd.append("role", form.role);
@@ -471,6 +477,36 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
                 <input
                   value={form.city}
                   onChange={(e) => setForm({ ...form, city: e.target.value })}
+                  className="field-input"
+                />
+              </div>
+              <div>
+                <label className="field-label">T-Shirt Size</label>
+                <select
+                  value={form.tshirt_size}
+                  onChange={(e) => setForm({ ...form, tshirt_size: e.target.value })}
+                  className="field-input"
+                >
+                  <option value="">Not set</option>
+                  <option value="XS">XS</option>
+                  <option value="S">S</option>
+                  <option value="M">M</option>
+                  <option value="L">L</option>
+                  <option value="XL">XL</option>
+                  <option value="XXL">XXL</option>
+                  <option value="XXXL">3XL</option>
+                </select>
+              </div>
+              <div>
+                <label className="field-label">Jersey Number</label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={3}
+                  value={form.jersey_number}
+                  onChange={(e) =>
+                    setForm({ ...form, jersey_number: e.target.value.replace(/[^\d]/g, "").slice(0, 3) })
+                  }
                   className="field-input"
                 />
               </div>

@@ -171,6 +171,8 @@ export interface Player {
   phone: string;
   email: string;
   city: string;
+  tshirt_size?: string;
+  jersey_number?: string;
   role: "BATTER" | "BOWLER" | "ALL_ROUNDER" | "WICKETKEEPER" | "WICKETKEEPER_BATTER";
   role_display: string;
   batting_style: string;

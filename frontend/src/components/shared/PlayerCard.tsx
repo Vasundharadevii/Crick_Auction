@@ -28,6 +28,8 @@ export interface PlayerCardData {
   age?: number | null;
   city?: string;
   phone?: string;
+  tshirt_size?: string;
+  jersey_number?: string;
 }
 
 interface PlayerCardProps {
@@ -224,6 +226,8 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
               {player.age ? `Age ${player.age}` : "Age —"}
               {player.city ? ` • ${player.city}` : ""}
               {player.phone ? ` • ${player.phone}` : ""}
+              {player.jersey_number ? ` • #${player.jersey_number}` : ""}
+              {player.tshirt_size ? ` • Size ${player.tshirt_size === "XXXL" ? "3XL" : player.tshirt_size}` : ""}
             </div>
           )}
 
