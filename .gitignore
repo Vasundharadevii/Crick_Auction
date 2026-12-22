@@ -22,3 +22,6 @@ frontend/.env.production
 .vscode/
 .idea/
 .DS_Store
+CrickBid_Documentation/
+.env.*
+!.env.example

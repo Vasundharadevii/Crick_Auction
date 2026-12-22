@@ -1,128 +1,76 @@
-# HammerSold — Cricket Player Auction Platform & Live LED Broadcast System
+# CricBid — Real-Time Cricket Player Auction Platform
 
-A complete full-stack cricket player auction management and real-time LED stadium broadcasting platform built with **React + TypeScript + Tailwind CSS + Framer Motion** and **Django + Django REST Framework + Django Channels (WebSockets) + MySQL/SQLite**.
+![React](https://img.shields.io/badge/React-TypeScript-61DAFB?logo=react&logoColor=black)
+![Django](https://img.shields.io/badge/Django-REST_+_Channels-092E20?logo=django&logoColor=white)
+![WebSockets](https://img.shields.io/badge/WebSockets-Realtime-010101)
+![Vercel](https://img.shields.io/badge/Live-Vercel-000000?logo=vercel)
 
----
+**Live demo:** [crick-auction-eight.vercel.app](https://crick-auction-eight.vercel.app)
+
+CricBid is a full-stack platform for running cricket player auctions — from team and player registration to a live, real-time bidding room and a broadcast-quality LED display screen for the venue. An operator runs the entire auction from one laptop while every connected screen updates instantly over WebSockets.
 
 ## Key Features
 
-- **Unlimited Tournaments, Teams & Players**: No hardcoded limits; complete multi-tournament isolation.
-- **Live LED Broadcast Screen (`/auction/:tournamentId/display`)**:
-  - Zero admin controls, pure fullscreen 16:9 futuristic blue stadium broadcast layout.
-  - Tournament logo & title banner, pulsing `LIVE` badge, round & player counters.
-  - Center illuminated holographic circular player spotlight with smooth animated transitions.
-  - Left player profile HUD panel with icon-based details & stats.
-  - Right current bidding team panel with animated logo, budget breakdown, max bid eligibility, countdown clock, and `"WAITING FOR FIRST BID"` standby state.
-  - Prominent animated bottom-center current bid typography + bottom team budget & ticker strip.
-  - Cinematic **SOLD!** (gold celebration) and **UNSOLD** overlays.
-  - Automatic WebSocket reconnection and instant state recovery.
-- **One-Laptop Operator Console (`/auction/:tournamentId/operator`)**:
-  - Left searchable & filterable Player Queue (Upcoming / Sold / Unsold / All).
-  - Center live block with custom bid option, countdown timer controls, and live audit event log.
-  - Right Participating Teams panel displaying live **Dynamic Maximum Bid**, reserve required, remaining purse, and ineligible bid reasons.
-  - Bottom tactile controls: `START AUCTION`, `NEXT PLAYER`, `BID +`, `BID −`, `TIMER START/PAUSE/RESET`, `SOLD`, `UNSOLD`, `SKIP`, `RE-AUCTION`, `UNDO` (reverses bids and even SOLD/UNSOLD sales!), `END AUCTION`, `OPEN DISPLAY`, `FULLSCREEN`.
-- **Dynamic Backend-Validated Max Bid Calculator**:
-  - Automatically reserves the exact minimum cost from the actual remaining eligible player pool to complete each team's required squad size and mandatory role quotas (batters, bowlers, all-rounders, wicketkeepers) and overseas limits.
-  - Rejects invalid bids atomically on the backend.
-- **Self-Registration Portals & Approvals**:
-  - Unique shareable Team Self-Registration link (`/register/team/:token`) with logo upload.
-  - Unique shareable Player Self-Registration link (`/register/player/:token`) with portrait upload, stats, and fee tracking.
-  - Public Registration & Payment Status Checker (`/registration-status`).
-  - Bulk player CSV/Excel import + downloadable template.
-- **Payment Management**:
-  - Full manual payment tracking & verification workflow (`PENDING`, `PAID`, `MANUALLY_VERIFIED`, `FAILED`, `REFUNDED`).
-  - Optional Razorpay gateway integration when `RAZORPAY_KEY_ID` & `RAZORPAY_KEY_SECRET` are configured in `.env`.
-- **Official Reports & Exports**:
-  - Team-wise spending & squad reports, role breakdown, highest/lowest purchases.
-  - Downloadable **CSV**, **Excel (`.xlsx`)**, and **PDF** reports.
+- **Live auction engine** — real-time bidding over WebSockets with timer controls, SOLD/UNSOLD, skip, re-auction and full **undo** (including reversing completed sales).
+- **Smart max-bid calculator** — backend-validated maximum bid per team that reserves purse for remaining squad size, role quotas (batters, bowlers, all-rounders, wicketkeepers) and overseas limits; invalid bids are rejected atomically.
+- **LED broadcast screen** — fullscreen 16:9 stadium display with player spotlight, team budgets, countdown and animated SOLD/UNSOLD overlays; auto-reconnects and recovers state.
+- **Operator console** — searchable player queue, live team panels, bid controls and an audit event log.
+- **Self-registration portals** — shareable team and player registration links with logo/photo upload, bulk CSV/Excel import and public status checker.
+- **Payments** — manual verification workflow with optional Razorpay integration.
+- **Reports** — team spending, squad and role breakdowns exported as CSV, Excel and PDF.
+- **Multi-tournament** — unlimited tournaments, teams and players with full isolation and role-based access.
 
----
+## Tech Stack
+
+| Layer | Technologies |
+|---|---|
+| Frontend | React, TypeScript, Vite, Tailwind CSS, Framer Motion, Axios, React Router |
+| Backend | Python, Django, Django REST Framework, Django Channels, Daphne (ASGI) |
+| Real-time | WebSockets, Redis channel layer |
+| Database | PostgreSQL / MySQL / SQLite (via dj-database-url) |
+| Storage & reports | Cloudinary, Pillow, openpyxl, ReportLab |
+| Deployment | Vercel (frontend), Render (backend), WhiteNoise |
 
 ## Project Structure
 
-```text
-Crick_Auction/
-├── backend/
-│   ├── manage.py
-│   ├── requirements.txt
-│   ├── config/                # Settings, ASGI (Channels), URLs
-│   └── apps/
-│       ├── users/             # Custom User, Organization, Auth & Roles
-│       ├── tournaments/       # Tournament, Settings, Categories, Reports
-│       ├── teams/             # Teams & Public Self-Registration
-│       ├── players/           # Players, Bulk CSV/Excel Import, Status Lookup
-│       ├── payments/          # Payment Tracking & Optional Razorpay Integration
-│       └── auction/           # Real-Time Engine, Max Bid Calculator, WebSockets, Seed Command
-├── frontend/
-│   ├── package.json
-│   ├── vite.config.ts
-│   └── src/
-│       ├── assets/            # Local broadcast stadium arena background
-│       ├── components/
-│       │   ├── broadcast/     # Modular LED Display components
-│       │   ├── operator/      # Modular Operator Console components
-│       │   └── dashboard/     # Modular Organizer Management tabs
-│       ├── hooks/             # Auth context & WebSocket live sync hook
-│       ├── layouts/
-│       ├── pages/             # All Public, Organizer, Operator & Display pages
-│       ├── services/          # API client & formatting helpers
-│       └── types/             # TypeScript models
-├── docs/
-│   └── ARCHITECTURE.md
-├── .env.example
-└── start-dev.ps1
+```
+backend/
+  config/            settings, ASGI (Channels), URLs
+  apps/
+    users/           custom user, organizations, auth & roles
+    tournaments/     tournaments, settings, categories, reports
+    teams/           teams & self-registration
+    players/         players, bulk import, status lookup
+    payments/        payment tracking, Razorpay integration
+    auction/         real-time engine, max-bid calculator, WebSocket consumers
+frontend/src/        React app (operator console, LED display, admin, registration)
+docs/                architecture and deployment guides
 ```
 
----
+## Getting Started
 
-## Quick Start (Local Development)
+**Prerequisites:** Python 3.11+, Node.js 20+.
 
-### 1. Backend Setup
+```bash
+git clone https://github.com/Vasundharadevii/Crick_Auction.git
+cd Crick_Auction
 
-```powershell
+# Backend
 cd backend
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
+python -m venv .venv && .venv\Scripts\activate     # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-python manage.py makemigrations
+cp ../.env.example .env
 python manage.py migrate
-python manage.py seed_demo_data
-daphne -b 127.0.0.1 -p 8000 config.asgi:application
-```
+daphne -p 8000 config.asgi:application
 
-*(You can also run `python manage.py runserver` during development — `daphne` is integrated in `INSTALLED_APPS` so WebSockets work out of the box with both `runserver` and `daphne`!)*
-
-### 2. Frontend Setup (New Terminal)
-
-```powershell
+# Frontend (new terminal)
 cd frontend
-npm install
-npm run dev
+cp .env.example .env
+npm install && npm run dev
 ```
 
-Open **http://localhost:5173** in your browser.
+On Windows you can simply run `RUN_CRICBID.bat`. Deployment steps: [docs/FREE_DEPLOYMENT_GUIDE.md](docs/FREE_DEPLOYMENT_GUIDE.md) · full feature guide: [docs/GUIDE.md](docs/GUIDE.md).
 
----
+## Author
 
-## Demo Accounts (Seeded Demo Data)
-
-| Role | Username | Password |
-|------|----------|----------|
-| Organizer / Admin | `organizer` | `cricbid123` |
-| Auction Operator | `operator` | `cricbid123` |
-
-### Conducting a Dual-Screen Test Auction
-1. Sign in at `http://localhost:5173/login` using `organizer` / `cricbid123`.
-2. Open the **Operator Console** at `http://localhost:5173/auction/1/operator`.
-3. Click **Open Display** (or open `http://localhost:5173/auction/1/display` on a second monitor/TV/projector; double-click anywhere on the display to toggle fullscreen).
-4. Place bids, test `BID +` / `BID −`, test invalid bids exceeding max bid, mark players **SOLD** / **UNSOLD**, try **UNDO**, and watch the LED display animate in real time!
-
----
-
-## Optional Production Configuration
-
-Copy `.env.example` to `.env` in the project root to configure:
-- **MySQL 8+**: Set `DB_ENGINE=mysql`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` (create database `CREATE DATABASE cricbid_db CHARACTER SET utf8mb4;` first).
-- **Redis Channel Layer**: Set `REDIS_URL=redis://127.0.0.1:6379/0` (install `channels-redis`).
-- **Razorpay Payments**: Set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`.
-- **Cloudinary Media**: Set `USE_CLOUDINARY=True` and your Cloudinary credentials.
+**Vasundhara Devi Somarouthu** — [GitHub](https://github.com/Vasundharadevii) · [LinkedIn](https://www.linkedin.com/in/vasundharadevisomarouthu)
