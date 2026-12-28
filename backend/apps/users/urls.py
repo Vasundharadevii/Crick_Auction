@@ -7,6 +7,7 @@ from .views import (
     LogoutView,
     MeView,
     UpdateAdminCredentialsView,
+    UpdateOrganizerCredentialsView,
     UserViewSet,
     OrganizationViewSet,
 )
@@ -20,6 +21,7 @@ urlpatterns = [
     path("login/", LoginView.as_view(), name="auth-login"),
     path("admin-login/", AdminLoginView.as_view(), name="auth-admin-login"),
     path("admin-credentials/", UpdateAdminCredentialsView.as_view(), name="auth-admin-credentials"),
+    path("organizer-credentials/", UpdateOrganizerCredentialsView.as_view(), name="auth-organizer-credentials"),
     path("logout/", LogoutView.as_view(), name="auth-logout"),
     path("me/", MeView.as_view(), name="auth-me"),
     path("", include(router.urls)),

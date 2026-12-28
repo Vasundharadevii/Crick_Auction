@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Trophy, PlusCircle, Settings, Gavel, Clock } from "lucide-react";
+import { Trophy, PlusCircle, Settings, Gavel, Clock, KeyRound } from "lucide-react";
 import { api, formatCurrency, resolveMediaUrl } from "../services/api";
 import { useAuth } from "../hooks/useAuth";
 import { Tournament } from "../types";
 import { MainLayout } from "../layouts/MainLayout";
+import { OrganizerCredentialsCard } from "../components/dashboard/OrganizerCredentialsCard";
 
 interface OverviewData {
   is_platform_admin: boolean;
@@ -18,6 +19,7 @@ export const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const [data, setData] = useState<OverviewData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [showCredentials, setShowCredentials] = useState(false);
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -50,14 +52,27 @@ export const DashboardPage: React.FC = () => {
             </p>
           </div>
           {user?.role === "ORGANIZER" && (
-            <Link
-              to="/dashboard/tournaments/new"
-              className="px-5 py-2.5 rounded-xl btn-primary text-sm inline-flex items-center gap-2"
-            >
-              <PlusCircle className="w-4 h-4" /> Create Tournament
-            </Link>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setShowCredentials((v) => !v)}
+                className="px-4 py-2.5 rounded-xl surface-gold hover:bg-amber-100 text-amber-900 font-semibold text-sm inline-flex items-center gap-2"
+              >
+                <KeyRound className="w-4 h-4" /> Change Email &amp; Password
+              </button>
+              <Link
+                to="/dashboard/tournaments/new"
+                className="px-5 py-2.5 rounded-xl btn-primary text-sm inline-flex items-center gap-2"
+              >
+                <PlusCircle className="w-4 h-4" /> Create Tournament
+              </Link>
+            </div>
           )}
         </div>
+
+        {showCredentials && user?.role === "ORGANIZER" && (
+          <OrganizerCredentialsCard onClose={() => setShowCredentials(false)} />
+        )}
 
         {loading || !data ? (
           <div className="space-y-4">

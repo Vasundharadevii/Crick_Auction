@@ -132,6 +132,7 @@ class UpdateAdminCredentialsView(APIView):
     """Allows the authenticated Platform Admin to update their own Admin email and/or password."""
 
     permission_classes = [IsPlatformAdmin]
+    success_detail = "Admin email and password updated successfully. Use your new credentials on future sign-ins."
 
     def post(self, request):
         user = request.user
@@ -194,18 +195,25 @@ class UpdateAdminCredentialsView(APIView):
 
         user.save(update_fields=update_fields)
 
-        # Rotate auth token so old sessions are invalidated while keeping this admin signed in
+        # Rotate auth token so old sessions are invalidated while keeping this user signed in
         Token.objects.filter(user=user).delete()
         new_token = Token.objects.create(user=user)
 
         return Response(
             {
-                "detail": "Admin email and password updated successfully. Use your new credentials on future sign-ins.",
+                "detail": self.success_detail,
                 "token": new_token.key,
                 "user": UserSerializer(user, context={"request": request}).data,
             },
             status=status.HTTP_200_OK,
         )
+
+
+class UpdateOrganizerCredentialsView(UpdateAdminCredentialsView):
+    """Allows an approved Organizer to update their own login email and/or password."""
+
+    permission_classes = [IsOrganizerOrAdmin]
+    success_detail = "Login details updated successfully. Use them the next time you sign in."
 
 
 class UserViewSet(viewsets.ModelViewSet):
