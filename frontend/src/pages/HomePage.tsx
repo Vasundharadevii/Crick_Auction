@@ -9,6 +9,7 @@ import {
   MapPin,
   ArrowRight,
   Gavel,
+  Settings,
 } from "lucide-react";
 import { api, formatCurrency, resolveMediaUrl } from "../services/api";
 import { useAuth } from "../hooks/useAuth";
@@ -220,6 +221,14 @@ export const HomePage: React.FC = () => {
                   </div>
 
                   <div className="mt-5 pt-4 border-t border-slate-200 flex flex-wrap items-center gap-2.5">
+                    {user?.role === "ADMIN" && (
+                      <Link
+                        to={`/dashboard/tournaments/${t.id}`}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg btn-secondary text-sm"
+                      >
+                        <Settings className="w-4 h-4 text-blue-800" /> Manage
+                      </Link>
+                    )}
                     <Link
                       to={`/auction/${t.id}`}
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg btn-primary text-sm"

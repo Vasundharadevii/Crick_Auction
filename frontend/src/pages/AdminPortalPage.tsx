@@ -474,8 +474,6 @@ export const AdminPortalPage: React.FC = () => {
           )}
         </section>
 
-        <AdminAccountsSection onChanged={loadOverview} />
-
         {/* All Platform Tournaments Overview */}
         <section className="surface-card rounded-2xl p-6 space-y-4">
           <h2 className="font-display text-xl font-bold text-[#0f2147]">
@@ -523,6 +521,13 @@ export const AdminPortalPage: React.FC = () => {
                           </span>
                         </div>
                         <div className="text-xs text-[#4a5d80] mt-0.5">{t.season}</div>
+                        {/* The Actions column is off-screen on phones */}
+                        <Link
+                          to={`/dashboard/tournaments/${t.id}`}
+                          className="md:hidden mt-2 px-3 py-1.5 rounded-lg btn-secondary text-xs inline-flex items-center gap-1"
+                        >
+                          <Settings className="w-3.5 h-3.5 text-blue-800" /> Manage
+                        </Link>
                       </td>
                       <td className="px-4 py-3.5 align-top">
                         <div className="font-bold text-[#0f2147]">
@@ -591,6 +596,8 @@ export const AdminPortalPage: React.FC = () => {
             </div>
           )}
         </section>
+
+        <AdminAccountsSection onChanged={loadOverview} />
 
         {/* Admin Personal Demo Tournament Sandbox */}
         {data?.demo_tournaments && data.demo_tournaments.length > 0 && (
