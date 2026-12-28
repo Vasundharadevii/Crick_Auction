@@ -23,6 +23,7 @@ from apps.users.permissions import (
     user_can_access_tournament,
 )
 from .models import Player, normalize_player_serial
+from .photo_import import PhotoImportError, fetch_photo
 from .serializers import PlayerSerializer, PublicPlayerRegistrationSerializer
 
 
@@ -33,11 +34,44 @@ ROLE_MAP = {
     "all-rounder": Player.Role.ALL_ROUNDER,
     "all_rounder": Player.Role.ALL_ROUNDER,
     "allrounder": Player.Role.ALL_ROUNDER,
+    "all rounder": Player.Role.ALL_ROUNDER,
+    "wicket keeper": Player.Role.WICKETKEEPER,
+    "wicket-keeper": Player.Role.WICKETKEEPER,
     "wicketkeeper": Player.Role.WICKETKEEPER,
     "wk": Player.Role.WICKETKEEPER,
     "wicketkeeper-batter": Player.Role.WICKETKEEPER_BATTER,
     "wicketkeeper_batter": Player.Role.WICKETKEEPER_BATTER,
 }
+
+
+# Column names used by other auction sites' exports -> our bulk import column names.
+IMPORT_COLUMN_ALIASES = {
+    "full_name": ("name", "player name"),
+    "phone": ("mobile", "mobile no", "mobile number", "phone number"),
+    "role": ("specification 1",),
+    "tshirt_size": ("tshirt", "t-shirt", "tshirt size", "t-shirt size"),
+    "jersey_number": ("jersey no.", "jersey no", "jersey number"),
+    "photo_url": ("image url", "photo", "photo url", "image"),
+    "player_code": ("p. no.", "p.no.", "player no", "serial no"),
+}
+
+TSHIRT_SIZE_ALIASES = {
+    "SMALL": "S", "MEDIUM": "M", "LARGE": "L", "3XL": "XXXL",
+}
+
+
+def normalize_import_row(row: dict) -> dict:
+    """Trims cells, treats '-' as empty, and maps known column aliases to our names."""
+    clean = {}
+    for key, value in row.items():
+        if isinstance(value, float) and value.is_integer():
+            value = int(value)
+        text = "" if value is None else str(value).strip()
+        clean[key] = "" if text == "-" else text
+    for field, aliases in IMPORT_COLUMN_ALIASES.items():
+        if not clean.get(field):
+            clean[field] = next((clean[a] for a in aliases if clean.get(a)), "")
+    return clean
 
 
 class PlayerViewSet(viewsets.ModelViewSet):
@@ -291,7 +325,10 @@ class PlayerViewSet(viewsets.ModelViewSet):
 
         created = 0
         errors = []
-        for idx, row in enumerate(rows, start=2):
+        photo_jobs = []
+        used_codes = set(tournament.players.values_list("player_code", flat=True))
+        for idx, raw_row in enumerate(rows, start=2):
+            row = normalize_import_row(raw_row)
             name = str(row.get("full_name") or row.get("name") or "").strip()
             if not name:
                 errors.append(f"Row {idx}: Missing full_name.")
@@ -324,8 +361,26 @@ class PlayerViewSet(viewsets.ModelViewSet):
             if bowling not in dict(Player.BowlingStyle.choices):
                 bowling = Player.BowlingStyle.NONE
 
-            Player.objects.create(
+            size = row["tshirt_size"].upper()
+            size = TSHIRT_SIZE_ALIASES.get(size, size)
+            if size not in Player.TshirtSize.values:
+                if size:
+                    errors.append(f"Row {idx}: T-shirt size '{row['tshirt_size']}' not recognised, left blank.")
+                size = ""
+            jersey = row["jersey_number"]
+            if jersey and not (jersey.isdigit() and len(jersey) <= 3):
+                errors.append(f"Row {idx}: Jersey number '{jersey}' is not valid, left blank.")
+                jersey = ""
+            code = row["player_code"]
+            code = f"{int(code):03d}" if code.isdecimal() and len(code) <= 6 else ""
+            if code in used_codes:
+                code = ""
+
+            player = Player.objects.create(
                 tournament=tournament,
+                player_code=code,
+                tshirt_size=size,
+                jersey_number=jersey,
                 full_name=name,
                 age=safe_int(row.get("age"), 22),
                 city=str(row.get("city") or "").strip(),
@@ -347,15 +402,37 @@ class PlayerViewSet(viewsets.ModelViewSet):
                 registered_via=Player.RegistrationSource.BULK_IMPORT,
             )
             created += 1
+            used_codes.add(player.player_code)
+            if row["photo_url"]:
+                photo_jobs.append({"id": player.id, "name": name, "url": row["photo_url"]})
 
         return Response(
             {
                 "detail": f"Imported {created} players successfully.",
                 "created_count": created,
                 "errors": errors,
+                # The client saves these one by one, so a large sheet never hits a request timeout.
+                "photo_jobs": photo_jobs,
             },
             status=status.HTTP_201_CREATED,
         )
+
+    @action(detail=True, methods=["post"], url_path="import-photo")
+    def import_photo(self, request, pk=None):
+        """Copies a player's photo from a public image link into our own storage."""
+        player = self.get_object()
+        if not user_can_access_tournament(request.user, player.tournament):
+            return Response(
+                {"detail": "You do not have permission to manage this player."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        try:
+            photo = fetch_photo(str(request.data.get("url") or "").strip())
+        except PhotoImportError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        player.photo.save(photo.name, photo, save=False)
+        player.save(update_fields=["photo", "updated_at"])
+        return Response(PlayerSerializer(player, context={"request": request}).data)
 
 
 def _build_player_registration_status_payload(player: Player, request) -> dict:

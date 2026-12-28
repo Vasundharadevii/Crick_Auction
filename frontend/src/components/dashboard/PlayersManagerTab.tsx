@@ -44,6 +44,7 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
   const [showAdd, setShowAdd] = useState(false);
   const [editingPlayer, setEditingPlayer] = useState<Player | null>(null);
   const [importMsg, setImportMsg] = useState("");
+  const [importing, setImporting] = useState(false);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [screenshotModal, setScreenshotModal] = useState<{ url: string; title: string } | null>(
@@ -229,17 +230,42 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
 
   const handleBulkImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
+    setImporting(true);
     setImportMsg("Importing...");
     try {
       const fd = new FormData();
       fd.append("tournament", String(tournament.id));
       fd.append("file", file);
       const res = await api.post("/players/bulk-import/", fd);
-      setImportMsg(res.data.detail);
+      const jobs: { id: number; name: string; url: string }[] = res.data.photo_jobs || [];
+      const problems: string[] = [...(res.data.errors || [])];
+      const queue = [...jobs];
+      let finished = 0;
+      const worker = async () => {
+        for (let job = queue.shift(); job; job = queue.shift()) {
+          for (let attempt = 1; attempt <= 2; attempt++) {
+            try {
+              await api.post(`/players/${job.id}/import-photo/`, { url: job.url });
+              break;
+            } catch (err: any) {
+              if (attempt === 2) {
+                problems.push(`${job.name}: ${extractErrorMessage(err, "photo could not be saved.")}`);
+              }
+            }
+          }
+          finished += 1;
+          setImportMsg(`Saving photos ${finished}/${jobs.length}... please keep this page open.`);
+        }
+      };
+      await Promise.all([worker(), worker(), worker()]);
+      setImportMsg([res.data.detail, ...problems].join("\n"));
       onRefresh();
     } catch (err: any) {
       setImportMsg(extractErrorMessage(err, "Bulk import failed."));
+    } finally {
+      setImporting(false);
     }
   };
 
@@ -336,6 +362,7 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
               type="file"
               accept=".csv,.xlsx,.xls"
               onChange={handleBulkImport}
+              disabled={importing}
               className="hidden"
             />
           </label>
@@ -349,7 +376,7 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
       </div>
 
       {importMsg && (
-        <div className="p-3 rounded-xl surface-blue text-sm text-blue-800">{importMsg}</div>
+        <div className="p-3 rounded-xl surface-blue text-sm text-blue-800 whitespace-pre-line">{importMsg}</div>
       )}
 
       {/* Add / Edit Player Modal (Crop Enabled during Editing + Star/Gold/Silver Category) */}
