@@ -17,7 +17,7 @@ class OrganizerCredentialsTests(APITestCase):
 
     def test_changes_own_email_and_password(self):
         r = self.client.post(URL, {
-            "current_password": "oldpass123", "new_email": "New@test.local",
+            "current_email": "org@test.local", "current_password": "oldpass123", "new_email": "New@test.local",
             "new_password": "newpass123", "confirm_password": "newpass123",
         })
         self.assertEqual(r.status_code, 200, r.data)
@@ -30,12 +30,14 @@ class OrganizerCredentialsTests(APITestCase):
     def test_rejects_bad_requests(self):
         User.objects.create_user("other", "taken@test.local", "x12345678", role="ORGANIZER")
         for data in (
-            {"current_password": "wrong", "new_password": "newpass123"},
-            {"new_password": "newpass123"},
-            {"current_password": "oldpass123", "new_email": "TAKEN@test.local"},
-            {"current_password": "oldpass123", "new_password": "abc"},
-            {"current_password": "oldpass123", "new_password": "newpass123", "confirm_password": "different"},
-            {"current_password": "oldpass123"},
+            {"current_email": "org@test.local", "current_password": "wrong", "new_password": "newpass123"},
+            {"current_email": "org@test.local", "new_password": "newpass123"},
+            {"current_password": "oldpass123", "new_password": "newpass123"},
+            {"current_email": "wrong@test.local", "current_password": "oldpass123", "new_password": "newpass123"},
+            {"current_email": "org@test.local", "current_password": "oldpass123", "new_email": "TAKEN@test.local"},
+            {"current_email": "org@test.local", "current_password": "oldpass123", "new_password": "abc"},
+            {"current_email": "org@test.local", "current_password": "oldpass123", "new_password": "newpass123", "confirm_password": "different"},
+            {"current_email": "org@test.local", "current_password": "oldpass123"},
         ):
             self.assertEqual(self.client.post(URL, data).status_code, 400, data)
         self.assertEqual(self.login("org@test.local", "oldpass123"), 200)

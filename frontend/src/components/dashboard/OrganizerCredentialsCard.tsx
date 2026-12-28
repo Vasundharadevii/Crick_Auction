@@ -7,8 +7,9 @@ import { PasswordInput } from "../PasswordInput";
 
 export const OrganizerCredentialsCard: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const { user, updateSession } = useAuth();
+  const [currentEmail, setCurrentEmail] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
-  const [newEmail, setNewEmail] = useState(user?.email || "");
+  const [newEmail, setNewEmail] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [saving, setSaving] = useState(false);
@@ -19,6 +20,10 @@ export const OrganizerCredentialsCard: React.FC<{ onClose: () => void }> = ({ on
     e.preventDefault();
     setError("");
     setSuccess("");
+    if (!newEmail.trim() && !newPassword) {
+      setError("Please enter a new email or a new password.");
+      return;
+    }
     if (newPassword !== confirmPassword) {
       setError("New password and confirmation password do not match.");
       return;
@@ -28,6 +33,7 @@ export const OrganizerCredentialsCard: React.FC<{ onClose: () => void }> = ({ on
       const res = await api.post<{ detail: string; token: string; user: User }>(
         "/auth/organizer-credentials/",
         {
+          current_email: currentEmail.trim(),
           current_password: currentPassword,
           new_email: newEmail.trim(),
           new_password: newPassword,
@@ -35,7 +41,9 @@ export const OrganizerCredentialsCard: React.FC<{ onClose: () => void }> = ({ on
         }
       );
       updateSession(res.data.token, res.data.user);
+      setCurrentEmail("");
       setCurrentPassword("");
+      setNewEmail("");
       setNewPassword("");
       setConfirmPassword("");
       setSuccess(res.data.detail);
@@ -83,53 +91,71 @@ export const OrganizerCredentialsCard: React.FC<{ onClose: () => void }> = ({ on
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div>
-          <label className="field-label" htmlFor="org-current-password">Current Password *</label>
-          <PasswordInput
-            id="org-current-password"
-            required
-            autoComplete="current-password"
-            value={currentPassword}
-            onChange={(e) => setCurrentPassword(e.target.value)}
-            placeholder="Enter current password"
-          />
-        </div>
-        <div>
-          <label className="field-label" htmlFor="org-new-email">Login Email *</label>
-          <input
-            id="org-new-email"
-            type="email"
-            required
-            value={newEmail}
-            onChange={(e) => setNewEmail(e.target.value)}
-            className="field-input"
-          />
-        </div>
-        <div>
-          <label className="field-label" htmlFor="org-new-password">
-            New Password (leave blank to keep current)
-          </label>
-          <PasswordInput
-            id="org-new-password"
-            minLength={6}
-            autoComplete="new-password"
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-            placeholder="Min 6 characters"
-          />
-        </div>
-        <div>
-          <label className="field-label" htmlFor="org-confirm-password">Confirm New Password</label>
-          <PasswordInput
-            id="org-confirm-password"
-            autoComplete="new-password"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            placeholder="Re-enter new password"
-          />
-        </div>
-        <div className="md:col-span-2 flex items-center justify-end gap-2.5 pt-1">
+      <form onSubmit={handleSubmit} className="space-y-6">
+        <fieldset className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <legend className="font-bold text-sm text-[#163d8a] mb-2">Step 1: Enter your current login</legend>
+          <div>
+            <label className="field-label" htmlFor="org-current-email">Current Email *</label>
+            <input
+              id="org-current-email"
+              type="email"
+              required
+              autoComplete="username"
+              value={currentEmail}
+              onChange={(e) => setCurrentEmail(e.target.value)}
+              placeholder="Enter current email"
+              className="field-input"
+            />
+          </div>
+          <div>
+            <label className="field-label" htmlFor="org-current-password">Current Password *</label>
+            <PasswordInput
+              id="org-current-password"
+              required
+              autoComplete="current-password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              placeholder="Enter current password"
+            />
+          </div>
+        </fieldset>
+        <fieldset className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <legend className="font-bold text-sm text-[#163d8a] mb-2">Step 2: Enter your new login</legend>
+          <div className="md:col-span-2">
+            <label className="field-label" htmlFor="org-new-email">New Email (leave blank to keep current)</label>
+            <input
+              id="org-new-email"
+              type="email"
+              autoComplete="off"
+              value={newEmail}
+              onChange={(e) => setNewEmail(e.target.value)}
+              placeholder="Enter new email"
+              className="field-input"
+            />
+          </div>
+          <div>
+            <label className="field-label" htmlFor="org-new-password">New Password (leave blank to keep current)</label>
+            <PasswordInput
+              id="org-new-password"
+              minLength={6}
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Min 6 characters"
+            />
+          </div>
+          <div>
+            <label className="field-label" htmlFor="org-confirm-password">Confirm New Password</label>
+            <PasswordInput
+              id="org-confirm-password"
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="Re-enter new password"
+            />
+          </div>
+        </fieldset>
+        <div className="flex items-center justify-end gap-2.5 pt-1">
           <button type="button" onClick={onClose} className="px-4 py-2.5 rounded-xl btn-secondary text-sm">
             Close
           </button>

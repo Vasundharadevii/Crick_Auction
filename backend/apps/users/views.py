@@ -215,6 +215,18 @@ class UpdateOrganizerCredentialsView(UpdateAdminCredentialsView):
     permission_classes = [IsOrganizerOrAdmin]
     success_detail = "Login details updated successfully. Use them the next time you sign in."
 
+    def post(self, request):
+        current_email = str(request.data.get("current_email") or "").strip().lower()
+        if not current_email:
+            return Response(
+                {"detail": "Please enter your current email."}, status=status.HTTP_400_BAD_REQUEST
+            )
+        if current_email != (request.user.email or request.user.username).lower():
+            return Response(
+                {"detail": "Current email is incorrect."}, status=status.HTTP_400_BAD_REQUEST
+            )
+        return super().post(request)
+
 
 class UserViewSet(viewsets.ModelViewSet):
     queryset = User.objects.all().order_by("-created_at")
