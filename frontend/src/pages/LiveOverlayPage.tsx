@@ -64,9 +64,9 @@ const TIER_STYLES: Record<string, { label: string; cls: string }> = {
   },
 };
 
-// Lower-third size on the 1920px canvas: about 60% of the width, like a TV auction graphic
+// Lower-third size on the 1920px canvas: about half of the width, like a TV auction graphic
 const LOWER_THIRD_WIDTH = 1640;
-const LOWER_THIRD_SCALE = 0.7;
+const LOWER_THIRD_SCALE = 0.6;
 
 // Top logo bar and bottom sold ticker: centered, narrower than the full 1920px canvas
 const TICKER_WIDTH = 1500;
