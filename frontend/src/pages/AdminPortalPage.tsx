@@ -18,6 +18,7 @@ import { api, extractErrorMessage, formatCurrency, resolveMediaUrl } from "../se
 import { useAuth } from "../hooks/useAuth";
 import { Tournament, User } from "../types";
 import { MainLayout } from "../layouts/MainLayout";
+import { AdminAccountsSection } from "../components/dashboard/AdminAccountsSection";
 
 interface AdminOverview {
   is_platform_admin: boolean;
@@ -472,6 +473,8 @@ export const AdminPortalPage: React.FC = () => {
             </div>
           )}
         </section>
+
+        <AdminAccountsSection onChanged={loadOverview} />
 
         {/* All Platform Tournaments Overview */}
         <section className="surface-card rounded-2xl p-6 space-y-4">
