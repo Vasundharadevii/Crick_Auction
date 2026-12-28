@@ -206,6 +206,7 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
     ...(state.settings.display_settings || {}),
   };
   const isPaused = state.session.status === "PAUSED";
+  const isRandomOrder = state.settings.auction_mode === "RANDOM";
 
   // T - Team Detail drill-down, Inline Purse Edit, Keyboard Arrow Navigation & Smart Search
   const [selectedTeamDetail, setSelectedTeamDetail] = useState<Team | null>(null);
@@ -1682,16 +1683,28 @@ export const AuctionQuickDrawers: React.FC<Props> = ({
                     <button
                       type="button"
                       disabled={busy}
+                      aria-pressed={isRandomOrder}
+                      title={
+                        isRandomOrder
+                          ? "New players come in random order. Click to go back to sequential order."
+                          : "New players come in sequential order. Click to switch to random order."
+                      }
                       onClick={() =>
                         onRunAction(
-                          "next-player",
-                          { mode: "RANDOM" },
-                          "Random player brought on stage"
+                          "random-order",
+                          { enabled: !isRandomOrder },
+                          isRandomOrder
+                            ? "Random order OFF. Players will come in sequence."
+                            : "Random order ON. Every new player will be random."
                         )
                       }
-                      className="px-3 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-40"
+                      className={`px-3 py-2.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-40 ${
+                        isRandomOrder
+                          ? "bg-emerald-600 hover:bg-emerald-500 text-white"
+                          : "bg-blue-950/90 hover:bg-blue-900 border border-blue-400/30 text-blue-100"
+                      }`}
                     >
-                      <Shuffle className="w-4 h-4" /> Random Player
+                      <Shuffle className="w-4 h-4" /> Random Player: {isRandomOrder ? "ON" : "OFF"}
                     </button>
                     <button
                       type="button"

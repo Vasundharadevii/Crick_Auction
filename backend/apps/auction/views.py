@@ -229,6 +229,18 @@ class UpdateDisplaySettingsView(AuctionActionBaseView):
         )
 
 
+class RandomOrderView(AuctionActionBaseView):
+    def post(self, request, tournament_id):
+        enabled = request.data.get("enabled")
+        if not isinstance(enabled, bool):
+            return Response(
+                {"detail": "enabled must be true or false."}, status=status.HTTP_400_BAD_REQUEST
+            )
+        return self.handle_action(
+            engine.set_random_order, tournament_id, enabled, operator=request.user
+        )
+
+
 class UpdateBidIncrementView(AuctionActionBaseView):
     def post(self, request, tournament_id):
         raw_amount = request.data.get("min_bid_increment", request.data.get("amount"))

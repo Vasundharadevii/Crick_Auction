@@ -4,6 +4,7 @@ from typing import Any, Dict, Optional
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 from django.db import transaction
+from django.db.models import Count
 from django.utils import timezone
 
 from apps.auction.models import AuctionEvent, AuctionSession, Bid, TeamSquadEntry
@@ -561,6 +562,23 @@ def next_player(
     if not candidates:
         raise ValueError("No remaining upcoming players in the queue. Try re-auctioning unsold players or ending the auction.")
 
+    # Players already brought on stage without being sold return to the queue. Keep them behind
+    # everyone shown fewer times, so repeated "New Player" clicks move through the whole queue
+    # instead of bouncing between the first two players.
+    times_shown = dict(
+        AuctionEvent.objects.filter(
+            session=session,
+            event_type=AuctionEvent.EventType.PLAYER_SELECTED,
+            player__in=qs,
+        )
+        .order_by()
+        .values("player_id")
+        .annotate(n=Count("id"))
+        .values_list("player_id", "n")
+    )
+    fewest = min(times_shown.get(p.id, 0) for p in candidates)
+    candidates = [p for p in candidates if times_shown.get(p.id, 0) == fewest]
+
     if effective_mode == "RANDOM":
         chosen = random.choice(candidates)
     elif effective_mode == "CATEGORY_WISE":
@@ -970,7 +988,7 @@ def reauction_unsold(
 
     loaded_player = None
     if auto_load and session.current_player is None and players:
-        loaded_player = players[0]
+        loaded_player = random.choice(players) if settings_obj.auction_mode == "RANDOM" else players[0]
         loaded_player.auction_status = Player.AuctionStatus.ON_BLOCK
         loaded_player.save(update_fields=["auction_status"])
         session.current_player = loaded_player
@@ -980,6 +998,14 @@ def reauction_unsold(
         session.timer_seconds_remaining = settings_obj.countdown_seconds
         session.timer_running = False
         session.timer_started_at = None
+        AuctionEvent.objects.create(
+            session=session,
+            event_type=AuctionEvent.EventType.PLAYER_SELECTED,
+            operator=operator,
+            player=loaded_player,
+            new_value={"player_id": loaded_player.id, "base_price": float(loaded_player.base_price)},
+            note=f"Selected {loaded_player.full_name} ({loaded_player.player_code}) onto auction block.",
+        )
 
     session.last_action_type = "REAUCTION"
     session.last_action_payload = {
@@ -1439,6 +1465,19 @@ def update_display_settings(
                 current[key] = bool(updates[key])
     settings_obj.display_settings = current
     settings_obj.save(update_fields=["display_settings", "updated_at"])
+    return broadcast_auction_state(tournament_id)
+
+
+@transaction.atomic
+def set_random_order(tournament_id: int, enabled: bool, operator=None) -> Dict[str, Any]:
+    """Persists whether "New Player" picks randomly or goes in sequential order."""
+    session = _get_locked_session(tournament_id)
+    settings_obj = session.tournament.settings
+    if enabled:
+        settings_obj.auction_mode = "RANDOM"
+    elif settings_obj.auction_mode == "RANDOM":
+        settings_obj.auction_mode = "LIVE_OPERATOR"
+    settings_obj.save(update_fields=["auction_mode", "updated_at"])
     return broadcast_auction_state(tournament_id)
 
 
