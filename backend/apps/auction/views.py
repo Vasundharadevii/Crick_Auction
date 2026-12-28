@@ -12,7 +12,7 @@ from apps.auction.services.demo import (
 )
 from apps.tournaments.models import Tournament
 from apps.tournaments.serializers import TournamentSerializer
-from apps.users.permissions import IsOperatorOrAbove, user_can_access_tournament
+from apps.users.permissions import IsOperatorOrAbove, IsOrganizerOrAdmin, user_can_access_tournament
 
 
 class AuctionStateView(APIView):
@@ -165,6 +165,17 @@ class ReauctionUnsoldView(AuctionActionBaseView):
             operator=request.user,
             auto_load=auto_load,
         )
+
+
+class ResetAuctionView(AuctionActionBaseView):
+    """Restarts a real tournament's auction from the beginning (organizer or admin only)."""
+
+    permission_classes = [IsOrganizerOrAdmin]
+
+    def post(self, request, tournament_id):
+        if request.data.get("confirm") != "RESET":
+            return Response({"detail": "Type RESET to confirm."}, status=status.HTTP_400_BAD_REQUEST)
+        return self.handle_action(engine.reset_auction, tournament_id)
 
 
 class UndoActionView(AuctionActionBaseView):

@@ -40,6 +40,7 @@ import { TeamsManagerTab } from "../components/dashboard/TeamsManagerTab";
 import { PlayersManagerTab } from "../components/dashboard/PlayersManagerTab";
 import { PaymentsManagerTab } from "../components/dashboard/PaymentsManagerTab";
 import { AuctionSettingsTab } from "../components/dashboard/AuctionSettingsTab";
+import { ResetAuctionButton } from "../components/dashboard/ResetAuctionButton";
 import { ReportsTab } from "../components/dashboard/ReportsTab";
 import { UsersOperatorsTab } from "../components/dashboard/UsersOperatorsTab";
 
@@ -516,6 +517,10 @@ export const TournamentManagePage: React.FC = () => {
                 >
                   <Eye className="w-4 h-4 text-blue-700" /> Public Screen
                 </a>
+
+                {!tournament.is_demo && (
+                  <ResetAuctionButton tournament={tournament} players={players} onReset={loadAll} />
+                )}
               </>
             )}
 

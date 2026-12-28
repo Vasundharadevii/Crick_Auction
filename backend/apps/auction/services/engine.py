@@ -1001,6 +1001,53 @@ def reauction_unsold(
 
 
 @transaction.atomic
+def reset_auction(tournament_id: int) -> Dict[str, Any]:
+    """
+    Restarts a real tournament's auction from the beginning: clears every live sale, bid and event.
+    Teams, players, payments and pre-purchased (retained) players are kept.
+    """
+    session = _get_locked_session(tournament_id)
+    _ensure_tournament_approved(session)
+    tournament = session.tournament
+    if tournament.is_demo:
+        raise ValueError("Use Reset Demo for demo tournaments.")
+
+    auctioned = Player.objects.filter(tournament=tournament, is_pre_purchased=False)
+    TeamSquadEntry.objects.filter(tournament=tournament, player__in=auctioned).delete()
+    Bid.objects.filter(session=session).delete()
+    # Keep only the pre-purchase records
+    AuctionEvent.objects.filter(session=session).exclude(player__is_pre_purchased=True).delete()
+    auctioned.update(
+        auction_status=Player.AuctionStatus.UPCOMING,
+        sold_to_team=None,
+        sold_price=None,
+        sold_at=None,
+    )
+    for team in Team.objects.select_for_update().filter(tournament=tournament):
+        team.recalculate_financials()
+
+    session.status = AuctionSession.Status.NOT_STARTED
+    session.current_round = 1
+    session.current_player = None
+    session.highest_bidder = None
+    session.current_bid = Decimal("0.00")
+    session.current_bid_increment = Decimal("0.00")
+    session.timer_seconds_remaining = tournament.settings.countdown_seconds
+    session.timer_running = False
+    session.timer_started_at = None
+    session.last_action_type = "NONE"
+    session.last_action_payload = {}
+    session.started_at = None
+    session.ended_at = None
+    session.save()
+
+    if tournament.status in (Tournament.Status.LIVE, Tournament.Status.COMPLETED):
+        tournament.status = Tournament.Status.AUCTION_READY
+        tournament.save(update_fields=["status"])
+    return broadcast_auction_state(tournament_id)
+
+
+@transaction.atomic
 def undo_last_action(tournament_id: int, operator=None) -> Dict[str, Any]:
     session = _get_locked_session(tournament_id)
 

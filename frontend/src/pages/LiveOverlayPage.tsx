@@ -64,9 +64,17 @@ const TIER_STYLES: Record<string, { label: string; cls: string }> = {
   },
 };
 
+// Lower-third size on the 1920px canvas: about 60% of the width, like a TV auction graphic
+const LOWER_THIRD_WIDTH = 1640;
+const LOWER_THIRD_SCALE = 0.7;
+
+// Top logo bar and bottom sold ticker: centered, narrower than the full 1920px canvas
+const TICKER_WIDTH = 1500;
+const TICKER_POSITION = { width: TICKER_WIDTH, left: (1920 - TICKER_WIDTH) / 2 };
+
 export const LiveOverlayPage: React.FC = () => {
   const { tournamentId } = useParams<{ tournamentId: string }>();
-  const { state, connected, loading, error, remoteSelectedTeamId } = useAuctionSocket(tournamentId);
+  const { state, loading, error, remoteSelectedTeamId } = useAuctionSocket(tournamentId);
 
   // Scale 1920x1080 broadcast canvas cleanly to any viewport (1.0x native inside 1920x1080 OBS)
   const [scale, setScale] = useState<number>(() => {
@@ -273,52 +281,8 @@ export const LiveOverlayPage: React.FC = () => {
         {/* ================================================================= */}
         {/* TOP TEAM LOGO SCROLLING BAR (Logos Only, Seamless Infinite Loop)  */}
         {/* ================================================================= */}
-        <div className="absolute top-0 inset-x-0 z-20">
+        <div style={TICKER_POSITION} className="absolute top-0 z-20">
           <TopTeamLogoBar teams={teams} />
-        </div>
-
-        {/* ================================================================= */}
-        {/* TOP-LEFT BROADCAST BUG (Big Tournament Logo Top-Left Corner)      */}
-        {/* ================================================================= */}
-        <div
-          style={{
-            background:
-              "linear-gradient(90deg, rgba(7, 20, 51, 0.96) 0%, rgba(13, 35, 86, 0.94) 60%, rgba(7, 20, 51, 0.95) 100%)",
-          }}
-          className="absolute top-[94px] left-12 flex items-center gap-4 px-5 py-3 rounded-2xl border-2 border-[#e5b732] shadow-[0_14px_34px_rgba(2,8,24,0.65)]"
-        >
-          <div className="w-20 h-20 rounded-2xl bg-white border-2 border-[#f2c43c] p-1.5 flex items-center justify-center overflow-hidden shrink-0 shadow-md">
-            <SafeImg
-              src={tournamentLogo}
-              alt={tournament.name}
-              className="w-full h-full object-contain"
-              fallback={<Trophy className="w-10 h-10 text-[#163d8a]" />}
-            />
-          </div>
-          <div className="pr-2 border-r border-blue-300/25">
-            <div className="font-display text-[22px] font-extrabold uppercase tracking-[0.06em] leading-none text-white">
-              {tournament.name}
-            </div>
-            <div className="text-[12px] font-bold uppercase tracking-[0.22em] text-[#f4ca44] mt-1">
-              ArenaOS • {tournament.season} Auction
-            </div>
-          </div>
-          <div className="flex items-center gap-2.5 pl-1">
-            <span
-              className={`w-3 h-3 rounded-full ${
-                isPaused
-                  ? "bg-amber-400"
-                  : isCompleted
-                  ? "bg-sky-400"
-                  : connected
-                  ? "bg-rose-500 animate-pulse"
-                  : "bg-amber-400"
-              }`}
-            />
-            <span className="font-display text-[14px] font-extrabold uppercase tracking-[0.2em] text-white">
-              {isPaused ? "PAUSED" : isCompleted ? "COMPLETED" : "LIVE"}
-            </span>
-          </div>
         </div>
 
         {/* ================================================================= */}
@@ -350,7 +314,16 @@ export const LiveOverlayPage: React.FC = () => {
         {/* MAIN IPL-STYLE LOWER-THIRD AUCTION PICKER                         */}
         {/* Lifted cleanly above the Bottom Sold Player Scrolling Footer      */}
         {/* ================================================================= */}
-        <div className="absolute inset-x-12 bottom-[68px]">
+        <div
+          data-testid="overlay-lower-third"
+          style={{
+            width: LOWER_THIRD_WIDTH,
+            left: (1920 - LOWER_THIRD_WIDTH) / 2,
+            transform: `scale(${LOWER_THIRD_SCALE})`,
+            transformOrigin: "bottom center",
+          }}
+          className="absolute bottom-[58px]"
+        >
           <AnimatePresence mode="wait">
             {activePlayer ? (
               <motion.div
@@ -398,7 +371,7 @@ export const LiveOverlayPage: React.FC = () => {
                       {/* Base Price Strip anchored at portrait foot */}
                       {displaySettings.show_base_price && (
                         <div className="absolute inset-x-3 bottom-3 z-20 px-3 py-1.5 rounded-lg bg-[#06122f]/90 border border-[#e5b732]/60 flex items-center justify-between">
-                          <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-blue-200">
+                          <span className="text-[15px] font-bold uppercase tracking-[0.12em] text-blue-200">
                             BASE
                           </span>
                           <span className="font-display text-[17px] font-extrabold text-[#f7cb45] tabular-nums">
@@ -424,7 +397,7 @@ export const LiveOverlayPage: React.FC = () => {
                   <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#c08710] via-[#fff3b8] to-[#c08710]" />
 
                   {/* CENTER SECTION: PLAYER IDENTITY & ENABLED DETAILS */}
-                  <div className="flex-1 min-w-0 pl-12 pr-8 py-6 flex flex-col justify-between">
+                  <div className="flex-1 min-w-0 pl-12 pr-8 py-3.5 flex flex-col justify-between">
                     {/* Top Row: Broadcast Status + Category + Overseas */}
                     <div className="flex items-center gap-3 flex-wrap">
                       {showSoldOverlay ? (
@@ -483,20 +456,20 @@ export const LiveOverlayPage: React.FC = () => {
                     </div>
 
                     {/* Dynamic Spec Strip (Respects Organizer Player Display Settings) */}
-                    <div className="flex items-center flex-wrap gap-3 pt-2 border-t border-blue-300/20">
+                    <div className="flex items-center flex-wrap gap-2 pt-2 border-t border-blue-300/20">
                       {specItems.map((item) => (
                         <div
                           key={item.label}
-                          className="px-3.5 py-1.5 rounded-lg bg-[#061331]/80 border border-blue-300/25 flex items-center gap-2"
+                          className="px-3 py-1 rounded-lg bg-[#061331]/80 border border-blue-300/25 flex items-center gap-2 leading-6"
                         >
-                          <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#f4ca44]">
+                          <span className="text-[15px] font-bold uppercase tracking-[0.12em] text-[#f4ca44]">
                             {item.label}
                           </span>
                           <span
                             className={`font-display whitespace-nowrap ${
                               item.label === "ROLE"
-                                ? "text-[22px] font-black uppercase tracking-[0.06em] text-[#f4ca44]"
-                                : "text-[16px] font-bold text-white"
+                                ? "text-[20px] font-black uppercase tracking-[0.04em] text-[#f4ca44]"
+                                : "text-[19px] font-bold text-white"
                             }`}
                           >
                             {item.value}
@@ -607,7 +580,7 @@ export const LiveOverlayPage: React.FC = () => {
                                 />
                               </div>
                               <div className="min-w-0 flex-1">
-                                <div className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#f4ca44]">
+                                <div className="text-[15px] font-bold uppercase tracking-[0.16em] text-[#f4ca44]">
                                   {showSoldOverlay ? "SOLD TO FRANCHISE" : "LEADING BIDDER"}
                                 </div>
                                 <div className="font-display text-[29px] font-extrabold text-white leading-tight truncate">
@@ -774,7 +747,7 @@ export const LiveOverlayPage: React.FC = () => {
         {/* ================================================================= */}
         {/* BOTTOM SOLD PLAYER SCROLLING FOOTER (Player Name (Team Name))     */}
         {/* ================================================================= */}
-        <div className="absolute bottom-0 inset-x-0 z-20">
+        <div style={TICKER_POSITION} className="absolute bottom-0 z-20">
           <BottomSoldPlayerTicker
             soldPlayers={state.sold_players_ticker || []}
             tournamentName={tournament.name}

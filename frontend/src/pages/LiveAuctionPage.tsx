@@ -2077,13 +2077,13 @@ export const LiveAuctionPage: React.FC = () => {
 
       {/* ===================================================================== */}
       {/* ONE SINGLE UNIFIED CHAMPIONSHIP BOTTOM COMMAND BAR                    */}
-      {/* LEFT: [Compact PNO/Name][NEW PLAYER][▲/▼] | [RTM][PTS][SOLD][UNSOLD][UNDO][REDO] | [TEAMS] | [T][P][M][F] */}
+      {/* LEFT: [Compact PNO/Name][NEW PLAYER][▲/▼] | [RTM][PTS][SOLD][UNSOLD][UNDO][REDO][RE-AUCTION] | [TEAMS] | [T][P][M][F] */}
       {/* ===================================================================== */}
       <footer className="relative z-20 ipl-single-footer shrink-0">
         <div className="w-full max-w-[1680px] mx-auto px-2 sm:px-3 xl:px-4 py-2 flex flex-wrap xl:flex-nowrap items-center justify-between gap-1.5">
           {/* SEGMENT 1 (EXTREME LEFT): Compact PNO/Name + NEW PLAYER + ▲/▼ + RTM | PTS | SOLD | UNSOLD | UNDO | REDO */}
           {canOperate && (
-            <div className="flex flex-wrap xl:flex-nowrap items-center gap-1 shrink-0 pr-2 xl:border-r border-blue-300/20">
+            <div className="flex flex-wrap xl:flex-nowrap items-center gap-1 max-w-full xl:shrink-0 pr-2 xl:border-r border-blue-300/20">
               {/* Compact Single Inline PNO / Name Search Box (NO popup) */}
               <div className="relative shrink-0">
                 <form
@@ -2316,6 +2316,20 @@ export const LiveAuctionPage: React.FC = () => {
                 className="h-8 xl:h-9 px-2 rounded-md bg-[#0d1f49] hover:bg-[#16316e] border border-blue-300/30 text-blue-100 font-display text-[10px] xl:text-[11px] font-extrabold uppercase tracking-wider transition disabled:opacity-35"
               >
                 REDO
+              </button>
+
+              <button
+                type="button"
+                disabled={busy || counts.unsold_count === 0}
+                onClick={openConfirmReauction}
+                title={
+                  counts.unsold_count > 0
+                    ? `Bring all ${counts.unsold_count} unsold player(s) back for another round`
+                    : "No unsold players to re-auction yet"
+                }
+                className="h-8 xl:h-9 px-2 rounded-md bg-[#0f2454] hover:bg-blue-700 border border-amber-400/55 text-amber-200 font-display text-[10px] xl:text-[11px] font-extrabold uppercase tracking-wider whitespace-nowrap transition disabled:opacity-35"
+              >
+                RE-AUCTION ({counts.unsold_count})
               </button>
             </div>
           )}
