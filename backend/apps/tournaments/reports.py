@@ -2,7 +2,11 @@ import csv
 import io
 import os
 import re
+import threading
 import zipfile
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
+from functools import wraps
 from decimal import Decimal
 from django.db.models import Sum, Max, Min, Count
 from django.http import HttpResponse
@@ -11,6 +15,7 @@ from openpyxl.drawing.image import Image as XLImage
 from openpyxl.styles import Font, PatternFill, Alignment
 from PIL import Image as PILImage, ImageOps
 import requests
+from reportlab import rl_config
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
@@ -75,8 +80,89 @@ def _load_image_bytes(image_field):
     return raw_bytes
 
 
-def _load_pil_rgb_image(image_field):
-    raw_bytes = _load_image_bytes(image_field)
+# Embed photos as raw bytes; the default text encoding of binary data is slower and 25% larger.
+rl_config.useA85 = 0
+
+# Exports run on a very small server. Cloudinary shrinks the photos for us, several at a time, instead of
+# this server downloading and resizing every full-size original. Only one export is built at once.
+SMALL_PX = 560
+LARGE_PX = 1000
+_CACHE_MAX = 400
+_small_cache = OrderedDict()
+_cache_lock = threading.Lock()
+_export_lock = threading.Lock()
+# Shared so connections are reused; opening a new one per photo costs more CPU than the whole PDF.
+_http = requests.Session()
+_http.mount("https://", requests.adapters.HTTPAdapter(pool_connections=2, pool_maxsize=8))
+
+
+def _one_export_at_a_time(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        with _export_lock:
+            return fn(*args, **kwargs)
+
+    return wrapper
+
+
+def _cloudinary_resized_url(image_field, px: int):
+    try:
+        url = image_field.url if image_field else ""
+    except Exception:
+        return None
+    if "res.cloudinary.com/" not in url or "/image/upload/" not in url or "/demo/" in url:
+        return None
+    return url.replace(
+        "/image/upload/", f"/image/upload/c_limit,w_{px},h_{px},q_auto:good,b_white,f_jpg/", 1
+    )
+
+
+def _fetch_resized(image_field, px: int):
+    """Returns small JPEG bytes from Cloudinary, or None when the photo is not hosted there."""
+    url = _cloudinary_resized_url(image_field, px)
+    if not url:
+        return None
+    if px == SMALL_PX:
+        with _cache_lock:
+            if url in _small_cache:
+                _small_cache.move_to_end(url)
+                return _small_cache[url]
+    try:
+        resp = _http.get(url, timeout=10)
+        data = resp.content if resp.status_code == 200 else None
+    except requests.RequestException:
+        data = None
+    if data and px == SMALL_PX:
+        with _cache_lock:
+            _small_cache[url] = data
+            while len(_small_cache) > _CACHE_MAX:
+                _small_cache.popitem(last=False)
+    return data
+
+
+def _prefetch_photos(image_fields):
+    fields = [f for f in image_fields if f]
+    if fields:
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            list(pool.map(lambda f: _fetch_resized(f, SMALL_PX), fields))
+
+
+def _ready_jpeg(image_field, px: int):
+    """Returns (jpeg_bytes, width, height) that can be embedded as is, without decoding the pixels."""
+    data = _fetch_resized(image_field, px)
+    if not data:
+        return None
+    try:
+        with PILImage.open(io.BytesIO(data)) as img:  # reads only the header
+            if img.format == "JPEG" and img.mode == "RGB" and img.getexif().get(0x0112, 1) == 1:
+                return data, img.size[0], img.size[1]
+    except Exception:
+        pass
+    return None
+
+
+def _load_pil_rgb_image(image_field, px: int = LARGE_PX):
+    raw_bytes = _fetch_resized(image_field, px) or _load_image_bytes(image_field)
     if not raw_bytes:
         return None
     try:
@@ -97,7 +183,15 @@ def _load_pil_rgb_image(image_field):
 
 def _load_reportlab_image(image_field, max_w: float, max_h: float):
     """Safely loads a local or remote Cloudinary image into a properly proportioned ReportLab Image."""
-    img = _load_pil_rgb_image(image_field)
+    px = SMALL_PX if max(max_w, max_h) * 3 <= SMALL_PX else LARGE_PX
+    ready = _ready_jpeg(image_field, px)
+    if ready:
+        data, orig_w, orig_h = ready
+        ratio = min(max_w / float(orig_w), max_h / float(orig_h))
+        return RLImage(
+            io.BytesIO(data), width=max(20.0, orig_w * ratio), height=max(20.0, orig_h * ratio)
+        )
+    img = _load_pil_rgb_image(image_field, px)
     if img is None:
         return None
     try:
@@ -122,7 +216,15 @@ def _load_reportlab_image(image_field, max_w: float, max_h: float):
 
 def _load_openpyxl_image(image_field, max_w_px: int = 104, max_h_px: int = 126):
     """Loads a resized, aspect-ratio-preserving openpyxl Image for embedding inside Excel cells."""
-    img = _load_pil_rgb_image(image_field)
+    ready = _ready_jpeg(image_field, SMALL_PX)
+    if ready:
+        data, orig_w, orig_h = ready
+        ratio = min(max_w_px / float(orig_w), max_h_px / float(orig_h))
+        xl_img = XLImage(io.BytesIO(data))
+        xl_img.width = max(24, int(round(orig_w * ratio)))
+        xl_img.height = max(24, int(round(orig_h * ratio)))
+        return xl_img
+    img = _load_pil_rgb_image(image_field, SMALL_PX)
     if img is None:
         return None
     try:
@@ -330,6 +432,7 @@ def _build_player_card_grid_tables(
         )
         return card
 
+    _prefetch_photos(p.photo for p in players)
     grid_rows = []
     for i in range(0, len(players), cols):
         chunk = players[i : i + cols]
@@ -544,6 +647,7 @@ def _build_report_excel_bytes(tournament) -> bytes:
         p.id: p
         for p in tournament.players.select_related("category", "sold_to_team").order_by("id")
     }
+    _prefetch_photos(p.photo for p in player_map.values())
     wb = openpyxl.Workbook()
 
     header_fill = PatternFill(start_color="0F294A", end_color="0F294A", fill_type="solid")
@@ -684,6 +788,7 @@ def _build_report_excel_bytes(tournament) -> bytes:
     return buf.read()
 
 
+@_one_export_at_a_time
 def export_report_excel(tournament):
     excel_bytes = _build_report_excel_bytes(tournament)
     response = HttpResponse(
@@ -734,6 +839,7 @@ def _xml_escape(text) -> str:
     )
 
 
+@_one_export_at_a_time
 def export_report_pdf(tournament):
     report = build_auction_report_data(tournament)
     player_obj_map = {
@@ -968,6 +1074,7 @@ def _build_registered_players_pdf_bytes(tournament, include_contact: bool = Fals
     return buf.read()
 
 
+@_one_export_at_a_time
 def export_registered_players_pdf(tournament, include_contact: bool = False):
     """Exports all registered tournament players and their photos into a clean landscape PDF."""
     pdf_bytes = _build_registered_players_pdf_bytes(tournament, include_contact=include_contact)
@@ -976,6 +1083,7 @@ def export_registered_players_pdf(tournament, include_contact: bool = False):
     return response
 
 
+@_one_export_at_a_time
 def export_single_player_pdf(player, include_contact: bool = False):
     """Exports an individual player's complete profile PDF with a large, crisp, properly proportioned photo."""
     tournament = player.tournament
@@ -1280,6 +1388,7 @@ def _append_team_pdf_section(elements, team, styles, sym: str):
     )
 
 
+@_one_export_at_a_time
 def export_single_team_pdf(team):
     """Exports an individual team's complete budget & squad details to PDF."""
     tournament = team.tournament
@@ -1350,6 +1459,7 @@ def _build_all_teams_pdf_bytes(tournament) -> bytes:
     return buf.read()
 
 
+@_one_export_at_a_time
 def export_all_teams_pdf(tournament):
     """Exports all registered teams organized cleanly team-wise with budgets, rosters, and player photos."""
     pdf_bytes = _build_all_teams_pdf_bytes(tournament)
@@ -1358,6 +1468,7 @@ def export_all_teams_pdf(tournament):
     return response
 
 
+@_one_export_at_a_time
 def export_tournament_zip(tournament, include_contact: bool = False):
     """
     Exports a complete ZIP bundle containing:

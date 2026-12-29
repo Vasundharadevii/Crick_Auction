@@ -1043,7 +1043,12 @@ export const TournamentManagePage: React.FC = () => {
           />
         )}
         {tab === "PLAYERS" && (
-          <PlayersManagerTab tournament={tournament} players={players} onRefresh={loadAll} />
+          <PlayersManagerTab
+            tournament={tournament}
+            players={players}
+            teams={teams}
+            onRefresh={loadAll}
+          />
         )}
         {tab === "PAYMENTS" && (
           <PaymentsManagerTab tournament={tournament} payments={payments} onRefresh={loadAll} />

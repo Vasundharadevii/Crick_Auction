@@ -1074,6 +1074,112 @@ def reset_auction(tournament_id: int) -> Dict[str, Any]:
 
 
 @transaction.atomic
+def correct_player_result(
+    tournament_id: int,
+    player_id: int,
+    result: str,
+    team_id: Optional[int] = None,
+    price: Optional[Decimal] = None,
+    operator=None,
+) -> Dict[str, Any]:
+    """
+    Corrects one player's recorded result outside the live auction: SOLD -> UNSOLD, or UNSOLD -> SOLD.
+    The squad and purse of the team involved are updated with it; nothing else is touched.
+    """
+    session = _get_locked_session(tournament_id)
+    _ensure_tournament_approved(session)
+    tournament = session.tournament
+    sym = tournament.currency_symbol
+
+    player = Player.objects.select_for_update().filter(pk=player_id, tournament=tournament).first()
+    if not player:
+        raise ValueError("Player not found in this tournament.")
+    if player.id == session.current_player_id or player.auction_status == Player.AuctionStatus.ON_BLOCK:
+        raise ValueError(f"{player.full_name} is on the live auction block. Finish or skip them there first.")
+
+    if result == Player.AuctionStatus.UNSOLD:
+        if player.auction_status != Player.AuctionStatus.SOLD:
+            raise ValueError(f"{player.full_name} is not sold. Refresh the page to see the latest status.")
+        if player.is_pre_purchased:
+            raise ValueError(f"{player.full_name} was pre-purchased. Release them from the Teams tab instead.")
+        team = Team.objects.select_for_update().filter(pk=player.sold_to_team_id).first()
+        old_price = player.sold_price or Decimal("0.00")
+        TeamSquadEntry.objects.filter(player=player).delete()
+        player.auction_status = Player.AuctionStatus.UNSOLD
+        player.sold_to_team = None
+        player.sold_price = None
+        player.sold_at = None
+        event_type = AuctionEvent.EventType.PLAYER_UNSOLD
+        previous = {"auction_status": "SOLD", "team_id": team.id if team else None, "sold_price": float(old_price)}
+        new_value = {"auction_status": "UNSOLD", "correction": True}
+        note = f"CORRECTION: {player.full_name} changed to UNSOLD" + (
+            f"; {sym}{old_price:,.0f} returned to {team.name}." if team else "."
+        )
+    elif result == Player.AuctionStatus.SOLD:
+        if player.auction_status != Player.AuctionStatus.UNSOLD:
+            raise ValueError(f"{player.full_name} is not unsold. Refresh the page to see the latest status.")
+        if player.registration_status != Player.RegistrationStatus.APPROVED:
+            raise ValueError("Only approved players can be marked sold.")
+        if price is None or not price.is_finite() or price <= 0:
+            raise ValueError("Enter a sold price greater than zero.")
+        team = Team.objects.select_for_update().filter(
+            pk=team_id, tournament=tournament, registration_status=Team.RegistrationStatus.APPROVED
+        ).first()
+        if not team:
+            raise ValueError("Select an approved team from this tournament.")
+        squad = team.purchased_players.filter(auction_status=Player.AuctionStatus.SOLD)
+        max_squad = tournament.settings.max_squad_size
+        if squad.count() >= max_squad:
+            raise ValueError(f"{team.name} already has the maximum squad size ({max_squad}).")
+        available = team.total_purse - sum((p.sold_price or Decimal("0.00") for p in squad), Decimal("0.00"))
+        if price > available:
+            raise ValueError(f"{team.name} has only {sym}{max(available, Decimal(0)):,.0f} left.")
+        player.auction_status = Player.AuctionStatus.SOLD
+        player.sold_to_team = team
+        player.sold_price = price
+        player.sold_at = timezone.now()
+        TeamSquadEntry.objects.update_or_create(
+            player=player,
+            defaults={
+                "tournament": tournament,
+                "team": team,
+                "purchase_price": price,
+                "round_number": session.current_round,
+            },
+        )
+        event_type = AuctionEvent.EventType.PLAYER_SOLD
+        previous = {"auction_status": "UNSOLD"}
+        new_value = {"sold_price": float(price), "team_id": team.id, "correction": True}
+        note = f"CORRECTION: {player.full_name} changed to SOLD to {team.name} for {sym}{price:,.0f}."
+    else:
+        raise ValueError("Result must be SOLD or UNSOLD.")
+
+    player.save(update_fields=["auction_status", "sold_to_team", "sold_price", "sold_at"])
+    if team:
+        team.recalculate_financials()
+
+    # Drop the big-screen SOLD/UNSOLD banner if it still announces this player's old result
+    payload = session.last_action_payload if isinstance(session.last_action_payload, dict) else {}
+    if session.last_action_type in ("SOLD", "UNSOLD") and (payload.get("player") or {}).get("id") == player.id:
+        session.last_action_type = "NONE"
+        session.last_action_payload = {}
+        session.save(update_fields=["last_action_type", "last_action_payload"])
+
+    # Same event types as a live result, so the live Undo button sees the latest state
+    AuctionEvent.objects.create(
+        session=session,
+        event_type=event_type,
+        operator=operator,
+        player=player,
+        team=team,
+        previous_value=previous,
+        new_value=new_value,
+        note=note[:255],
+    )
+    return broadcast_auction_state(tournament_id)
+
+
+@transaction.atomic
 def undo_last_action(tournament_id: int, operator=None) -> Dict[str, Any]:
     session = _get_locked_session(tournament_id)
 

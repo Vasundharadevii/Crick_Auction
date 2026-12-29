@@ -30,6 +30,45 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// Free hosting puts the backend to sleep when idle; waking it takes 20-50 seconds.
+const WAKE_RETRY_DELAYS_MS = [2000, 4000, 7000, 10000, 12000, 15000];
+
+function isServerUnreachable(error: any): boolean {
+  if (!error || error.code === "ERR_CANCELED") return false;
+  const status = error.response?.status;
+  if (status) return status === 502 || status === 503 || status === 504;
+  return Boolean(error.isAxiosError);
+}
+
+// Only repeat requests that are safe to send twice. Bids, sales, registrations and other
+// writes are never repeated: the first attempt may have been applied before the connection dropped.
+function canRetry(config: any): boolean {
+  const method = String(config?.method || "get").toLowerCase();
+  const url = String(config?.url || "");
+  // Exports are heavy to build, so a failed one must not be requested again automatically.
+  if (config?.responseType === "blob") return false;
+  if (method === "post") return /^\/auth\/(admin-)?login\/$/.test(url);
+  // These two already have their own retry loops (useAuctionSocket, useAuth).
+  return method === "get" && !/^\/auction\/[^/]+\/state\/$/.test(url) && url !== "/auth/me/";
+}
+
+api.interceptors.response.use(undefined, async (error) => {
+  const config = error?.config;
+  const attempt = config?.wakeAttempt ?? 0;
+  if (
+    !config ||
+    !isServerUnreachable(error) ||
+    !canRetry(config) ||
+    !navigator.onLine ||
+    attempt >= WAKE_RETRY_DELAYS_MS.length
+  ) {
+    throw error;
+  }
+  config.wakeAttempt = attempt + 1;
+  await new Promise((resolve) => window.setTimeout(resolve, WAKE_RETRY_DELAYS_MS[attempt]));
+  return api.request(config);
+});
+
 export function resolveApiUrl(path: string): string {
   const cleanPath = path.startsWith("/") ? path : `/${path}`;
   return `${API_BASE}${cleanPath}`;
@@ -96,7 +135,45 @@ export function formatCurrency(amount: number | string | null | undefined, symbo
   return `${symbol}${Math.round(num).toLocaleString(locale)}`;
 }
 
+const activeDownloads = new Set<string>();
+
+function showDownloadNotice(text: string): () => void {
+  const el = document.createElement("div");
+  el.setAttribute("role", "status");
+  el.textContent = text;
+  el.style.cssText =
+    "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9999;max-width:90vw;" +
+    "padding:12px 20px;border-radius:12px;background:#0f2147;color:#fff;font-size:14px;font-weight:600;" +
+    "box-shadow:0 10px 30px rgba(15,33,71,.35)";
+  document.body.appendChild(el);
+  return () => el.remove();
+}
+
+/** Downloads an export. Repeated clicks while the same file is being prepared are ignored. */
 export async function downloadApiFile(path: string, fallbackFilename: string): Promise<void> {
+  if (activeDownloads.has(path)) return;
+  activeDownloads.add(path);
+  const hideNotice = showDownloadNotice("Preparing your download. This can take up to a minute...");
+  try {
+    await fetchAndSaveFile(path, fallbackFilename);
+  } catch (err: any) {
+    // Error details arrive as a Blob here; turn them back into JSON so the message can be shown
+    if (err?.response?.data instanceof Blob) {
+      const text = await err.response.data.text();
+      try {
+        err.response.data = JSON.parse(text);
+      } catch {
+        err.response.data = { detail: "The file could not be created. Please try again in a minute." };
+      }
+    }
+    throw err;
+  } finally {
+    activeDownloads.delete(path);
+    hideNotice();
+  }
+}
+
+async function fetchAndSaveFile(path: string, fallbackFilename: string): Promise<void> {
   const res = await api.get(path, { responseType: "blob" });
   const disposition = (res.headers?.["content-disposition"] || "") as string;
   const match = disposition.match(/filename="?([^";]+)"?/i);
@@ -115,6 +192,11 @@ export async function downloadApiFile(path: string, fallbackFilename: string): P
 }
 
 export function extractErrorMessage(error: any, fallback = "Something went wrong."): string {
+  if (isServerUnreachable(error)) {
+    return navigator.onLine
+      ? "Could not reach the server. It may be waking up (up to a minute). Check whether your last action went through before trying again."
+      : "You are offline. Check your internet connection and try again.";
+  }
   const data = error?.response?.data;
   if (!data) return error?.message || fallback;
   if (typeof data === "string") return data;

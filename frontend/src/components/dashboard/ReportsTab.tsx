@@ -6,7 +6,6 @@ import {
   extractErrorMessage,
   formatCurrency,
   formatPlayerSerial,
-  resolveApiUrl,
   resolveMediaUrl,
 } from "../../services/api";
 import { Tournament } from "../../types";
@@ -46,14 +45,18 @@ export const ReportsTab: React.FC<Props> = ({ tournament }) => {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <a
-            href={resolveApiUrl(`/tournaments/${tournament.id}/report/excel/`)}
-            target="_blank"
-            rel="noreferrer"
+          <button
+            type="button"
+            onClick={() =>
+              downloadApiFile(
+                `/tournaments/${tournament.id}/report/excel/`,
+                `${tournament.slug || "tournament"}-auction-report.xlsx`
+              ).catch((err) => alert(extractErrorMessage(err, "Failed to download Excel report.")))
+            }
             className="px-4 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xs font-semibold text-emerald-800 inline-flex items-center gap-1.5"
           >
             <FileSpreadsheet className="w-3.5 h-3.5" /> Export Excel (.xlsx)
-          </a>
+          </button>
           <button
             type="button"
             onClick={() =>

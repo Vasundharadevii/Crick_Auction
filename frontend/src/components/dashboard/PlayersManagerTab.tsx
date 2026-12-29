@@ -11,6 +11,7 @@ import {
   Pencil,
   Crop,
   Image as ImageIcon,
+  ArrowLeftRight,
 } from "lucide-react";
 import {
   api,
@@ -20,13 +21,15 @@ import {
   formatPlayerSerial,
   resolveMediaUrl,
 } from "../../services/api";
-import { Player, Tournament } from "../../types";
+import { Player, Team, Tournament } from "../../types";
 import { ImageCropModal } from "../ImageCropModal";
+import { ChangeResultModal } from "./ChangeResultModal";
 import { PLAYER_GRID_CLASS, PlayerCard } from "../shared/PlayerCard";
 
 interface Props {
   tournament: Tournament;
   players: Player[];
+  teams: Team[];
   onRefresh: () => void;
 }
 
@@ -36,7 +39,7 @@ const TIER_BADGE: Record<string, { label: string; cls: string }> = {
   SILVER: { label: "Silver Player", cls: "bg-slate-100 text-slate-700 border border-slate-300" },
 };
 
-export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefresh }) => {
+export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, teams, onRefresh }) => {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
@@ -47,6 +50,7 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [resultPlayer, setResultPlayer] = useState<Player | null>(null);
   const [screenshotModal, setScreenshotModal] = useState<{ url: string; title: string } | null>(
     null
   );
@@ -740,6 +744,21 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
                 }
                 actions={
                   <div className="flex flex-wrap items-center gap-1.5">
+                    {((p.auction_status === "SOLD" && !p.is_pre_purchased) ||
+                      (p.auction_status === "UNSOLD" && p.registration_status === "APPROVED")) && (
+                      <button
+                        type="button"
+                        onClick={() => setResultPlayer(p)}
+                        className={`w-full px-2.5 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center justify-center gap-1 transition ${
+                          p.auction_status === "SOLD"
+                            ? "bg-rose-50 hover:bg-rose-100 border-rose-200 text-rose-700"
+                            : "bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-800"
+                        }`}
+                      >
+                        <ArrowLeftRight className="w-3.5 h-3.5" />
+                        {p.auction_status === "SOLD" ? "Change to Unsold" : "Change to Sold"}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => openEditForm(p)}
@@ -782,6 +801,19 @@ export const PlayersManagerTab: React.FC<Props> = ({ tournament, players, onRefr
             );
           })}
         </div>
+      )}
+
+      {resultPlayer && (
+        <ChangeResultModal
+          tournament={tournament}
+          player={resultPlayer}
+          teams={teams}
+          onClose={() => setResultPlayer(null)}
+          onChanged={() => {
+            setResultPlayer(null);
+            onRefresh();
+          }}
+        />
       )}
 
       {/* Payment Screenshot Preview Lightbox */}

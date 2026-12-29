@@ -178,6 +178,34 @@ class ResetAuctionView(AuctionActionBaseView):
         return self.handle_action(engine.reset_auction, tournament_id)
 
 
+class CorrectPlayerResultView(AuctionActionBaseView):
+    """Changes a finished result (sold <-> unsold) from the Players tab (organizer or admin only)."""
+
+    permission_classes = [IsOrganizerOrAdmin]
+
+    def post(self, request, tournament_id):
+        try:
+            player_id = int(request.data.get("player_id"))
+            team_id = request.data.get("team_id")
+            team_id = int(team_id) if team_id not in (None, "") else None
+            price = request.data.get("price")
+            price = Decimal(str(price)) if price not in (None, "") else None
+        except (TypeError, ValueError, ArithmeticError):
+            return Response(
+                {"detail": "Choose a player and team, and enter a valid price."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return self.handle_action(
+            engine.correct_player_result,
+            tournament_id,
+            player_id,
+            str(request.data.get("result") or "").upper(),
+            team_id=team_id,
+            price=price,
+            operator=request.user,
+        )
+
+
 class UndoActionView(AuctionActionBaseView):
     def post(self, request, tournament_id):
         return self.handle_action(engine.undo_last_action, tournament_id, operator=request.user)
