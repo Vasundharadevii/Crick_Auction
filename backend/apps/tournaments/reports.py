@@ -18,6 +18,7 @@ import requests
 from reportlab import rl_config
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
+from reportlab.lib.utils import ImageReader
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.platypus import (
     SimpleDocTemplate,
@@ -147,6 +148,21 @@ def _prefetch_photos(image_fields):
             list(pool.map(lambda f: _fetch_resized(f, SMALL_PX), fields))
 
 
+class _JpegReader(ImageReader):
+    """
+    ReportLab unpacks every photo to raw pixels only to compute a unique name, and keeps them all in
+    memory until the PDF is finished (300MB for 150 players). JPEG bytes identify the photo just as well.
+    """
+
+    def __init__(self, data: bytes):
+        super().__init__(io.BytesIO(data))
+        self._jpeg_bytes = data
+        self._dataA = None  # JPEGs have no transparency
+
+    def getRGBData(self):
+        return self._jpeg_bytes
+
+
 def _ready_jpeg(image_field, px: int):
     """Returns (jpeg_bytes, width, height) that can be embedded as is, without decoding the pixels."""
     data = _fetch_resized(image_field, px)
@@ -188,9 +204,11 @@ def _load_reportlab_image(image_field, max_w: float, max_h: float):
     if ready:
         data, orig_w, orig_h = ready
         ratio = min(max_w / float(orig_w), max_h / float(orig_h))
-        return RLImage(
+        flowable = RLImage(
             io.BytesIO(data), width=max(20.0, orig_w * ratio), height=max(20.0, orig_h * ratio)
         )
+        flowable._img = _JpegReader(data)
+        return flowable
     img = _load_pil_rgb_image(image_field, px)
     if img is None:
         return None
